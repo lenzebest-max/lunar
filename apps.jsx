@@ -156,7 +156,7 @@ function Tool({ app, p, update, priv }) {
           ) : mode.startsWith("video") ? (
             <video src={src} controls />
           ) : mode.startsWith("image") ? (
-            <img width="100%" src={src} />
+            <img alt="Selected file" width="100%" src={src} />
           ) : mode === "application/pdf" ? (
             <iframe title="PDF" src={src} />
           ) : (
@@ -441,7 +441,11 @@ function Tool({ app, p, update, priv }) {
       {input}
       <button>Run</button>
       <p aria-live="polite">
-        {out.startsWith("data:image/png;base64,") ? <img src={out} /> : out}
+        {out.startsWith("data:image/png;base64,") ? (
+          <img alt="Generated QR code" src={out} />
+        ) : (
+          out
+        )}
       </p>
     </form>
   );

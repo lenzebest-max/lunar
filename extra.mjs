@@ -51,13 +51,11 @@ try {
   await open("Text editor");
   await p.locator("textarea").fill("Edit");
   await open("File viewer");
-  await p
-    .locator("section input[type=file]")
-    .setInputFiles({
-      name: "test.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("Example text"),
-    });
+  await p.locator("section input[type=file]").setInputFiles({
+    name: "test.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Example text"),
+  });
   await p.getByText("Example text").waitFor();
   await open("Ambient");
   await click("Ocean");

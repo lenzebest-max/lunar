@@ -140,6 +140,7 @@ const defaults = {
   season: "Auto",
   effect: "Auto",
   accent: "#ffffff",
+  scene: "Night",
   background: "#050505",
   font: "Geist Variable",
   scale: 100,
@@ -277,6 +278,7 @@ function Customize({ p, update }) {
           "Fireworks",
         ],
         lights: true,
+        scene: ["Night", "Winter", "Solstice", "Daybreak"],
         background: "color",
         accent: "color",
         font: ["Geist Variable", "Inter Variable", "Georgia", "monospace"],
@@ -400,6 +402,7 @@ function Main() {
     [qr, Q] = useState(""),
     [folder, F] = useState(""),
     [app, A] = useState(""),
+    [hidden, hide] = useState([]),
     [announcement, B] = useState("");
   let input = useRef(),
     drag = useRef();
@@ -422,15 +425,18 @@ function Main() {
       .then((r) => r.json())
       .then((c) => {
         B(c.announcement);
-        window.lunarHidden = c.hidden || [];
+        hide(c.hidden || []);
         if (c.season) setGlobal(c.season);
-      });
+      })
+      .catch(() => B("Site settings unavailable. Using local defaults."));
     let hash = () => location.reload();
     addEventListener("hashchange", hash);
     return () => removeEventListener("hashchange", hash);
   }, []);
   let [global, setGlobal] = useState("");
   function toggle() {
+    F("");
+    A("");
     T([]);
     C([]);
     query("");
@@ -605,7 +611,7 @@ function Main() {
   }
   return (
     <div
-      class="shell"
+      class={"shell " + p.scene}
       style={{
         "--r": p.radius + "px",
         "--panel": "rgba(20,20,20," + p.opacity / 100 + ")",
@@ -617,11 +623,11 @@ function Main() {
         filter: p.contrast === 100 ? "none" : "contrast(" + p.contrast + "%)",
       }}
     >
-      {p.wallpaper && <img class="wall" src={p.wallpaper} />}
+      {p.wallpaper && <img alt="" class="wall" src={p.wallpaper} />}
       <Sky effect={effect} season={season} lights={p.lights} />
       <header>
         <button class="brand" onClick={() => nav("Home")}>
-          <img src="./moon.svg" width="27" />
+          <img alt="" src="./moon.svg" width="27" />
           LUNAR
         </button>
         {priv && <button onClick={toggle}>Exit private</button>}
@@ -643,7 +649,7 @@ function Main() {
         <main style={{ zoom: p.scale / 100 }}>
           <div class="identity" style={{ width: p.size }}>
             {p.logo ? (
-              <img width="100%" src={p.logo} />
+              <img alt="Logo" width="100%" src={p.logo} />
             ) : (
               <Moon season={season} />
             )}
@@ -821,7 +827,7 @@ function Main() {
               <Apps {...{ p, update, app, A, priv }} />
             )}
             {["Games", "Favorites"].includes(page) && (
-              <Games key={page} {...{ p, update, page }} />
+              <Games key={page} {...{ p, update, page, hidden }} />
             )}
             {page === "Settings" && (
               <>
@@ -829,7 +835,13 @@ function Main() {
                   <button onClick={toggle}>
                     {priv ? "End" : "Start"} private session
                   </button>
-                  <button onClick={() => update({ history: [] })}>
+                  <button
+                    onClick={() => {
+                      T([]);
+                      C([]);
+                      update({ history: [] });
+                    }}
+                  >
                     Clear history
                   </button>
                   <label>
@@ -898,6 +910,7 @@ function Main() {
               <a href={repo + "/issues/new"} target="_blank" rel="noopener">
                 Public report or request ↗
               </a>
+              <a href="./credits.txt">Credits</a>
               <a href="./status.html">Status & administration ↗</a>
             </footer>
           )}
@@ -998,7 +1011,7 @@ function Main() {
                 </div>
               </>
             )}
-            {qr && <img width="160" src={qr} />}
+            {qr && <img alt="Shared bookmark QR code" width="160" src={qr} />}
             <div class="row">
               <button class="primary">Save</button>
               <button

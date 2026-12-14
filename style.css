@@ -790,3 +790,30 @@ body:has(.drawer) main {
     transform-origin: top center;
   }
 }
+.Winter {
+  background-image: radial-gradient(
+    ellipse at 50% 100%,
+    #364252,
+    transparent 74%
+  );
+}
+.Solstice {
+  background-image:
+    linear-gradient(155deg, #32090d, transparent 55%),
+    radial-gradient(ellipse at bottom, #12362c, transparent 60%);
+}
+.Daybreak {
+  background-image: linear-gradient(0deg, #d89955, #583f41 20%, #12121a 65%);
+}
+.quick button {
+  white-space: nowrap;
+}
+.quick button span {
+  flex-shrink: 0;
+}
+@media (pointer: coarse) {
+  nav.auto:not(:hover, :focus-within),
+  body:has(iframe, .pad, .board) nav:not(:hover, :focus-within) {
+    transform: translateX(-50%);
+  }
+}

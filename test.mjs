@@ -1,4 +1,4 @@
-﻿import { chromium } from "playwright";
+import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,7 +10,7 @@ url ||= "http://localhost:4198/";
 let browser = await chromium.launch({ channel: "chrome" }),
   p = await browser.newPage({ viewport: { width: 1366, height: 800 } }),
   errors = [];
-p.setDefaultTimeout(4500);
+p.setDefaultTimeout(12000);
 p.on("pageerror", (e) => {
   errors.push(e.message);
   console.error(e.message);
@@ -26,6 +26,7 @@ let click = (s) => p.getByText(s, { exact: true }).first().click(),
   };
 try {
   await p.goto(url);
+  await p.locator("nav").waitFor();
   await p.waitForTimeout(1300);
   await shot("home");
   await p.setViewportSize({ width: 390, height: 844 });

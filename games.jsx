@@ -211,12 +211,13 @@ function Arcade({ id, win }) {
     />
   );
 }
-export default function Games({ page, p, update }) {
+export default function Games({ page, p, update, hidden }) {
   let [list, L] = useState(originals),
     [q, Q] = useState(""),
     [genre, G] = useState("All"),
     [id, S] = useState(page === "Games" ? location.hash.slice(6) : ""),
     [play, P] = useState(0),
+    [qr, QR] = useState(null),
     box = useRef();
   useEffect(() => {
     fetch("./catalog.json")
@@ -234,9 +235,14 @@ export default function Games({ page, p, update }) {
                   : "Puzzle",
           })),
         ]),
+      )
+      .catch(() =>
+        alert(
+          "The puzzle catalog is unavailable. Local games are still available.",
+        ),
       );
   }, []);
-  list = list.filter((x) => !window.lunarHidden?.includes(x.id));
+  list = list.filter((x) => !hidden.includes(x.id));
   let fav = p.favorites,
     stats = p.stats,
     g = list.find((x) => x.id === id),
@@ -338,7 +344,24 @@ export default function Games({ page, p, update }) {
             >
               Copy link
             </button>
+            <button
+              onClick={async () =>
+                QR(
+                  qr?.id === id
+                    ? null
+                    : {
+                        id,
+                        image: await (
+                          await import("qrcode")
+                        ).default.toDataURL(url),
+                      },
+                )
+              }
+            >
+              QR
+            </button>
           </div>
+          {qr?.id === id && <img alt="Game QR code" src={qr.image} />}
           {!!play && (
             <div key={play}>
               {id === "three" ? (
@@ -368,6 +391,22 @@ export default function Games({ page, p, update }) {
   }
   return (
     <>
+      {page === "Favorites" && (
+        <>
+          <h3>Achievements</h3>
+          <p>
+            {[
+              recent.length > 0 && "First launch",
+              recent.length >= 5 && "Explorer · five games",
+              fav.length >= 3 && "Collector · three favorites",
+              Object.values(stats).some((x) => x.best >= 10) &&
+                "High scorer · ten points",
+            ]
+              .filter(Boolean)
+              .join(" / ") || "Play a game to unlock your first achievement."}
+          </p>
+        </>
+      )}
       {page === "Games" && !q && genre === "All" && (
         <>
           {rail("Featured", [
