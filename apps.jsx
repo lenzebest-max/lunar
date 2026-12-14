@@ -5,27 +5,6 @@ import { fetchJson } from "./net.mjs";
 import { Parser } from "expr-eval-fork";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-const tools = [
-  "Music",
-  "Notes",
-  "Calculator",
-  "Calendar",
-  "Stopwatch",
-  "Timer",
-  "Pomodoro",
-  "Drawing",
-  "Weather",
-  "Converter",
-  "Dictionary",
-  "Translation",
-  "QR code",
-  "Text editor",
-  "File viewer",
-  "AI assistant",
-  "Markdown",
-  "Ambient",
-  "Cinema",
-];
 function Time({ app }) {
   let [n, N] = useState(app === "Stopwatch" ? 0 : app === "Timer" ? 300 : 1500),
     [run, R] = useState(false),
@@ -98,7 +77,7 @@ function Time({ app }) {
     </>
   );
 }
-function Tool({ app, p, update, priv }) {
+export default function Tool({ app, p, update, priv }) {
   let [s, S] = useState(""),
     [out, O] = useState(""),
     [date, D] = useState(new Date().toLocaleDateString("sv-SE")),
@@ -454,36 +433,5 @@ function Tool({ app, p, update, priv }) {
         )}
       </p>
     </form>
-  );
-}
-export default function Apps(props) {
-  let { app, A } = props;
-  return app ? (
-    <>
-      <div class="row">
-        <button onClick={() => A("")}>All apps</button>
-        <b>{app}</b>
-      </div>
-      <Tool key={app} {...props} />
-    </>
-  ) : (
-    <div class="grid">
-      {tools.map((t) => (
-        <button onClick={() => A(t)}>
-          <I
-            n={
-              t === "Timer"
-                ? "Clock"
-                : t === "Cinema"
-                  ? "Netflix"
-                  : t === "Weather"
-                    ? "Cloud"
-                    : t
-            }
-          />
-          {t}
-        </button>
-      ))}
-    </div>
   );
 }

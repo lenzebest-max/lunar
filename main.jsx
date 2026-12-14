@@ -1,4 +1,3 @@
-import Profiles from "./profiles";
 import { h, render, Fragment } from "preact";
 import { useState, useEffect, useRef, useLayoutEffect } from "preact/hooks";
 import { lazy, Suspense } from "preact/compat";
@@ -59,7 +58,8 @@ import {
   setGhost,
   status as netStatus,
 } from "./net.mjs";
-const Apps = lazy(() => import("./apps")),
+const Profiles = lazy(() => import("./profiles")),
+  Apps = lazy(() => import("./app-menu")),
   Games = lazy(() => import("./games")),
   Account = lazy(() => import("./account")),
   Browser = lazy(() => import("./browser")),
@@ -133,6 +133,9 @@ const engines = {
   DuckDuckGo: "https://duckduckgo.com/?q=",
   Brave: "https://search.brave.com/search?q=",
   Google: "https://www.google.com/search?q=",
+  Wikipedia: "https://en.wikipedia.org/wiki/Special:Search?search=",
+  YouTube: "https://www.youtube.com/results?search_query=",
+  GitHub: "https://github.com/search?q=",
   Bing: "https://www.bing.com/search?q=",
 };
 const defaults = {
@@ -166,6 +169,7 @@ const defaults = {
   date: "Long",
   position: "Bottom",
   layout: "Icons",
+  shortcuts: 7,
   shape: "Pill",
   clock: "12 hour",
   views: {},
@@ -192,6 +196,15 @@ export function safe(s) {
 function target(q, p) {
   if (/^https?:\/\//i.test(q) || /^[^\s/:]+\.[a-z]{2,}([/:?#]|$)/i.test(q))
     return safe(q.includes("://") ? q : "https://" + q);
+  const shortcut = q.match(/^!(w|yt|gh)\s+(.+)$/i);
+  if (shortcut)
+    return safe(
+      engines[
+        { w: "Wikipedia", yt: "YouTube", gh: "GitHub" }[
+          shortcut[1].toLowerCase()
+        ]
+      ] + encodeURIComponent(shortcut[2]),
+    );
   let t = engines[p.engine] || p.custom;
   return safe(
     t.includes("%s")
@@ -275,6 +288,18 @@ function file(e, cb) {
 function Customize({ p, update }) {
   return (
     <div class="grid">
+      <div class="themes row wrap">
+        {[
+          ["Polar", "#bceaff", "#071521", "Winter", "Stars"],
+          ["Ember", "#ffd7ad", "#211009", "Solstice", "Particles"],
+          ["Iris", "#d7caff", "#120f24", "Night", "Aurora"],
+        ].map(([name, accent, background, scene, effect]) => (
+          <button onClick={() => update({ accent, background, scene, effect })}>
+            <span style={{ background: accent }} />
+            {name}
+          </button>
+        ))}
+      </div>
       <small>
         Drag the clock to move it. Double-click to reset. Drag bookmarks and
         dock icons to reorder them.
@@ -307,6 +332,7 @@ function Customize({ p, update }) {
         size: [60, 170],
         greeting: "text",
         shape: ["Pill", "Rounded", "Square"],
+        shortcuts: [1, 12],
         layout: ["Icons", "List", "Hidden"],
         clock: ["12 hour", "24 hour"],
         date: ["Long", "Short", "ISO"],
@@ -531,7 +557,9 @@ function Main() {
       C(closed.slice(1));
     }
   }
-  function nav(n) {
+  const [recheck, setRecheck] = useState(false);
+  function nav(n, check = false) {
+    setRecheck(check === true);
     if (location.hash) history.replaceState({}, "", location.pathname);
     go(n);
     A(n === "Music" ? "Music" : "");
@@ -626,9 +654,18 @@ function Main() {
         onInput={(e) => query(e.target.value)}
       />
       <datalist id="suggest">
-        {[...p.history, ...p.bookmarks].slice(0, 40).map((x) => (
-          <option value={x.url}>{x.name}</option>
-        ))}
+        {[
+          ...new Map(
+            [...p.bookmarks, ...p.history].map((x) => [x.url, x]),
+          ).values(),
+        ]
+          .filter((x) =>
+            (x.name + " " + x.url).toLowerCase().includes(q.toLowerCase()),
+          )
+          .slice(0, 40)
+          .map((x) => (
+            <option value={x.url}>{x.name}</option>
+          ))}
       </datalist>
       <button aria-label="Go">
         <I n="ArrowRight" size={21} />
@@ -765,7 +802,7 @@ function Main() {
           {search}
           {p.layout !== "Hidden" && (
             <div class={"quick " + p.layout}>
-              {p.bookmarks.slice(0, 7).map((b, i) => (
+              {p.bookmarks.slice(0, p.shortcuts ?? 7).map((b, i) => (
                 <button
                   {...draggable(p.bookmarks, i, (bookmarks) =>
                     update({ bookmarks }),
@@ -819,10 +856,7 @@ function Main() {
               <div class="row wrap">
                 <button onClick={() => nav("Browser")}>Proxied browser</button>
                 <button onClick={() => nav("Proxy")}>Proxy Forge</button>
-                <button
-                  class={p.ghost ? "primary" : ""}
-                  onClick={toggleGhost}
-                >
+                <button class={p.ghost ? "primary" : ""} onClick={toggleGhost}>
                   Ghost mode {p.ghost ? "on" : "off"}
                 </button>
               </div>
@@ -853,15 +887,31 @@ function Main() {
               {closed.length > 0 && (
                 <button onClick={restore}>Restore {closed[0].name}</button>
               )}
+              <p class="summary">
+                Start a search with !w for Wikipedia, !gh for GitHub or !yt for
+                YouTube.
+              </p>
               <h3>History</h3>
               {p.history.length === 0 && (
                 <small>Searches and opened bookmarks will appear here.</small>
               )}
               {p.history.map((x) => (
-                <button class="line" onClick={() => launch(x.url, x.name)}>
-                  {x.name}
-                  <small>{x.url}</small>
-                </button>
+                <div class="row">
+                  <button class="line" onClick={() => launch(x.url, x.name)}>
+                    {x.name}
+                    <small>{x.url}</small>
+                  </button>
+                  <button
+                    aria-label={"Forget " + x.name}
+                    onClick={() =>
+                      update({
+                        history: p.history.filter((item) => item !== x),
+                      })
+                    }
+                  >
+                    Forget
+                  </button>
+                </div>
               ))}
             </>
           )}
@@ -940,7 +990,13 @@ function Main() {
             </>
           )}
           {page === "Preview" && preview()}
-          <Suspense fallback={<p>Loading…</p>}>
+          <Suspense
+            fallback={
+              <p class="skeleton" role="status">
+                Loading…
+              </p>
+            }
+          >
             {["Apps", "Music"].includes(page) && (
               <Apps {...{ p, update, app, A, priv }} />
             )}
@@ -953,7 +1009,7 @@ function Main() {
               />
             )}
             {page === "Browser" && <Browser go={nav} />}
-            {page === "Proxy" && <Forge go={nav} />}
+            {page === "Proxy" && <Forge go={nav} recheck={recheck} />}
             {page === "Settings" && (
               <>
                 <div class="grid">
@@ -1035,6 +1091,31 @@ function Main() {
                   </button>
                 </div>
                 <h3>Network</h3>
+                <div class="summary row wrap">
+                  <b>
+                    {net.ghost && net.active
+                      ? "Relay routing"
+                      : "Direct routing"}
+                  </b>
+                  {net.relays.length} saved
+                  <button
+                    disabled={!net.relays.length}
+                    onClick={() => nav("Proxy", true)}
+                  >
+                    Recheck saved pool
+                  </button>
+                </div>
+                {net.relays.length > 0 && (
+                  <details>
+                    <summary>Relay diagnostics</summary>
+                    {net.relays.map((r) => (
+                      <p>
+                        {r.name} / Score {Math.round(r.score)} /{" "}
+                        {!r.avgMs ? "Latency unknown" : r.avgMs + " ms"}
+                      </p>
+                    ))}
+                  </details>
+                )}
                 <p>
                   {net?.active
                     ? "Active relay: " + net.active.name + ". "

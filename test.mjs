@@ -26,9 +26,16 @@ let click = (s) => p.getByText(s, { exact: true }).first().click(),
   };
 try {
   await p.goto(url);
+  await p.locator(".hospital").waitFor();
   await p.locator("nav").waitFor();
   await p.waitForTimeout(1300);
   await shot("home");
+  const ghost = p.getByLabel("Ghost mode", { exact: true });
+  assert.equal(await ghost.getAttribute("aria-pressed"), "true");
+  await ghost.click();
+  assert.equal(await ghost.getAttribute("aria-pressed"), "false");
+  await ghost.click();
+  assert.equal(await ghost.getAttribute("aria-pressed"), "true");
   await p.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
@@ -60,6 +67,9 @@ try {
     DuckDuckGo: "https://duckduckgo.com/?q=",
     Brave: "https://search.brave.com/search?q=",
     Google: "https://www.google.com/search?q=",
+    Wikipedia: "https://en.wikipedia.org/wiki/Special:Search?search=",
+    YouTube: "https://www.youtube.com/results?search_query=",
+    GitHub: "https://github.com/search?q=",
     Bing: "https://www.bing.com/search?q=",
   })) {
     await p.locator(".engine select").selectOption(name);
@@ -103,9 +113,7 @@ try {
   await click("Proxy Forge");
   await p
     .getByLabel("Relay bases")
-    .fill(
-      "https://relay.test/api/proxy?url={url}\nhttps://relay.test/{raw}",
-    );
+    .fill("https://relay.test/api/proxy?url={url}\nhttps://relay.test/{raw}");
   await click("Generate only");
   await p
     .locator(".forge-counts")
@@ -113,6 +121,11 @@ try {
     .waitFor();
   await click("Open browser");
   await p.locator(".browser-empty").waitFor();
+  await click("Configure relay");
+  assert.match(
+    await p.getByLabel("Relay bases").inputValue(),
+    /lunar-relay\.wisp-server-workers\.workers\.dev/,
+  );
   await nav("Settings");
   await click("Start private session");
   await click("Exit private");

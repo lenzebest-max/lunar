@@ -37,7 +37,7 @@ import {
   Cat,
 } from "lucide";
 import { h, Fragment } from "preact";
-import { useState, useEffect, useRef } from "preact/hooks";
+import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import { full, external, I } from "./main";
 const originals = [
   [
@@ -65,12 +65,69 @@ const originals = [
     "Hold Space or touch for thrust. Land below 35 px/s before fuel runs out.",
   ],
   [
+    "orbit-pairs",
+    "Orbit Pairs",
+    "Memory",
+    "Flip two tiles at a time. Match all six pairs in as few turns as possible.",
+  ],
+  [
     "three",
     "Eclipse",
     "Two-player",
     "Take turns placing moons. Make a row of three.",
   ],
 ].map(([id, name, genre, desc]) => ({ id, name, genre, desc }));
+function Pairs({ win }) {
+  const [deck] = useState(() => {
+    const cards = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6];
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cards[i], cards[j]] = [cards[j], cards[i]];
+    }
+    return cards;
+  });
+  const [open, flip] = useState([]),
+    [found, match] = useState([]),
+    [turns, count] = useState(0);
+  useEffect(() => {
+    if (open.length !== 2) return;
+    const timer = setTimeout(() => flip([]), 750);
+    return () => clearTimeout(timer);
+  }, [open]);
+  function pick(i) {
+    if (open.length === 2) return;
+    if (!open.length) return flip([i]);
+    count(turns + 1);
+    if (deck[open[0]] !== deck[i]) return flip([...open, i]);
+    match([...found, ...open, i]);
+    flip([]);
+    if (found.length === 10) win(Math.max(1, 105 - turns));
+  }
+  return (
+    <>
+      <p role="status">
+        {found.length === 12
+          ? "All pairs matched!"
+          : "Pairs " + found.length / 2 + "/6"}{" "}
+        / Turns {turns}
+      </p>
+      <div class="pairs">
+        {deck.map((value, i) => {
+          const visible = found.includes(i) || open.includes(i);
+          return (
+            <button
+              aria-label={"Tile " + (i + 1) + (visible ? ", " + value : "")}
+              disabled={visible}
+              onClick={() => pick(i)}
+            >
+              {visible ? value : "?"}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 function Board({ win }) {
   let [b, B] = useState(Array(9).fill("")),
     move = b.filter(Boolean).length % 2 ? "○" : "●",
@@ -249,23 +306,40 @@ function Arcade({ id, win }) {
     />
   );
 }
+const catalogs = new Map();
+function catalog(path) {
+  if (!catalogs.has(path))
+    catalogs.set(
+      path,
+      fetch(path)
+        .then((r) => {
+          if (!r.ok) throw Error(r.statusText);
+          return r.json();
+        })
+        .catch((error) => {
+          catalogs.delete(path);
+          throw error;
+        }),
+    );
+  return catalogs.get(path);
+}
 export default function Games({ page, p, update, hidden }) {
-  let [list, L] = useState(originals),
+  let [local, L] = useState(originals),
     [web, W] = useState([]),
     [limit, more] = useState(36),
     [q, Q] = useState(""),
+    [sort, order] = useState("Featured"),
+    timer = useRef(),
     [genre, G] = useState("All"),
     [id, S] = useState(page === "Games" ? location.hash.slice(6) : ""),
     [play, P] = useState(0),
     [qr, QR] = useState(null),
     box = useRef();
   useEffect(() => {
-    fetch("./directory.json")
-      .then((r) => r.json())
+    catalog("./directory.json")
       .then(W)
       .catch(() => alert("External game directory unavailable."));
-    fetch("./catalog.json")
-      .then((r) => r.json())
+    catalog("./catalog.json")
       .then((rows) =>
         L([
           ...originals,
@@ -286,29 +360,82 @@ export default function Games({ page, p, update, hidden }) {
         ),
       );
   }, []);
-  list = [...list, ...web].filter((x) => !hidden.includes(x.id));
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const list = useMemo(
+    () => [...local, ...web].filter((x) => !hidden.includes(x.id)),
+    [local, web, hidden],
+  );
+  const genres = useMemo(
+    () => [
+      ...new Set([
+        "All",
+        "On Lunar",
+        "External",
+        "Arcade",
+        "Retro",
+        "Casual",
+        ...list.flatMap((x) => [x.genre, ...(x.tags || [])]),
+      ]),
+    ],
+    [list],
+  );
+  const keys = useMemo(
+    () =>
+      new Map(
+        list.map((x) => [
+          x,
+          [x.name, x.genre, x.author, ...(x.tags || [])]
+            .join(" ")
+            .toLowerCase(),
+        ]),
+      ),
+    [list],
+  );
+  const term = q.trim().toLowerCase();
   let fav = p.favorites,
     stats = p.stats,
     g = list.find((x) => x.id === id),
-    recent = list
-      .filter((x) => stats[x.id]?.time)
-      .sort((a, b) => stats[b.id].time - stats[a.id].time),
-    all = page === "Favorites" ? list.filter((x) => fav.includes(x.id)) : list;
-  let matches = all.filter(
-    (x) =>
-      x.name.toLowerCase().includes(q.toLowerCase()) &&
-      (genre === "All" ||
-        (genre === "On Lunar" && !x.url) ||
-        (genre === "External" && x.url) ||
-        x.tags?.includes(genre) ||
-        x.genre === genre ||
-        {
-          Arcade: ["jump", "bat", "drive"],
-          Multiplayer: ["three"],
-          Retro: ["mines", "bat", "fifteen"],
-          Casual: ["flood", "samegame", "guess"],
-        }[genre]?.includes(x.id)),
-  );
+    recent = useMemo(
+      () =>
+        list
+          .filter((x) => stats[x.id]?.time)
+          .sort((a, b) => stats[b.id].time - stats[a.id].time),
+      [list, stats],
+    ),
+    all = useMemo(
+      () =>
+        page === "Favorites" ? list.filter((x) => fav.includes(x.id)) : list,
+      [page, list, fav],
+    );
+  let matches = useMemo(() => {
+    let rows = all.filter(
+      (x) =>
+        keys.get(x).includes(term) &&
+        (genre === "All" ||
+          (genre === "On Lunar" && !x.url) ||
+          (genre === "External" && x.url) ||
+          x.tags?.includes(genre) ||
+          x.genre === genre ||
+          {
+            Arcade: ["jump", "bat", "drive"],
+            Multiplayer: ["three"],
+            Retro: ["mines", "bat", "fifteen"],
+            Casual: ["flood", "samegame", "guess"],
+          }[genre]?.includes(x.id)),
+    );
+    if (sort === "Name") rows.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === "Recently played")
+      rows.sort((a, b) => (stats[b.id]?.time || 0) - (stats[a.id]?.time || 0));
+    if (sort === "Most played")
+      rows.sort(
+        (a, b) => (stats[b.id]?.count || 0) - (stats[a.id]?.count || 0),
+      );
+    if (sort === "Favorites first")
+      rows.sort(
+        (a, b) => Number(fav.includes(b.id)) - Number(fav.includes(a.id)),
+      );
+    return rows;
+  }, [all, keys, term, genre, sort, stats, fav]);
   function stat(change) {
     update((old) => ({
       stats: { ...old.stats, [id]: { ...old.stats[id], ...change } },
@@ -325,7 +452,7 @@ export default function Games({ page, p, update, hidden }) {
         {x.url ? (
           <Cover game={x} />
         ) : originals.includes(x) ? (
-          <img alt="" src={"./covers/" + x.id + ".svg"} />
+          <img alt="" loading="lazy" src={"./covers/" + x.id + ".svg"} />
         ) : (
           <img alt="" loading="lazy" src={"./covers/" + x.id + ".png"} />
         )}
@@ -447,6 +574,10 @@ export default function Games({ page, p, update, hidden }) {
             <div key={play}>
               {id === "three" ? (
                 <Board />
+              ) : id === "orbit-pairs" ? (
+                <Pairs
+                  win={(score) => stat({ best: Math.max(score, s.best || 0) })}
+                />
               ) : originals.includes(g) ? (
                 <Arcade
                   id={id}
@@ -494,11 +625,13 @@ export default function Games({ page, p, update, hidden }) {
       <div class="row wrap">
         <input
           aria-label="Find game"
-          placeholder="Find a game"
-          value={q}
+          placeholder="Title, genre or tag"
+          defaultValue={q}
           onInput={(e) => {
             more(36);
-            Q(e.target.value);
+            const value = e.target.value;
+            clearTimeout(timer.current);
+            timer.current = setTimeout(() => Q(value), 100);
           }}
         />
         <select
@@ -509,22 +642,30 @@ export default function Games({ page, p, update, hidden }) {
             G(e.target.value);
           }}
         >
+          {genres.map((x) => (
+            <option>{x}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Sort games"
+          value={sort}
+          onChange={(e) => {
+            order(e.target.value);
+            more(36);
+          }}
+        >
           {[
-            ...new Set([
-              "All",
-              "On Lunar",
-              "External",
-              "Arcade",
-              "Retro",
-              "Casual",
-              ...list.flatMap((x) => [x.genre, ...(x.tags || [])]),
-            ]),
+            "Featured",
+            "Name",
+            "Recently played",
+            "Most played",
+            "Favorites first",
           ].map((x) => (
             <option>{x}</option>
           ))}
         </select>
       </div>
-      {page === "Games" && !q && genre === "All" && (
+      {page === "Games" && !q && genre === "All" && sort === "Featured" && (
         <>
           {rail(
             "Popular picks",
@@ -561,7 +702,13 @@ export default function Games({ page, p, update, hidden }) {
           Show more · {matches.length - limit} left
         </button>
       )}
-      {!matches.length && <p>No games match this selection.</p>}
+      {!matches.length && (
+        <p>
+          {page === "Favorites" && !fav.length
+            ? "Open a game and choose Favorite to save it here."
+            : "No games match. Try another title or select All genres."}
+        </p>
+      )}
       <p>
         <a href="./play/LICENCE">Puzzle credits & MIT license</a>
       </p>

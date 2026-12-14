@@ -6,6 +6,12 @@ const STORE = "lunar.proxy.v1";
 
 export const PUBLIC_RELAYS = [
   {
+    id: "lunar-worker",
+    name: "Lunar Cloudflare",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?url={url}",
+    kind: "rewrite",
+  },
+  {
     id: "allorigins",
     name: "AllOrigins",
     base: "https://api.allorigins.win/raw?url={url}",

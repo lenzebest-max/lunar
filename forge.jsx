@@ -65,8 +65,8 @@ function hostOf(url) {
   }
 }
 
-export default function Forge({ go }) {
-  let saved = readSettings(),
+export default function Forge({ go, recheck }) {
+  let [saved] = useState(readSettings),
     [bases, setBases] = useState(() => {
       let current = status().relays;
       if (current.length) return current.map((relay) => relay.base).join("\n");
@@ -336,12 +336,17 @@ export default function Forge({ go }) {
     probeList(list);
   }
 
+  useEffect(() => {
+    if (recheck) testSaved();
+  }, []);
+
   let progress = candidates.length
     ? Math.round((done / candidates.length) * 100)
     : 0;
 
   return (
     <div class="forge">
+      <div class="summary">{status().relays.length} saved / {status().active?.name || "No relay selected"} / Ghost {status().ghost ? "on" : "off"}</div>
       <p class="forge-lead">
         Build a pool of relay endpoints, generate encoded, base64 and hex
         variants for the same destination, then test them in parallel. Working

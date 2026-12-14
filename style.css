@@ -1080,7 +1080,11 @@ body:has(.drawer) main {
   border-radius: 10px;
   background: #0b0b0b;
   color: #e7e7e7;
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font:
+    12px/1.5 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
   resize: vertical;
 }
 .forge code {
@@ -1186,7 +1190,10 @@ body:has(.drawer) main {
   overflow: auto;
   background: #eef1f5;
   color: #1e2833;
-  font: 14px/1.45 "Inter Variable", system-ui, sans-serif;
+  font:
+    14px/1.45 "Geist Variable",
+    system-ui,
+    sans-serif;
   animation: hosp-in 0.18s ease both;
 }
 .hospital.closing {
@@ -1588,5 +1595,121 @@ body:has(.drawer) main {
 @media (prefers-reduced-motion: reduce) {
   .hospital.auto {
     display: none !important;
+  }
+}
+
+.shell > section {
+  border: 1px solid #ffffff18;
+  box-shadow: 0 20px 64px #0005;
+}
+section h3 {
+  font-size: 17px;
+  letter-spacing: -0.35px;
+}
+section p {
+  line-height: 1.6;
+}
+section input:focus,
+section textarea:focus,
+section select:focus {
+  border-color: var(--accent);
+}
+h1 {
+  text-shadow: 0 0 32px #ffffff35;
+}
+.quick span,
+.game,
+.utilities button {
+  box-shadow: inset 0 1px #ffffff0d;
+}
+section button:disabled {
+  cursor: default;
+}
+.summary,
+.skeleton {
+  padding: 14px 16px;
+  border: 1px solid #ffffff20;
+  border-radius: 14px;
+  background: #ffffff08;
+  line-height: 1.6;
+}
+.skeleton:after {
+  content: "";
+  display: block;
+  height: 72px;
+  margin-top: 14px;
+  background: linear-gradient(90deg, #ffffff0a, #ffffff16, #ffffff0a);
+  border-radius: 10px;
+}
+.themes {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.themes span {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.utilities {
+  margin-top: 16px;
+}
+.utilities button:not(:hover) {
+  background: linear-gradient(145deg, #202020, #131313);
+}
+.utilities svg {
+  color: var(--accent);
+}
+.utilities button:hover svg {
+  color: inherit;
+}
+section pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pairs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  max-width: 420px;
+  margin: auto;
+}
+.pairs button {
+  aspect-ratio: 1;
+  font-size: 22px;
+}
+.pairs button:disabled {
+  color: black;
+  background: var(--accent);
+  opacity: 1;
+}
+.forge-status,
+.browser-note {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .browser-address {
+    order: -1;
+    flex-basis: 100%;
+    height: 46px;
+  }
+  .browser-bar > button,
+  .forge-hit button,
+  .browser-meta button,
+  section .wrap button,
+  section select {
+    min-height: 44px;
+  }
+  .browser-bar > button {
+    min-width: 44px;
+  }
+  .utilities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid.utilities button:not(.game) {
+    padding: 14px 10px;
+    gap: 8px;
+  }
+  .forge-grid > * {
+    min-width: 0;
   }
 }

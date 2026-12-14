@@ -10,7 +10,7 @@ const quick = [
   ["Internet Archive", "https://archive.org/"],
 ];
 
-export default function BrowserView({ start = "", go }) {
+export default function BrowserView({ start = "", go: navigate }) {
   let [address, setAddress] = useState(start),
     [display, setDisplay] = useState(""),
     [src, setSrc] = useState(""),
@@ -21,11 +21,11 @@ export default function BrowserView({ start = "", go }) {
     [note, setNote] = useState(""),
     [nonce, setNonce] = useState(0),
     frame = useRef();
-  let relay = status().active;
+  let { active: relay, ghost } = status();
 
   async function go(raw, push = true) {
     let value = String(raw || "").trim();
-    if (!value) return;
+    if (!value) return setNote("Enter a website or search term to begin.");
     if (!/^https?:\/\//i.test(value) && !/^[^\s/:]+\.[a-z]{2,}([/:?#]|$)/i.test(value))
       value = "https://duckduckgo.com/?q=" + encodeURIComponent(value);
     else if (!/^https?:\/\//i.test(value)) value = "https://" + value;
@@ -118,11 +118,11 @@ export default function BrowserView({ start = "", go }) {
       </div>
       <div class="browser-meta">
         <span>
-          {relay ? "Relay: " + relay.name : "No relay configured"}
+          {!ghost ? "Ghost off / Direct" : relay ? "Relay: " + relay.name : "No relay configured"}
           {busy ? " · loading" : ""}
         </span>
         {!relay && (
-          <button type="button" onClick={() => go?.("Proxy")}>
+          <button type="button" onClick={() => navigate?.("Proxy")}>
             Configure relay
           </button>
         )}
@@ -142,7 +142,7 @@ export default function BrowserView({ start = "", go }) {
           Open in tab ↗
         </button>
       </div>
-      {note && <p class="browser-note">{note}</p>}
+      {note && <p class="browser-note" role="status">{note}</p>}
       {!src && (
         <div class="browser-empty">
           <h3>Proxied browser</h3>

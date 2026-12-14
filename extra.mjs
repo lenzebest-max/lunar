@@ -20,6 +20,23 @@ let click = (s) => p.getByText(s, { exact: true }).first().click(),
 try {
   await p.goto(url);
   await p.waitForTimeout(1100);
+  await open("Word count");
+  await p.getByLabel("Word count").fill("one two");
+  await p.getByText("2 words / 7 characters").waitFor();
+  await open("JSON formatter");
+  await p.getByLabel("JSON formatter").fill('{"moon":1}');
+  await p
+    .locator("pre")
+    .getByText(/"moon": 1/)
+    .waitFor();
+  await nav("Games");
+  await p.getByLabel("Sort games").selectOption({ label: "Name" });
+  await p.getByLabel("Find game").fill("orbit pairs");
+  await click("Orbit Pairs");
+  await click("Play");
+  await p.getByLabel("Tile 1", { exact: true }).click();
+  await p.getByLabel("Tile 2", { exact: true }).click();
+  await p.getByText(/Turns 1/).waitFor();
   await open("QR code");
   await p.getByLabel("QR code").fill(url);
   await click("Run");
