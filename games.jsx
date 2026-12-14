@@ -1,4 +1,4 @@
-﻿import {h,Fragment} from 'preact'
+import {h,Fragment} from 'preact'
 import {useState,useEffect,useRef} from 'preact/hooks'
 import {full,external,I} from './main'
 const originals=[
@@ -58,7 +58,7 @@ return <canvas class="pad" ref={ref} width="400" height="400" style="max-width:4
 export default function Games({page,p,update}){
 let [list,L]=useState(originals),[q,Q]=useState(''),[genre,G]=useState('All'),[id,S]=useState(page==='Games'?location.hash.slice(6):''),[play,P]=useState(0),box=useRef()
 useEffect(()=>{fetch('./catalog.json').then(r=>r.json()).then(rows=>L([...originals,...rows.map(x=>({...x,genre:x.id==='undead'?'Horror':['net','bridges','tents'].includes(x.id)?'Strategy':'Puzzle'}))]))},[])
-let fav=p.favorites,stats=p.stats,g=list.find(x=>x.id===id),recent=list.filter(x=>stats[x.id]?.time).sort((a,b)=>stats[b.id].time-stats[a.id].time),all=page==='Favorites'?list.filter(x=>fav.includes(x.id)):list
+list=list.filter(x=>!window.lunarHidden?.includes(x.id));let fav=p.favorites,stats=p.stats,g=list.find(x=>x.id===id),recent=list.filter(x=>stats[x.id]?.time).sort((a,b)=>stats[b.id].time-stats[a.id].time),all=page==='Favorites'?list.filter(x=>fav.includes(x.id)):list
 function stat(change){update({stats:{...stats,[id]:{...stats[id],...change}}})}
 function choose(id){P(0);S(id);scrollTo(0,0)}
 function card(x){return <button class="game" onClick={()=>choose(x.id)}>{originals.includes(x)?<div style="height:125px;text-align:center;font-size:72px;background:radial-gradient(circle,#383838,#0d0d0d);color:white;border-radius:10px">{['⛐','☾','◉','△','◐'][originals.indexOf(x)]}</div>:<img alt="" loading="lazy" src={'./covers/'+x.id+'.png'}/>}<b>{x.name}</b><small>{x.genre}</small></button>}
@@ -71,7 +71,6 @@ return <><button onClick={()=>choose('')}>← Library</button><h3>{g.name} · {g
 <button onClick={()=>full(box.current)}>Fullscreen</button><button onClick={()=>external(url)}>New tab ↗</button><button onClick={async()=>{await navigator.clipboard.writeText(url);alert('Copied')}}>Copy link</button></div>
 {!!play&&<div key={play}>{id==='three'?<Board/>:originals.includes(g)?<Arcade id={id} win={score=>stat({best:Math.max(score,s.best||0),count:(s.count||0)+1,time:Date.now()})}/>:<iframe title={g.name}  src={'./play/'+id+'.html'}/>}</div>}</div>
 {rail('Related',list.filter(x=>x!==g).sort((a,b)=>Number(b.genre===g.genre)-Number(a.genre===g.genre)))}</>}
-return <>{page==='Games'&&!q&&genre==='All'&&<>{rail('Featured',[...originals,...list.filter(x=>['bridges','net','solo'].includes(x.id))])}{rail('Recently played',recent)}{rail('Trending on this device',[...recent].sort((a,b)=>stats[b.id].count-stats[a.id].count))}{rail('Recommended',list.filter(x=>recent.some(r=>r.genre===x.genre)&&!recent.includes(x)))}</>}
+return <>{page==='Games'&&!q&&genre==='All'&&<>{rail('Featured',[...originals,...list.filter(x=>['bridges','net','solo'].includes(x.id))])}{rail('New arrivals',list.filter(x=>!originals.includes(x)).slice(-6).reverse())}{rail('Recently played',recent)}{rail('Trending on this device',[...recent].sort((a,b)=>stats[b.id].count-stats[a.id].count))}{rail('Recommended',list.filter(x=>recent.some(r=>r.genre===x.genre)&&!recent.includes(x)))}</>}
 <h3>{page==='Games'?'All games':'Favorite games'} · {all.length}</h3><div class="row wrap"><input aria-label="Find game" placeholder="Find a game" value={q} onInput={e=>Q(e.target.value)}/><select aria-label="Genre" value={genre} onChange={e=>G(e.target.value)}>{['All','Arcade','Multiplayer','Retro','Casual',...new Set(list.map(x=>x.genre))].map(x=><option>{x}</option>)}</select></div>
 <div class="grid">{all.filter(x=>x.name.toLowerCase().includes(q.toLowerCase())&&(genre==='All'||x.genre===genre||({Arcade:['jump','bat','drive'],Multiplayer:['three'],Retro:['mines','bat','fifteen'],Casual:['flood','samegame','guess']})[genre]?.includes(x.id))).map(card)}</div><p><a href="./play/LICENCE">Puzzle credits & MIT license</a></p></>}
-

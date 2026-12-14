@@ -24,7 +24,7 @@ if(app==='Drawing')return <><input type="color" aria-label="Ink" value={color} o
 if(app==='Ambient')return <>{['White noise','Low rumble','Ocean'].map((x,i)=><button onClick={()=>{ref.current?.close();let a=ref.current=new AudioContext(),b=a.createBuffer(1,a.sampleRate*4,a.sampleRate),data=b.getChannelData(0);for(let j=0;j<data.length;j++)data[j]=(Math.random()-.5)*.18;let node=a.createBufferSource(),filter=a.createBiquadFilter();filter.frequency.value=[19000,300,1100][i];node.buffer=b;node.loop=true;node.connect(filter).connect(a.destination);node.start();if(i===2){let l=a.createOscillator(),g=a.createGain();g.gain.value=750;l.frequency.value=.14;l.connect(g).connect(filter.frequency);l.start()}}}>{x}</button>)}<button onClick={()=>{ref.current?.close();ref.current=null}}>Stop</button></>
 let conversions={'km → mi':x=>x*.621371,'mi → km':x=>x*1.609344,'°C → °F':x=>x*1.8+32,'°F → °C':x=>(x-32)/1.8,'kg → lb':x=>x*2.20462,'lb → kg':x=>x/2.20462,'L → gal':x=>x/3.78541}
 if(app==='Converter')return <>{input}<select value={unit} onChange={e=>U(e.target.value)}>{Object.keys(conversions).map(x=><option>{x}</option>)}</select><h3>{conversions[unit](+s).toFixed(4)}</h3></>
-let help={Weather:'City · Open-Meteo',Dictionary:'English word · dictionaryapi.dev',Translation:'Translate with Google in a new tab',Calculator:'Radians · sin(PI/2), sqrt(81), log(2), 2^8', 'AI assistant':'Enter a session-only Gemini API key. Google receives the prompt and may charge your API account.'}
+let help={Weather:'City · Open-Meteo',Dictionary:'English word · Datamuse',Translation:'Translate with Google in a new tab',Calculator:'Radians · sin(PI/2), sqrt(81), log(2), 2^8', 'AI assistant':'Enter a session-only Gemini API key. Google receives the prompt and may charge your API account.'}
 async function submit(e){
 e.preventDefault();let q=encodeURIComponent(s.trim())
 if(!q)return
@@ -34,7 +34,7 @@ try{
 if(app==='Calculator'){if(!/^[0-9A-Za-z +*/^().,-]{1,160}$/.test(s))throw Error();let val=new Parser({allowMemberAccess:false,operators:{assignment:false}}).evaluate(s);if(typeof val!=='number')throw Error();return O(String(val))}
 if(app==='QR code')return O(await (await import('qrcode')).default.toDataURL(s))
 async function json(url,options={}){let r=await fetch(url,{...options,signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error();return r.json()}
-if(app==='Dictionary')return O((await json('https://api.dictionaryapi.dev/api/v2/entries/en/'+q))[0].meanings[0].definitions[0].definition)
+if(app==='Dictionary')return O((await json('https://api.datamuse.com/words?sp='+q+'&md=d&max=1'))[0].defs[0])
 if(app==='Weather'){let {name,latitude,longitude}= (await json('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+q)).results[0],c=(await json('https://api.open-meteo.com/v1/forecast?latitude='+latitude+'&longitude='+longitude+'&current=temperature_2m,wind_speed_10m')).current;return O(name+' · '+c.temperature_2m+' °C · Wind '+c.wind_speed_10m+' km/h')}
 if(app==='AI assistant'){let res=await json('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:s}]}]})});O(res.candidates[0].content.parts[0].text)}
 }catch{O('No result. Check input or service availability.')}}

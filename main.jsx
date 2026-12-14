@@ -1,5 +1,5 @@
-﻿import {h,render,Fragment} from 'preact'
-import {useState,useEffect,useRef} from 'preact/hooks'
+import {h,render,Fragment} from 'preact'
+import {useState,useEffect,useRef,useLayoutEffect} from 'preact/hooks'
 import {lazy,Suspense} from 'preact/compat'
 import {House,Search,Gamepad2,LayoutGrid,Music,Heart,SlidersHorizontal,Settings,ArrowRight,ChevronDown,Plus,Maximize,ExternalLink,X,Link,Clock,Pin,Bookmark,Play,MessageCircle,CodeXml,Headphones,Film,Globe,BookOpen,Cloud,Shield,Star} from 'lucide'
 import '@fontsource-variable/geist/index.css'
@@ -32,8 +32,8 @@ let [p,set]=useState(()=>{let data={...defaults,...JSON.parse(localStorage.getIt
 let [priv,privacy]=useState(false),[page,go]=useState(location.hash.startsWith('#game=')?'Games':location.hash.startsWith('#link=')?'Preview':'Home'),[q,query]=useState(''),[tabs,T]=useState([]),[closed,C]=useState([]),[edit,E]=useState(null),[qr,Q]=useState(''),[folder,F]=useState(''),[app,A]=useState(''),[announcement,B]=useState('')
 let input=useRef(),drag=useRef()
 function update(change){set(old=>({...old,...change}))}
-useEffect(()=>{if(!priv)try{localStorage.setItem(key,JSON.stringify(p))}catch{alert('Storage full. Remove a wallpaper or export your data.')}},[p,priv])
-useEffect(()=>{fetch('./config.json').then(r=>r.json()).then(c=>{B(c.announcement);if(c.season)setGlobal(c.season)});let hash=()=>location.reload();addEventListener('hashchange',hash);return()=>removeEventListener('hashchange',hash)},[])
+useLayoutEffect(()=>{if(!priv)try{localStorage.setItem(key,JSON.stringify(p))}catch{alert('Storage full. Remove a wallpaper or export your data.')}},[p,priv])
+useEffect(()=>{fetch('./config.json').then(r=>r.json()).then(c=>{B(c.announcement);window.lunarHidden=c.hidden||[];if(c.season)setGlobal(c.season)});let hash=()=>location.reload();addEventListener('hashchange',hash);return()=>removeEventListener('hashchange',hash)},[])
 let [global,setGlobal]=useState('')
 function toggle(){T([]);C([]);query('');E(null);Q('');set(priv?{...defaults,...JSON.parse(localStorage.getItem(key))}:{...defaults});privacy(!priv);go('Home')}
 function launch(url,name){if(!safe(url))return alert('Enter a valid HTTP or HTTPS address.');external(url);T(t=>[...t,{url,name}]);if(!priv&&p.days)update({history:[{url,name,time:Date.now()},...p.history.filter(x=>x.url!==url)].slice(0,300)});query('')}
@@ -75,6 +75,3 @@ return <div class="shell" style={{'--r':p.radius+'px','--panel':'rgba(20,20,20,'
 {link&&<><small>Shared previews show the destination. Expiry is advisory and can be edited.</small><div class="row"><button type="button" onClick={async e=>{await navigator.clipboard.writeText(link);alert('Copied')}}>Copy link</button><button type="button" onClick={async()=>Q(await (await import('qrcode')).default.toDataURL(link))}>QR</button><button type="button" onClick={async()=>{try{await fetch(edit.url,{mode:'no-cors',credentials:'omit',signal:AbortSignal.timeout(6000)});alert('Response received. Status may be hidden.')}catch{alert('Unavailable or blocked')}}}>Check</button></div></>}{qr&&<img width="160" src={qr}/>}<div class="row"><button class="primary">Save</button><button type="button" onClick={()=>{E(null);Q('')}}>Cancel</button>{edit.i!=null&&<button type="button" onClick={()=>{update({bookmarks:p.bookmarks.filter((_,i)=>i!==edit.i)});E(null);Q('')}}>Delete</button>}</div></form></div>}
 <div class="intro"><Moon season={season}/></div></div>}
 render(<Main/>,document.querySelector('#root'))
-
-
-
