@@ -616,7 +616,30 @@ export function open(url) {
     if (best && (!chosen || best.score > chosen.score)) chosen = best;
   }
   let destination = ghost && chosen ? build(chosen, target) : target;
-  window.open(destination, "_blank", "noopener,noreferrer");
+  // Open the destination directly in a new tab. Avoid the noopener window.open
+  // path that can leave an about:blank tab in some embedded browsers, and fall
+  // back to a real anchor click if a popup blocker rejects window.open.
+  let opened = null;
+  try {
+    opened = window.open(destination, "_blank");
+  } catch {}
+  if (opened && typeof opened === "object") {
+    try {
+      opened.opener = null;
+    } catch {}
+    return;
+  }
+  if (opened) return;
+  if (typeof document !== "undefined") {
+    let link = document.createElement("a");
+    link.href = destination;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
 }
 
 export async function proxied(url) {

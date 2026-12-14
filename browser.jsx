@@ -35,7 +35,7 @@ export default function BrowserView({ start = "", go: navigate }) {
   async function autoConnect() {
     if (finding) return;
     setFinding(true);
-    setNote("Testing free built-in relays. No API key needed…");
+    setNote("Generating a working free proxy. No API key needed…");
     let out = await discoverFreeRelays("https://example.com/", {
       timeout: 6000,
     });
@@ -157,11 +157,7 @@ export default function BrowserView({ start = "", go: navigate }) {
           {busy ? " · loading" : ""}
         </span>
         <button type="button" onClick={autoConnect} disabled={finding}>
-          {finding
-            ? "Finding fastest free relay…"
-            : relay
-              ? "Refresh free relay"
-              : "Auto-connect free proxy"}
+          {finding ? "Generating…" : "Generate free proxy"}
         </button>
         <button type="button" onClick={() => navigate?.("Proxy")}>
           Configure relay

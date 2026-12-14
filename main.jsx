@@ -984,6 +984,9 @@ function Main() {
               <div class="row wrap">
                 <button onClick={() => nav("Browser")}>Proxied browser</button>
                 <button onClick={() => nav("Proxy")}>Proxy Forge</button>
+                <button class="primary" onClick={() => nav("Proxy")}>
+                  Generate proxy
+                </button>
                 <button class={p.ghost ? "primary" : ""} onClick={toggleGhost}>
                   Ghost mode {p.ghost ? "on" : "off"}
                 </button>
@@ -1201,6 +1204,9 @@ function Main() {
                     Proxied browser
                   </button>
                   <button onClick={() => nav("Proxy")}>Proxy Forge</button>
+                  <button class="primary" onClick={() => nav("Proxy")}>
+                    Generate proxy
+                  </button>
                   <button
                     class={p.ghost ? "primary" : ""}
                     onClick={toggleGhost}

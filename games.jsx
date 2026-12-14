@@ -493,8 +493,9 @@ export default function Games({ page, p, update, hidden }) {
               <strong>{g.author}</strong>
               <p>{g.url}</p>
               <p>
-                Opens on {host(g)}. The host provides controls and may show ads
-                or request cookies. Lunar records launches only.
+                Opens on {host(g)} in a new tab through the active proxy. The
+                host provides controls and may show ads or request cookies.
+                Lunar records launches only.
               </p>
             </div>
           </div>
@@ -515,6 +516,11 @@ export default function Games({ page, p, update, hidden }) {
           <div class="row wrap">
             <button
               class="primary"
+              title={
+                g.url
+                  ? "Opens in a new tab through the active proxy"
+                  : "Play inside LUNAR"
+              }
               onClick={() => {
                 if (g.url) external(g.url);
                 else P(play + 1);
