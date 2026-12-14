@@ -110,9 +110,12 @@ Nginx limits or your platform's WAF, and monitor bandwidth and abuse reports.
   signup. On static hosting (GitHub Pages), the built-in keyless relays are
   seeded and the primary relay is active on the first visit, so Ghost mode works
   immediately. The built-in list contains only verified working relays: five
-  Worker encoding variants (url, u, q, base64, hex) plus a Jina Reader text
-  fallback. Dead public CORS relays were removed and legacy saved entries are
-  filtered out automatically.
+  Worker encoding variants (url, u, q, base64, hex), a Jina Reader text
+  fallback, and Reef Proxy (`/get?url=`) as a keyless API/data fallback. Raw
+  CORS relays are never used for page navigation because they cannot rewrite
+  relative assets; HTML pages always use a rewriting relay or the reader.
+  Dead public CORS relays were removed and legacy saved entries are filtered
+  out automatically.
 - **Generate** in Proxy Forge probes candidates one at a time with a progress
   bar and a proxy bar, activates exactly one verified proxy for Ghost mode, and
   rotates to the next working proxy each time you press it again. Failed probes
@@ -133,6 +136,9 @@ Nginx limits or your platform's WAF, and monitor bandwidth and abuse reports.
   concurrency. Nothing is requested until you press a test button.
 - Working relays can be saved as the active pool, copied, exported as
   `lunar-relays.json` or opened in the proxied browser.
+- External games and the game "New tab" action force the active proxy and open
+  the destination directly in a new tab, with an anchor-click fallback if a
+  popup blocker rejects `window.open`.
 - The pool is ranked by measured latency and saved success history (successes,
   failures and recent failures). Saving a working pool activates the fastest
   healthy relay; **Test saved pool** re-probes the saved list and updates the

@@ -522,7 +522,7 @@ export default function Games({ page, p, update, hidden }) {
                   : "Play inside LUNAR"
               }
               onClick={() => {
-                if (g.url) external(g.url);
+                if (g.url) external(g.url, true);
                 else P(play + 1);
                 stat({ count: (s.count || 0) + 1, time: Date.now() });
               }}
@@ -553,7 +553,7 @@ export default function Games({ page, p, update, hidden }) {
             {!g.url && (
               <button onClick={() => full(box.current)}>Fullscreen</button>
             )}
-            <button onClick={() => external(url)}>New tab ↗</button>
+            <button onClick={() => external(url, true)}>New tab ↗</button>
             <button
               onClick={async () => {
                 await navigator.clipboard.writeText(url);

@@ -44,6 +44,12 @@ export const PUBLIC_RELAYS = [
     base: "https://r.jina.ai/{raw}",
     kind: "reader",
   },
+  {
+    id: "reef-proxy",
+    name: "Reef Proxy",
+    base: "https://reef-proxy.onrender.com/get?url={url}",
+    kind: "cors",
+  },
 ];
 
 const DEAD_LEGACY_HOSTS = [
@@ -607,15 +613,21 @@ export function recordProbe(relay, result) {
   return item;
 }
 
-export function open(url) {
+export function open(url, forceProxy = false) {
   let target = validUrl(url);
   if (!target) return;
-  let chosen = active;
-  if (!chosen || recentFailure(chosen)) {
-    let best = rankRelays(savedRelays)[0];
-    if (best && (!chosen || best.score > chosen.score)) chosen = best;
+  let pageRelays = rankRelays(
+    savedRelays.filter((relay) => relay.kind !== "cors"),
+  );
+  let chosen =
+    active && active.kind !== "cors"
+      ? active
+      : pageRelays[0] || null;
+  if (chosen && recentFailure(chosen)) {
+    let best = pageRelays[0];
+    if (best && best.score > chosen.score) chosen = best;
   }
-  let destination = ghost && chosen ? build(chosen, target) : target;
+  let destination = (ghost || forceProxy) && chosen ? build(chosen, target) : target;
   // Open the destination directly in a new tab. Avoid the noopener window.open
   // path that can leave an about:blank tab in some embedded browsers, and fall
   // back to a real anchor click if a popup blocker rejects window.open.
@@ -652,7 +664,7 @@ export async function proxied(url) {
       ? [active, ...ranked.filter((relay) => relay.id !== active.id)]
       : ranked,
     candidates = order
-      .filter((relay) => relay && relay.base)
+      .filter((relay) => relay && relay.base && relay.kind !== "cors")
       .slice(0, 4);
   for (let relay of candidates) {
     let candidate = {
@@ -684,7 +696,7 @@ export async function fetchJson(url, options = {}) {
           (relay) =>
             relay && relay.base && relay.kind !== "reader" && !relay.json,
         )
-        .slice(0, 4);
+        .slice(0, 8);
     for (let relay of candidates) {
       let started = performance.now(),
         timeout = AbortSignal.timeout(3500),
@@ -735,6 +747,7 @@ export async function discoverFreeRelays(target = "https://example.com/", option
     seenBases = new Set(),
     relays = [];
   for (let source of defaultRelays()) {
+    if (source.kind === "cors") continue;
     let relay = normalizeRelay(
       source,
       savedRelays.find((item) => item.base === source.base),

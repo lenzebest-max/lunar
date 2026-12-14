@@ -30,7 +30,10 @@ selected automatically. In Proxy Forge, the big **Generate** button probes the
 built-in working relays one at a time with a progress bar, shows one proxy link
 in a proxy bar, activates it for Ghost mode, and rotates to the next verified
 proxy on each press. The built-in list contains only relays that responded
-(five keyless Worker encoding variants plus Jina Reader fallback). The Worker
+(five keyless Worker encoding variants, Jina Reader fallback, and Reef Proxy
+for API/data requests). External game launches are always forced through the
+active proxy and open directly in a new tab (with an anchor fallback if a popup
+blocker rejects `window.open`), so they do not land on `about:blank`. The Worker
 relay also allows same-origin scripts so modern sites render instead of opening
 blank. A proxied browser page loads the same relay in a sandboxed frame.
 External game cards use real game artwork downloaded from the source sites

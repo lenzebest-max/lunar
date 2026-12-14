@@ -306,8 +306,8 @@ export function full(el = document.documentElement) {
     : el.requestFullscreen()
   ).catch(() => alert("Fullscreen unavailable"));
 }
-export function external(url) {
-  if (safe(url)) networkOpen(url);
+export function external(url, forceProxy = false) {
+  if (safe(url)) networkOpen(url, forceProxy);
 }
 function reorder(a, i, j) {
   let b = [...a];
