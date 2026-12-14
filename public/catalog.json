@@ -1,0 +1,202 @@
+[
+  {
+    "id": "blackbox",
+    "name": "Black Box",
+    "desc": "Find the hidden balls in the box by bouncing laser beams off them."
+  },
+  {
+    "id": "bridges",
+    "name": "Bridges",
+    "desc": "Connect all the islands with a network of bridges."
+  },
+  {
+    "id": "cube",
+    "name": "Cube",
+    "desc": "Pick up all the blue squares by rolling the cube over them."
+  },
+  {
+    "id": "dominosa",
+    "name": "Dominosa",
+    "desc": "Tile the rectangle with a full set of dominoes."
+  },
+  {
+    "id": "fifteen",
+    "name": "Fifteen",
+    "desc": "Slide the tiles around to arrange them into order."
+  },
+  {
+    "id": "filling",
+    "name": "Filling",
+    "desc": "Mark every square with the area of its containing region."
+  },
+  {
+    "id": "flip",
+    "name": "Flip",
+    "desc": "Flip groups of squares to light them all up at once."
+  },
+  {
+    "id": "flood",
+    "name": "Flood",
+    "desc": "Turn the grid the same colour in as few flood fills as possible."
+  },
+  {
+    "id": "galaxies",
+    "name": "Galaxies",
+    "desc": "Divide the grid into rotationally symmetric regions each centred on a dot."
+  },
+  {
+    "id": "guess",
+    "name": "Guess",
+    "desc": "Guess the hidden combination of colours."
+  },
+  {
+    "id": "inertia",
+    "name": "Inertia",
+    "desc": "Collect all the gems without running into any of the mines."
+  },
+  {
+    "id": "keen",
+    "name": "Keen",
+    "desc": "Complete the latin square in accordance with the arithmetic clues."
+  },
+  {
+    "id": "lightup",
+    "name": "Light Up",
+    "desc": "Place bulbs to light up all the squares."
+  },
+  {
+    "id": "loopy",
+    "name": "Loopy",
+    "desc": "Draw a single closed loop, given clues about number of adjacent edges."
+  },
+  {
+    "id": "magnets",
+    "name": "Magnets",
+    "desc": "Place magnets to satisfy the clues and avoid like poles touching."
+  },
+  {
+    "id": "map",
+    "name": "Map",
+    "desc": "Colour the map so that adjacent regions are never the same colour."
+  },
+  {
+    "id": "mines",
+    "name": "Mines",
+    "desc": "Find all the mines without treading on any of them."
+  },
+  {
+    "id": "mosaic",
+    "name": "Mosaic",
+    "desc": "Fill in the grid given clues about number of nearby black squares."
+  },
+  {
+    "id": "net",
+    "name": "Net",
+    "desc": "Rotate each tile to reassemble the network."
+  },
+  {
+    "id": "netslide",
+    "name": "Netslide",
+    "desc": "Slide a row at a time to reassemble the network."
+  },
+  {
+    "id": "palisade",
+    "name": "Palisade",
+    "desc": "Divide the grid into equal-sized areas in accordance withthe clues."
+  },
+  {
+    "id": "pattern",
+    "name": "Pattern",
+    "desc": "Fill in the pattern in the grid, given only the lengths of runs of black squares."
+  },
+  {
+    "id": "pearl",
+    "name": "Pearl",
+    "desc": "Draw a single closed loop, given clues about corner and straight squares."
+  },
+  {
+    "id": "pegs",
+    "name": "Pegs",
+    "desc": "Jump pegs over each other to remove all but one."
+  },
+  {
+    "id": "range",
+    "name": "Range",
+    "desc": "Place black squares to limit the visible distance from each numbered cell."
+  },
+  {
+    "id": "rect",
+    "name": "Rectangles",
+    "desc": "Divide the grid into rectangles with areas equal to the numbers."
+  },
+  {
+    "id": "samegame",
+    "name": "Same Game",
+    "desc": "Clear the grid by removing touching groups of the same colour squares."
+  },
+  {
+    "id": "signpost",
+    "name": "Signpost",
+    "desc": "Connect the squares into a path following the arrows."
+  },
+  {
+    "id": "singles",
+    "name": "Singles",
+    "desc": "Black out the right set of duplicate numbers."
+  },
+  {
+    "id": "sixteen",
+    "name": "Sixteen",
+    "desc": "Slide a row at a time to arrange the tiles into order."
+  },
+  {
+    "id": "slant",
+    "name": "Slant",
+    "desc": "Draw a maze of slanting lines that matches the clues."
+  },
+  {
+    "id": "solo",
+    "name": "Solo",
+    "desc": "Fill in the grid so that each row, column and square block contains one of every digit."
+  },
+  {
+    "id": "tents",
+    "name": "Tents",
+    "desc": "Place a tent next to each tree."
+  },
+  {
+    "id": "towers",
+    "name": "Towers",
+    "desc": "Complete the latin square of towers in accordance with the clues."
+  },
+  {
+    "id": "tracks",
+    "name": "Tracks",
+    "desc": "Fill in the railway track according to the clues."
+  },
+  {
+    "id": "twiddle",
+    "name": "Twiddle",
+    "desc": "Rotate the tiles around themselves to arrange them into order."
+  },
+  {
+    "id": "undead",
+    "name": "Undead",
+    "desc": "Place ghosts, vampires and zombies so that the right numbers of them can be seen in mirrors."
+  },
+  {
+    "id": "unequal",
+    "name": "Unequal",
+    "desc": "Complete the latin square in accordance with the > signs."
+  },
+  {
+    "id": "unruly",
+    "name": "Unruly",
+    "desc": "Fill in the black and white grid to avoid runs of three."
+  },
+  {
+    "id": "untangle",
+    "name": "Untangle",
+    "desc": "Reposition the points so that the lines do not cross."
+  }
+]
