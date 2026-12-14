@@ -7,7 +7,13 @@ export default {
     let url = new URL(request.url);
     if (url.pathname === "/__lunar/health") return healthResponse();
     if (url.pathname === "/api/proxy")
-      return handleProxy(request, { proxyPath: "/api/proxy" });
+      return handleProxy(request, {
+        proxyPath: "/api/proxy",
+        // The Worker runs on its own workers.dev origin, separate from the
+        // LUNAR site, so same-origin lets proxied apps run without exposing
+        // LUNAR's localStorage.
+        allowSameOrigin: true,
+      });
     return new Response(
       "LUNAR relay. Use /api/proxy?url=https%3A%2F%2Fexample.com",
       {

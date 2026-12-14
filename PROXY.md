@@ -109,12 +109,23 @@ Nginx limits or your platform's WAF, and monitor bandwidth and abuse reports.
 - The proxy generator is **free and keyless**: it never requires an API key or
   signup. On static hosting (GitHub Pages), the built-in keyless relays are
   seeded and the primary relay is active on the first visit, so Ghost mode works
-  immediately. Built-in variants cover URL-encoded, base64 and hex targets plus
-  a Jina Reader text fallback for pages the HTML relay cannot fetch.
-- **Find & activate free proxy** in Proxy Forge probes all built-in keyless
-  relays in parallel, saves the healthy ones, ranks them, and activates the
-  fastest. Health checks and failed requests automatically demote broken relays
-  and fall through to the next ranked relay.
+  immediately. The built-in list contains only verified working relays: five
+  Worker encoding variants (url, u, q, base64, hex) plus a Jina Reader text
+  fallback. Dead public CORS relays were removed and legacy saved entries are
+  filtered out automatically.
+- **Generate** in Proxy Forge probes candidates one at a time with a progress
+  bar and a proxy bar, activates exactly one verified proxy for Ghost mode, and
+  rotates to the next working proxy each time you press it again. Failed probes
+  are skipped, and the Browser page can also refresh the fastest free relay.
+  Health checks and failed requests automatically demote broken relays and fall
+  through to the next ranked relay.
+- The Cloudflare Worker deployment opts into `allow-same-origin` with
+  `allow-popups-to-escape-sandbox` in its content sandbox. Because the Worker
+  runs on a separate `workers.dev` origin, proxied pages can run modern scripts
+  and storage without accessing LUNAR's own storage. Same-origin Node/Netlify
+  deployments keep the opaque sandbox. Upstream SRI `integrity`/`crossorigin`
+  attributes are removed during rewriting because rewritten resources no longer
+  match their original hashes.
 - **Settings → Proxy Forge** holds relay base lines. A base may contain
   `{url}`, `{raw}`, `{b64}` or `{hex}`. Without a token, the Forge tries common
   paths such as `/api/proxy?url={url}`, `/raw?url={url}` and `/{raw}`.

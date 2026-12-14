@@ -1,15 +1,15 @@
-import { h, Fragment } from "preact";
+import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { download, safe } from "./main";
 import {
+  activateRelay,
   defaultBaseLines,
   defaultRelays,
-  discoverFreeRelays,
   farmRelays,
   forgeCandidates,
+  onChange as onNetChange,
   parseBases,
   probeCandidate,
-  setPool,
   status,
 } from "./net.mjs";
 
@@ -29,115 +29,136 @@ function saveSettings(value) {
   } catch {}
 }
 
-function workingRelays(results) {
-  let best = new Map();
-  for (let result of results) {
-    if (!result.ok || !result.base) continue;
-    let previous = best.get(result.base);
-    if (!previous || (result.ms ?? Infinity) < (previous.ms ?? Infinity))
-      best.set(result.base, result);
-  }
-  // setPool merges these fresh results with the relay's saved history and
-  // ranks the pool by success rate and latency, fastest first.
-  return [...best.values()]
-    .sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity))
-    .map((result) => ({
-      name: result.relay || "Relay",
-      base: result.base,
-      kind: result.kind || "rewrite",
-      json: result.json,
-      ms: result.ms || 0,
-      fresh: true,
-    }));
-}
-
-function resultOrder(a, b) {
-  let rank = (result) =>
-    result.ok ? 0 : result.state === "fail" ? 2 : 1;
-  if (rank(a) !== rank(b)) return rank(a) - rank(b);
-  return (a.ms ?? Infinity) - (b.ms ?? Infinity);
-}
-
-function hostOf(url) {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
 export default function Forge({ go, recheck }) {
   let [saved] = useState(readSettings),
+    [target, setTarget] = useState(saved.target || "https://example.com/"),
     [bases, setBases] = useState(() => {
       let current = status().relays;
-      if (current.length) return current.map((relay) => relay.base).join("\n");
-      return defaultBaseLines().join("\n");
+      return (current.length ? current : defaultRelays())
+        .map((relay) => relay.base)
+        .join("\n");
     }),
-    [target, setTarget] = useState(saved.target || "https://example.com/"),
-    [limit, setLimit] = useState(saved.limit || 1200),
-    [timeout, setTimeoutMs] = useState(saved.timeout || 8),
-    [concurrency, setConcurrency] = useState(saved.concurrency || 12),
     [farm, setFarm] = useState(saved.farm || ""),
     [prefix, setPrefix] = useState(saved.prefix || "r"),
     [count, setCount] = useState(saved.count || 24),
     [padding, setPadding] = useState(saved.padding || 2),
     [random, setRandom] = useState(!!saved.random),
-    [candidates, setCandidates] = useState([]),
-    [results, setResults] = useState([]),
-    [running, setRunning] = useState(false),
-    [finding, setFinding] = useState(false),
-    [done, setDone] = useState(0),
-    [filter, setFilter] = useState("all"),
+    [generating, setGenerating] = useState(false),
+    [progress, setProgress] = useState({ done: 0, total: 0 }),
+    [current, setCurrent] = useState(null),
+    [result, setResult] = useState(null),
     [message, setMessage] = useState(""),
-    stop = useRef(false),
-    resultsRef = useRef([]);
+    [net, setNet] = useState(() => status()),
+    busy = useRef(false),
+    cursor = useRef(0);
   let relayCount = parseBases(bases).length,
-    working = results.filter((result) => result.ok),
-    failed = results.filter((result) => result.state === "fail"),
-    queued = results.filter((result) => result.state === "queued").length,
-    shown = results.filter((result) =>
-      filter === "ok"
-        ? result.ok
-        : filter === "fail"
-          ? result.state === "fail"
-          : true,
-    ),
-    fastest = working
-      .slice()
-      .sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity))[0],
-    visible;
-  if (!running) shown = [...shown].sort(resultOrder);
-  visible = shown.slice(0, 400);
+    percent = progress.total
+      ? Math.round((progress.done / progress.total) * 100)
+      : 0;
 
+  useEffect(() => onNetChange(setNet), []);
   useEffect(() => {
-    saveSettings({
-      target,
-      limit,
-      timeout,
-      concurrency,
-      farm,
-      prefix,
-      count,
-      padding,
-      random,
+    saveSettings({ target, farm, prefix, count, padding, random });
+  }, [target, farm, prefix, count, padding, random]);
+
+  function generationRelays() {
+    let defaults = defaultRelays(),
+      byBase = new Map(defaults.map((relay) => [relay.base, relay])),
+      parsed = parseBases(bases);
+    if (!parsed.length) parsed = defaults;
+    return parsed.map((relay) => byBase.get(relay.base) || relay);
+  }
+
+  // Generate exactly one proxy at a time. Candidates are probed sequentially,
+  // and each press continues where the last one stopped so every press rotates
+  // to the next verified working proxy.
+  async function generateOne() {
+    if (busy.current || generating) return;
+    let destination = safe(String(target).trim());
+    if (!destination) {
+      setMessage("Enter a valid HTTP or HTTPS website URL first.");
+      return;
+    }
+    let list = forgeCandidates({
+      relays: generationRelays(),
+      target: destination,
+      limit: 100,
     });
-  }, [
-    target,
-    limit,
-    timeout,
-    concurrency,
-    farm,
-    prefix,
-    count,
-    padding,
-    random,
-  ]);
+    if (!list.length) {
+      setMessage("Add at least one relay base in Advanced.");
+      return;
+    }
+    busy.current = true;
+    setGenerating(true);
+    setResult(null);
+    setCurrent(null);
+    let total = list.length,
+      start = cursor.current % total,
+      found = null;
+    setProgress({ done: 0, total });
+    for (let step = 0; step < total; step++) {
+      let at = (start + step) % total,
+        candidate = list[at];
+      setCurrent({ name: candidate.relay, url: candidate.url });
+      setProgress({ done: step, total });
+      setMessage("Testing proxy " + (step + 1) + " of " + total + "…");
+      let probed = await probeCandidate(candidate, { timeout: 8000 });
+      if (probed.ok) {
+        cursor.current = at + 1;
+        found = { candidate, probed };
+        setProgress({ done: step + 1, total });
+        break;
+      }
+    }
+    if (!found) {
+      setCurrent(null);
+      setGenerating(false);
+      busy.current = false;
+      setMessage(
+        "No relay responded. Check the target URL or add a custom relay in Advanced.",
+      );
+      return;
+    }
+    let { candidate, probed } = found,
+      source = generationRelays().find(
+        (relay) => relay.base === candidate.base,
+      ) || {
+        name: candidate.relay,
+        base: candidate.base,
+        kind: candidate.kind,
+        json: candidate.json,
+      },
+      active = activateRelay({
+        ...source,
+        ms: probed.ms || 0,
+        fresh: true,
+      });
+    setCurrent(null);
+    setResult({
+      url: candidate.url,
+      name: candidate.relay,
+      target: destination,
+      ms: probed.ms || 0,
+      active: active?.name || candidate.relay,
+    });
+    setMessage(
+      "Proxy ready · " +
+        candidate.relay +
+        (probed.ms ? " · " + probed.ms + " ms" : "") +
+        " · active for Ghost mode.",
+    );
+    setGenerating(false);
+    busy.current = false;
+  }
 
-  useEffect(() => {
-    return () => {
-      stop.current = true;
-    };
-  }, []);
+  async function copy(text, label) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage("Copied " + label + ".");
+    } catch {
+      setMessage("Clipboard is unavailable in this browser.");
+    }
+  }
 
   function addFarm() {
     let generated = farmRelays({
@@ -160,570 +181,280 @@ export default function Forge({ go, recheck }) {
     setMessage(
       "Added " +
         generated.length +
-        " relay hosts. Point wildcard DNS at the relay before testing.",
+        " relay hosts. Point wildcard DNS at the relay before generating.",
     );
-  }
-
-  function generate() {
-    let relays = parseBases(bases);
-    if (!relays.length) {
-      setMessage("Add at least one relay base.");
-      return null;
-    }
-    let destination = safe(String(target).trim());
-    if (!destination) {
-      setMessage("Enter a valid HTTP or HTTPS target URL.");
-      return null;
-    }
-    let list = forgeCandidates({
-      relays,
-      target: destination,
-      limit,
-    });
-    setCandidates(list);
-    setResults([]);
-    setDone(0);
-    resultsRef.current = [];
-    setMessage(
-      list.length +
-        " candidates from " +
-        relays.length +
-        " relay bases. Nothing is contacted until you test.",
-    );
-    return list;
-  }
-
-  async function probeList(list) {
-    if (!list.length || running) return;
-    stop.current = false;
-    setRunning(true);
-    setDone(0);
-    resultsRef.current = list.map((candidate) => ({
-      ...candidate,
-      state: "queued",
-    }));
-    setResults([...resultsRef.current]);
-    let index = 0,
-      completed = 0,
-      last = 0,
-      total = list.length,
-      wait = Math.max(1000, Math.min(30000, Number(timeout) * 1000)),
-      workers = Math.max(
-        1,
-        Math.min(32, Math.min(Number(concurrency) || 1, total)),
-      );
-
-    async function worker() {
-      while (!stop.current) {
-        let at = index++;
-        if (at >= total) return;
-        let result = await probeCandidate(list[at], { timeout: wait });
-        resultsRef.current[at] = {
-          ...list[at],
-          ...result,
-          state: result.ok ? "ok" : "fail",
-        };
-        completed++;
-        if (Date.now() - last > 140 || completed === total) {
-          last = Date.now();
-          setResults([...resultsRef.current]);
-          setDone(completed);
-        }
-      }
-    }
-
-    await Promise.all(Array.from({ length: workers }, worker));
-    setResults([...resultsRef.current]);
-    setDone(completed);
-    setRunning(false);
-    setMessage(
-      (stop.current ? "Stopped after " : "Finished ") +
-        completed +
-        " of " +
-        total +
-        " probes.",
-    );
-  }
-
-  function useWorking(open) {
-    let relays = workingRelays(resultsRef.current);
-    if (!relays.length) {
-      setMessage("No working relays yet.");
-      return;
-    }
-    let chosen = setPool(relays);
-    setMessage(
-      "Saved " +
-        relays.length +
-        " working relays, ranked by health and latency. Active: " +
-        (chosen?.name || relays[0].name) +
-        (relays[0].ms ? " · " + relays[0].ms + " ms" : "") +
-        ".",
-    );
-    if (open) go?.("Browser");
-  }
-
-  async function copy(text, label) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setMessage("Copied " + label + ".");
-    } catch {
-      setMessage("Clipboard is unavailable in this browser.");
-    }
   }
 
   function exportPool() {
-    let relays = workingRelays(resultsRef.current).map((relay) => ({
+    let relays = status().relays.map((relay) => ({
       name: relay.name,
       base: relay.base,
       kind: relay.kind,
-      lastMs: relay.ms,
+      ...(relay.avgMs ? { lastMs: relay.avgMs } : {}),
       ...(relay.json ? { json: relay.json } : {}),
     }));
     download(
       JSON.stringify(
-        { version: 1, updated: new Date().toISOString(), relays },
+        { version: 2, updated: new Date().toISOString(), relays },
         null,
         2,
       ),
       "lunar-relays.json",
     );
-    setMessage("Exported " + relays.length + " working relays.");
+    setMessage("Exported " + relays.length + " saved relays.");
   }
-
-  function setOne(result) {
-    setPool([
-      {
-        name: result.relay,
-        base: result.base,
-        kind: result.kind,
-        json: result.json,
-        ms: result.ms || 0,
-        fresh: true,
-      },
-    ]);
-    setMessage(
-      "Active relay set to " +
-        result.relay +
-        (result.ms ? " · " + result.ms + " ms" : "") +
-        ".",
-    );
-  }
-
-  async function freeRelay() {
-    if (running || finding) return;
-    setFinding(true);
-    setMessage("Testing built-in free relays. No API key or signup needed…");
-    let wait = Math.min(8000, Math.max(3000, (Number(timeout) || 8) * 1000));
-    let out = await discoverFreeRelays("https://example.com/", {
-      timeout: wait,
-    });
-    setBases(defaultBaseLines().join("\n"));
-    setCandidates(out.results);
-    setResults(out.results);
-    setDone(out.results.length);
-    setFilter("all");
-    setFinding(false);
-    if (out.active) {
-      setMessage(
-        "Free relay active: " +
-          out.active.name +
-          (out.active.avgMs ? " · " + out.active.avgMs + " ms" : "") +
-          ". " +
-          out.relays.length +
-          " working relays saved · no API key required.",
-      );
-    } else {
-      setMessage(
-        "No built-in free relay responded. Add your own relay base below and test it.",
-      );
-    }
-  }
-
-  function testSaved() {
-    let relays = status().relays;
-    if (!relays.length) {
-      setMessage("No saved relay pool yet. Test candidates first.");
-      return;
-    }
-    let destination = safe(String(target).trim());
-    if (!destination) {
-      setMessage("Enter a valid HTTP or HTTPS target URL.");
-      return;
-    }
-    let list = forgeCandidates({
-      relays,
-      target: destination,
-      limit: Math.max(1, Math.min(Number(limit) || 1, relays.length * 6)),
-    });
-    if (!list.length) {
-      setMessage("The saved pool produced no candidates.");
-      return;
-    }
-    setBases(relays.map((relay) => relay.base).join("\n"));
-    setCandidates(list);
-    setResults([]);
-    setDone(0);
-    resultsRef.current = [];
-    probeList(list);
-  }
-
-  useEffect(() => {
-    if (recheck) testSaved();
-  }, []);
-
-  let progress = candidates.length
-    ? Math.round((done / candidates.length) * 100)
-    : 0;
 
   return (
-    <div class="forge">
-      <div class="summary">{status().relays.length} saved / {status().active?.name || "No relay selected"} / Ghost {status().ghost ? "on" : "off"}</div>
+    <div class="forge forge-simple">
+      <div class="summary">
+        {net.relays.length} saved / {net.active?.name || "No relay selected"} /
+        Ghost {net.ghost ? "on" : "off"}
+      </div>
       <div class="row wrap forge-badges" aria-label="Proxy Forge features">
         <span class="badge strong">100% free</span>
         <span class="badge">No API key</span>
         <span class="badge">No signup</span>
-        <span class="badge">Auto-failover</span>
-      </div>
-      <p class="forge-lead">
-        Build a pool of relay endpoints, generate encoded, base64 and hex
-        variants for the same destination, then test them in parallel. Working
-        relays are ranked by measured latency and saved success history, and the
-        fastest healthy relay becomes active automatically for Ghost mode.
-        The proxy generator is completely free and never asks for an API key.
-      </p>
-      <div class="row wrap">
-        <button
-          type="button"
-          class="primary"
-          onClick={freeRelay}
-          disabled={running || finding}
-        >
-          {finding ? "Finding fastest free relay…" : "Find & activate free proxy"}
-        </button>
+        <span class="badge">Verified working only</span>
       </div>
 
-      <div class="forge-grid">
-        <label class="forge-wide">
-          Relay bases · one per line
-          <textarea
-            aria-label="Relay bases"
-            rows="7"
-            value={bases}
-            onInput={(event) => setBases(event.target.value)}
-            spellcheck={false}
-            placeholder={"https://relay.example.com/api/proxy?url={url}\nhttps://r01.relay.example.com/{raw}"}
-          />
-          <small>{relayCount} unique relay bases</small>
-        </label>
-        <label>
-          Target URL
+      <div class="proxy-generator">
+        <label class="proxy-target">
+          Website to proxy
           <input
             aria-label="Target URL"
             value={target}
             onInput={(event) => setTarget(event.target.value)}
             placeholder="https://example.com/"
+            spellcheck={false}
           />
         </label>
-        <label>
-          Candidate limit
-          <input
-            aria-label="Candidate limit"
-            type="number"
-            min="1"
-            max="10000"
-            value={limit}
-            onInput={(event) => setLimit(+event.target.value || 1)}
+        <button
+          type="button"
+          class="generate-btn primary"
+          onClick={generateOne}
+          disabled={generating}
+        >
+          {generating ? "Generating…" : "Generate"}
+        </button>
+        <div
+          class="proxy-progress"
+          role="progressbar"
+          aria-label="Proxy generation progress"
+          aria-valuemin="0"
+          aria-valuemax={progress.total || 100}
+          aria-valuenow={progress.total ? progress.done : 0}
+        >
+          <i
+            style={{
+              width:
+                (generating ? Math.max(8, percent) : result ? 100 : percent) +
+                "%",
+            }}
           />
-        </label>
-        <label>
-          Timeout · seconds
-          <input
-            aria-label="Probe timeout"
-            type="number"
-            min="1"
-            max="30"
-            value={timeout}
-            onInput={(event) => setTimeoutMs(+event.target.value || 1)}
+        </div>
+        <div class="proxy-bar" aria-live="polite">
+          <span
+            class={
+              "proxy-dot " +
+              (generating ? "busy" : result ? "ok" : "idle")
+            }
           />
-        </label>
-        <label>
-          Parallel probes · {concurrency}
-          <input
-            type="range"
-            min="1"
-            max="32"
-            value={concurrency}
-            onInput={(event) => setConcurrency(+event.target.value)}
-          />
-        </label>
+          <code>
+            {current
+              ? "Testing " +
+                current.name +
+                " · " +
+                Math.min(progress.done + 1, progress.total) +
+                "/" +
+                progress.total
+              : result
+                ? result.url
+                : "Press Generate to create one working proxy."}
+          </code>
+        </div>
       </div>
 
-      <div class="row wrap">
-        <button
-          type="button"
-          onClick={() => {
-            let list = generate();
-            if (list) probeList(list);
-          }}
-          disabled={running}
-        >
-          Generate &amp; test
-        </button>
-        <button type="button" onClick={generate} disabled={running}>
-          Generate only
-        </button>
-        <button type="button" onClick={() => probeList(candidates)} disabled={running || !candidates.length}>
-          Test candidates
-        </button>
-        <button type="button" onClick={testSaved} disabled={running}>
-          Test saved pool
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            stop.current = true;
-            setMessage("Stopping after the current probes finish…");
-          }}
-          disabled={!running}
-        >
-          Stop
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setBases(defaultRelays().map((relay) => relay.base).join("\n"));
-            setMessage("Restored the built-in relay list.");
-          }}
-        >
-          Built-in list
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setBases("");
-            setCandidates([]);
-            setResults([]);
-            setDone(0);
-            setMessage("");
-          }}
-        >
-          Clear
-        </button>
-        <button type="button" onClick={() => copy(bases, "relay bases")}>
-          Copy bases
-        </button>
-        <button
-          type="button"
-          onClick={() => useWorking(false)}
-          disabled={!working.length}
-        >
-          Use working pool
-        </button>
-        <button
-          type="button"
-          onClick={() => useWorking(true)}
-          disabled={!working.length}
-        >
-          Use &amp; open browser
-        </button>
-        <button
-          type="button"
-          onClick={() => go?.("Browser")}
-        >
-          Open browser
-        </button>
-        <button
-          type="button"
-          onClick={exportPool}
-          disabled={!working.length}
-        >
-          Export JSON
-        </button>
-      </div>
-
-      <h3>Wildcard farm</h3>
-      <p class="forge-note">
-        A Cloudflare Worker deployed on <code>*.relay.example.com</code> gives
-        every subdomain the same relay, so the site can rotate through many
-        hostnames. Generate hosts here, add the wildcard DNS record and Worker
-        route, then test them above.
-      </p>
-      <div class="forge-grid">
-        <label>
-          Wildcard host
-          <input
-            aria-label="Wildcard host"
-            value={farm}
-            onInput={(event) => setFarm(event.target.value)}
-            placeholder="relay.example.com"
-          />
-        </label>
-        <label>
-          Prefix
-          <input
-            aria-label="Host prefix"
-            value={prefix}
-            onInput={(event) => setPrefix(event.target.value)}
-            placeholder="r"
-          />
-        </label>
-        <label>
-          Number of hosts
-          <input
-            aria-label="Host count"
-            type="number"
-            min="1"
-            max="2000"
-            value={count}
-            onInput={(event) => setCount(+event.target.value || 1)}
-          />
-        </label>
-        <label>
-          Pad width
-          <input
-            aria-label="Pad width"
-            type="number"
-            min="1"
-            max="6"
-            value={padding}
-            onInput={(event) => setPadding(+event.target.value || 1)}
-          />
-        </label>
-      </div>
-      <div class="row wrap">
-        <label class="forge-inline">
-          <input
-            type="checkbox"
-            checked={random}
-            onChange={() => setRandom(!random)}
-          />
-          Random suffixes instead of numbers
-        </label>
-        <button type="button" onClick={addFarm}>
-          Add farm hosts
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            let generated = farmRelays({
-              base: farm,
-              prefix,
-              count,
-              padding,
-              token: random,
-            });
-            copy(
-              generated.map((relay) => relay.base).join("\n"),
-              generated.length + " farm relays",
-            );
-          }}
-          disabled={!farm}
-        >
-          Copy farm hosts
-        </button>
-      </div>
+      {result && (
+        <div class="proxy-result">
+          <div class="proxy-result-head">
+            <b>{result.name}</b>
+            <span class="proxy-speed">
+              {result.ms ? result.ms + " ms" : "working"} · active
+            </span>
+          </div>
+          <div class="proxy-url-bar">
+            <span class="proxy-dot ok" />
+            <input
+              aria-label="Generated proxy link"
+              readOnly
+              value={result.url}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          </div>
+          <small class="proxy-target-note">
+            Opens {result.target} through {result.name}. Ghost mode now uses this
+            one proxy for every link.
+          </small>
+          <div class="row wrap">
+            <button
+              type="button"
+              class="primary"
+              onClick={() =>
+                window.open(result.url, "_blank", "noopener,noreferrer")
+              }
+            >
+              Open link ↗
+            </button>
+            <button type="button" onClick={() => copy(result.url, "proxy link")}>
+              Copy link
+            </button>
+            <button type="button" onClick={() => go?.("Browser")}>
+              Open browser
+            </button>
+          </div>
+        </div>
+      )}
 
       <p class="forge-status" role="status">
         {message}
-        {running
-          ? " · " + done + "/" + candidates.length + " · " + queued + " queued"
+        {generating
+          ? " · " + progress.done + "/" + progress.total + " tested"
           : ""}
       </p>
-      {candidates.length > 0 && (
-        <>
-          <div class="forge-progress" aria-hidden="true">
-            <i style={{ width: progress + "%" }} />
-          </div>
-          <div class="row wrap forge-counts">
-            <button
-              type="button"
-              class={filter === "all" ? "primary" : ""}
-              onClick={() => setFilter("all")}
-            >
-              All {results.length || candidates.length}
-            </button>
-            <button
-              type="button"
-              class={filter === "ok" ? "primary" : ""}
-              onClick={() => setFilter("ok")}
-            >
-              Working {working.length}
-            </button>
-            <button
-              type="button"
-              class={filter === "fail" ? "primary" : ""}
-              onClick={() => setFilter("fail")}
-            >
-              Failed {failed.length}
-            </button>
-            <small>
-              {fastest
-                ? "Fastest healthy: " +
-                  fastest.relay +
-                  (fastest.ms != null ? " · " + fastest.ms + " ms · " : " · ") +
-                  (shown.length > visible.length
-                    ? "showing " + visible.length + " of " + shown.length
-                    : shown.length + " results")
-                : shown.length > visible.length
-                  ? "Showing " +
-                    visible.length +
-                    " of " +
-                    shown.length +
-                    " results"
-                  : shown.length + " results"}
-            </small>
-          </div>
-          <div class="forge-list">
-            {visible.map((result, index) => (
-              <div
-                class={
-                  "forge-hit " +
-                  (result.ok ? "ok" : result.state === "fail" ? "fail" : "")
-                }
-              >
-                <b>{result.ok ? "OK" : result.state === "fail" ? "DEAD" : "…"}</b>
-                <div>
-                  <strong>{result.relay}</strong>
-                  <small>
-                    {result.ok ? "#" + (index + 1) + " · " : ""}
-                    {result.variant} · {hostOf(result.url)}
-                    {result.ms != null ? " · " + result.ms + " ms" : ""}
-                    {result.error ? " · " + result.error : ""}
-                  </small>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    window.open(result.url, "_blank", "noopener,noreferrer")
-                  }
-                  disabled={!result.ok}
-                >
-                  Open
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOne(result)}
-                  disabled={!result.ok}
-                >
-                  Use
-                </button>
-                <button
-                  type="button"
-                  onClick={() => copy(result.url, "candidate URL")}
-                >
-                  Copy
-                </button>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+
+      <details class="forge-advanced">
+        <summary>Advanced · custom relays &amp; wildcard farm</summary>
+        <div class="forge-grid">
+          <label class="forge-wide">
+            Relay bases · one per line
+            <textarea
+              aria-label="Relay bases"
+              rows="6"
+              value={bases}
+              onInput={(event) => setBases(event.target.value)}
+              spellcheck={false}
+              placeholder={
+                "https://relay.example.com/api/proxy?url={url}\nhttps://r01.relay.example.com/{raw}"
+              }
+            />
+            <small>{relayCount} unique relay bases</small>
+          </label>
+        </div>
+        <div class="row wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setBases(defaultBaseLines().join("\n"));
+              setMessage("Restored the built-in working relay list.");
+            }}
+          >
+            Built-in list
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBases("");
+              setResult(null);
+              setMessage("");
+            }}
+          >
+            Clear
+          </button>
+          <button type="button" onClick={() => copy(bases, "relay bases")}>
+            Copy bases
+          </button>
+          <button type="button" onClick={exportPool}>
+            Export saved pool
+          </button>
+        </div>
+
+        <h3>Wildcard farm</h3>
+        <p class="forge-note">
+          A Cloudflare Worker deployed on <code>*.relay.example.com</code> can
+          answer every subdomain. Generate hosts here, add the wildcard DNS
+          record and Worker route, then press Generate above.
+        </p>
+        <div class="forge-grid">
+          <label>
+            Wildcard host
+            <input
+              aria-label="Wildcard host"
+              value={farm}
+              onInput={(event) => setFarm(event.target.value)}
+              placeholder="relay.example.com"
+            />
+          </label>
+          <label>
+            Prefix
+            <input
+              aria-label="Host prefix"
+              value={prefix}
+              onInput={(event) => setPrefix(event.target.value)}
+              placeholder="r"
+            />
+          </label>
+          <label>
+            Number of hosts
+            <input
+              aria-label="Host count"
+              type="number"
+              min="1"
+              max="2000"
+              value={count}
+              onInput={(event) => setCount(+event.target.value || 1)}
+            />
+          </label>
+          <label>
+            Pad width
+            <input
+              aria-label="Pad width"
+              type="number"
+              min="1"
+              max="6"
+              value={padding}
+              onInput={(event) => setPadding(+event.target.value || 1)}
+            />
+          </label>
+        </div>
+        <div class="row wrap">
+          <label class="forge-inline">
+            <input
+              type="checkbox"
+              checked={random}
+              onChange={() => setRandom(!random)}
+            />
+            Random suffixes instead of numbers
+          </label>
+          <button type="button" onClick={addFarm}>
+            Add farm hosts
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              let generated = farmRelays({
+                base: farm,
+                prefix,
+                count,
+                padding,
+                token: random,
+              });
+              copy(
+                generated.map((relay) => relay.base).join("\n"),
+                generated.length + " farm relays",
+              );
+            }}
+            disabled={!farm}
+          >
+            Copy farm hosts
+          </button>
+        </div>
+      </details>
+
       <p class="forge-note">
-        A relay only changes where the request comes from. It cannot uninstall a
-        browser extension, an endpoint agent or a DNS filter on this device.
-        Use relays you own or are allowed to use. Some destinations block
-        datacenter IPs, require JavaScript or break under HTML rewriting.
+        Every proxy the generator accepts has just passed a live probe. It
+        changes where the request comes from; a device agent, browser extension
+        or DNS filter on this computer still applies. Use relays you own or are
+        allowed to use.
       </p>
     </div>
   );

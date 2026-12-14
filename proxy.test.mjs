@@ -149,6 +149,14 @@ let compact = rewriteHtml('<script src=/s.js></script><a title="use href=/help">
 assert(compact.includes('src="/api/proxy?url=https%3A%2F%2Fexample.com%2Fs.js"'));
 assert(compact.includes('title="use href=/help"'));
 
+let sri = rewriteHtml(
+  '<script src="/s.js" integrity="sha384-abc" crossorigin="anonymous"></script>',
+  "https://example.com/",
+);
+assert(!sri.includes("integrity="));
+assert(!sri.includes("crossorigin="));
+assert(sri.includes("/api/proxy?url=https%3A%2F%2Fexample.com%2Fs.js"));
+
 let html = rewriteHtml(
   '<html><head><base href="https://evil.test/"></head><body><a href="/next">n</a><img src="https://cdn.test/a.png" srcset="https://cdn.test/a.png 1x, /b.png 2x"><div style="background:url(https://cdn.test/bg.png)"></div></body></html>',
   "https://example.com/start",
@@ -188,6 +196,19 @@ assert.equal(response.headers.get("access-control-allow-origin"), "*");
 assert(response.headers.get("content-security-policy").includes("sandbox"));
 assert(body.includes("data-lunar-relay"));
 assert(body.includes("/api/proxy?url=https%3A%2F%2Fexample.com%2Fnext"));
+assert(!response.headers.get("content-security-policy").includes("allow-same-origin"));
+
+let sameOrigin = await handleProxy(request, {
+  proxyPath: "/api/proxy",
+  fetchImpl: upstream,
+  allowSameOrigin: true,
+});
+assert(
+  sameOrigin.headers
+    .get("content-security-policy")
+    .includes("allow-same-origin"),
+  "cross-origin Worker relay can opt into same-origin scripts",
+);
 
 let blocked = await handleProxy(
   new Request(

@@ -119,6 +119,7 @@ try {
   await p.locator("section .search input").waitFor();
   await nav("Games");
   await p.getByText("Bridges").first().waitFor();
+  await p.locator(".game .poster.art img.game-icon").first().waitFor();
   await shot("games");
   await click("Bridges");
   await click("♡ Favorite");
@@ -144,16 +145,39 @@ try {
   await click("Proxy Forge");
   await p.getByText("No API key", { exact: true }).waitFor();
   await p
-    .getByLabel("Relay bases")
-    .fill("https://relay.test/api/proxy?url={url}\nhttps://relay.test/{raw}");
-  await click("Generate only");
-  await p
-    .locator(".forge-counts")
-    .getByText("All 2", { exact: true })
+    .getByRole("progressbar", { name: "Proxy generation progress" })
     .waitFor();
+  await p.getByLabel("Target URL").fill("https://example.com/");
+  await p.getByRole("button", { name: "Generate", exact: true }).click();
+  await p.locator(".proxy-result").waitFor({ timeout: 25000 });
+  let link1 = await p.getByLabel("Generated proxy link").inputValue();
+  assert.match(
+    link1,
+    /lunar-relay\.wisp-server-workers\.workers\.dev\/api\/proxy/,
+  );
+  await p.getByRole("button", { name: "Generate", exact: true }).click();
+  await p.waitForFunction(
+    (old) => {
+      let input = document.querySelector(
+        'input[aria-label="Generated proxy link"]',
+      );
+      return input && input.value && input.value !== old;
+    },
+    link1,
+    { timeout: 25000 },
+  );
+  let link2 = await p.getByLabel("Generated proxy link").inputValue();
+  assert.notEqual(link2, link1);
+  assert.equal(await p.locator(".proxy-url-bar").count(), 1);
+  await p.locator(".forge-advanced summary").click();
+  assert.match(
+    await p.getByLabel("Relay bases").inputValue(),
+    /lunar-relay\.wisp-server-workers\.workers\.dev/,
+  );
   await click("Open browser");
   await p.locator(".browser-empty").waitFor();
   await click("Configure relay");
+  await p.locator(".forge").waitFor();
   assert.match(
     await p.getByLabel("Relay bases").inputValue(),
     /lunar-relay\.wisp-server-workers\.workers\.dev/,

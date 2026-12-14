@@ -1,7 +1,7 @@
 import { h, Fragment } from "preact";
 import { useState, useRef, useEffect } from "preact/hooks";
 import { I, download, external } from "./main";
-import { activeRelay, build, fetchJson } from "./net.mjs";
+import { activeRelay, build, fetchJson, ghostOn } from "./net.mjs";
 import { Parser } from "expr-eval-fork";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
@@ -350,15 +350,20 @@ export default function Tool({ app, p, update, priv }) {
       if (app === "QR code")
         return O(await (await import("qrcode")).default.toDataURL(s));
       async function json(url, options = {}) {
+        let signal = AbortSignal.timeout(20000);
         if (!options.method || options.method === "GET")
-          return fetchJson(url, {
-            ...options,
-            signal: AbortSignal.timeout(15000),
-          });
-        let r = await fetch(url, {
-          ...options,
-          signal: AbortSignal.timeout(15000),
-        });
+          return fetchJson(url, { ...options, signal });
+        let relay = ghostOn() ? activeRelay() : null;
+        if (relay) {
+          try {
+            let r = await fetch(build(relay, url), {
+              ...options,
+              signal,
+            });
+            if (r.ok) return r.json();
+          } catch {}
+        }
+        let r = await fetch(url, { ...options, signal });
         if (!r.ok) throw Error();
         return r.json();
       }
@@ -415,19 +420,21 @@ export default function Tool({ app, p, update, priv }) {
         // relay in case a network filter blocks the AI host.
         let promptUrl =
           "https://text.pollinations.ai/" + encodeURIComponent(s);
+        let relay = ghostOn() ? activeRelay() : null;
+        if (relay) {
+          try {
+            let response = await fetch(build(relay, promptUrl), {
+              signal: AbortSignal.timeout(32000),
+            });
+            if (response.ok) return O((await response.text()).trim());
+          } catch {}
+        }
         try {
           let response = await fetch(promptUrl, {
-            signal: AbortSignal.timeout(30000),
+            signal: AbortSignal.timeout(32000),
           });
           if (response.ok) return O((await response.text()).trim());
         } catch {}
-        let relay = activeRelay();
-        if (relay) {
-          let response = await fetch(build(relay, promptUrl), {
-            signal: AbortSignal.timeout(30000),
-          });
-          if (response.ok) return O((await response.text()).trim());
-        }
         throw Error("AI unavailable");
       }
     } catch {

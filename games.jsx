@@ -326,6 +326,7 @@ function catalog(path) {
 export default function Games({ page, p, update, hidden }) {
   let [local, L] = useState(originals),
     [web, W] = useState([]),
+    [icons, setIcons] = useState({}),
     [limit, more] = useState(36),
     [q, Q] = useState(""),
     [sort, order] = useState("Featured"),
@@ -336,6 +337,9 @@ export default function Games({ page, p, update, hidden }) {
     [qr, QR] = useState(null),
     box = useRef();
   useEffect(() => {
+    catalog("./game-icons.json")
+      .then(setIcons)
+      .catch(() => {});
     catalog("./directory.json")
       .then(W)
       .catch(() => alert("External game directory unavailable."));
@@ -450,7 +454,7 @@ export default function Games({ page, p, update, hidden }) {
     return (
       <button key={x.id} class="game" onClick={() => choose(x.id)}>
         {x.url ? (
-          <Cover game={x} />
+          <Cover game={x} icon={icons[x.id]} />
         ) : originals.includes(x) ? (
           <img alt="" loading="lazy" src={"./covers/" + x.id + ".svg"} />
         ) : (
@@ -484,7 +488,7 @@ export default function Games({ page, p, update, hidden }) {
         </h3>
         {g.url && (
           <div class="webdetail">
-            <Cover game={g} />
+            <Cover game={g} icon={icons[g.id]} />
             <div>
               <strong>{g.author}</strong>
               <p>{g.url}</p>
@@ -761,9 +765,24 @@ const symbols = {
   Board: Dices,
   "Dress-up": Shirt,
 };
-function Cover({ game: x }) {
-  let glyph = symbols[x.name] || symbols[x.genre] || Gamepad2;
+function Cover({ game: x, icon }) {
+  let [broken, setBroken] = useState(false),
+    glyph = symbols[x.name] || symbols[x.genre] || Gamepad2;
   let n = [...x.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0);
+  if (x.url && icon && !broken)
+    return (
+      <div class="poster art">
+        <img
+          class="game-icon"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          src={icon}
+          onError={() => setBroken(true)}
+        />
+        <span>↗</span>
+      </div>
+    );
   return (
     <div class="poster" style={{ "--h": (n % 360) + "deg" }}>
       {x.id === "web-basket-random" ? (

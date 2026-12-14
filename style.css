@@ -753,11 +753,28 @@ body:has(iframe, .pad, .board) nav:not(:hover, :focus-within) {
 .intro svg {
   animation: none;
 }
-.game img[src$=".png"] {
+.game img[src$=".png"]:not(.game-icon) {
   object-fit: contain;
   background: #111;
   filter: invert(1) hue-rotate(180deg);
   background-color: #eee;
+}
+.poster.art {
+  background: #15161c;
+}
+.poster.art .game-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  padding: 0;
+  border-radius: 0;
+  background: #15161c;
+  filter: none;
+}
+.poster.art .game-icon[src$=".png"] {
+  object-fit: cover;
+  filter: none;
+  background: #15161c;
 }
 .game {
   overflow: hidden;
@@ -2439,5 +2456,163 @@ section.chat-section {
   }
   .chat-form {
     margin: 0 10px 10px;
+  }
+}
+
+/* Simple one-at-a-time proxy generator */
+.proxy-generator {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 18px 0 10px;
+}
+.proxy-target {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #bdbdbd;
+  font-size: 13px;
+}
+.proxy-target input {
+  padding: 13px 15px;
+  font-size: 15px;
+}
+.generate-btn {
+  width: 100%;
+  min-height: 76px;
+  gap: 10px;
+  border-radius: 18px;
+  background: var(--accent);
+  color: #050505;
+  font-size: 25px;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+}
+.generate-btn:hover:not(:disabled) {
+  background: var(--accent);
+  color: #050505;
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.generate-btn:disabled {
+  opacity: 0.65;
+}
+.proxy-progress {
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid #ffffff14;
+  border-radius: 999px;
+  background: #ffffff12;
+}
+.proxy-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5865f2, var(--accent));
+  transition: width 0.25s;
+}
+.proxy-bar,
+.proxy-url-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid #ffffff1c;
+  border-radius: 14px;
+  background: #0d0d0f;
+}
+.proxy-bar code {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 0;
+  background: none;
+  color: #cfd3dc;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.proxy-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #555;
+}
+.proxy-dot.ok {
+  background: #23a55a;
+  box-shadow: 0 0 12px #23a55a99;
+}
+.proxy-dot.busy {
+  background: #faa61a;
+  animation: proxyPulse 0.8s infinite alternate;
+}
+.proxy-dot.idle {
+  background: #555;
+}
+@keyframes proxyPulse {
+  to {
+    opacity: 0.3;
+  }
+}
+.proxy-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid #ffffff1a;
+  border-radius: 16px;
+  background: #121318;
+}
+.proxy-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.proxy-result-head b {
+  font-size: 15px;
+}
+.proxy-speed {
+  color: #7ee2a8;
+  font-size: 12px;
+}
+.proxy-url-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: #dfe3ea;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+.proxy-target-note {
+  color: #9a9a9a;
+}
+.forge-advanced {
+  margin: 22px 0 10px;
+  padding: 14px 16px;
+  border: 1px solid #ffffff16;
+  border-radius: 16px;
+  background: #ffffff05;
+}
+.forge-advanced summary {
+  color: #ddd;
+  font-weight: 600;
+  cursor: pointer;
+}
+.forge-advanced[open] summary {
+  margin-bottom: 14px;
+}
+.forge-simple .forge-status {
+  margin-top: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .proxy-dot.busy {
+    animation: none;
   }
 }

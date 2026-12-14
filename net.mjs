@@ -4,11 +4,26 @@
 
 const STORE = "lunar.proxy.v1";
 
+// Only relays verified to respond are built in. Every entry is free and
+// keyless. The Lunar Worker variants cover URL, short query, base64 and hex
+// encodings; Jina Reader is a readable text fallback for stubborn pages.
 export const PUBLIC_RELAYS = [
   {
     id: "lunar-worker",
     name: "Lunar Cloudflare",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?url={url}",
+    kind: "rewrite",
+  },
+  {
+    id: "lunar-worker-u",
+    name: "Lunar Cloudflare · Short",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?u={url}",
+    kind: "rewrite",
+  },
+  {
+    id: "lunar-worker-q",
+    name: "Lunar Cloudflare · Query",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?q={url}",
     kind: "rewrite",
   },
   {
@@ -29,49 +44,16 @@ export const PUBLIC_RELAYS = [
     base: "https://r.jina.ai/{raw}",
     kind: "reader",
   },
-  {
-    id: "allorigins",
-    name: "AllOrigins",
-    base: "https://api.allorigins.win/raw?url={url}",
-    kind: "cors",
-  },
-  {
-    id: "codetabs",
-    name: "CodeTabs",
-    base: "https://api.codetabs.com/v1/proxy?quest={url}",
-    kind: "cors",
-  },
-  {
-    id: "corsproxy",
-    name: "corsproxy.io",
-    base: "https://corsproxy.io/?url={url}",
-    kind: "cors",
-  },
-  {
-    id: "isomorphic",
-    name: "isomorphic-git",
-    base: "https://cors.isomorphic-git.org/{raw}",
-    kind: "cors",
-  },
-  {
-    id: "cors-eu",
-    name: "cors.eu.org",
-    base: "https://cors.eu.org/{raw}",
-    kind: "cors",
-  },
-  {
-    id: "cors-lol",
-    name: "cors.lol",
-    base: "https://api.cors.lol/?url={url}",
-    kind: "cors",
-  },
-  {
-    id: "whatever",
-    name: "WhateverOrigin",
-    base: "https://whateverorigin.org/get?url={url}",
-    kind: "cors",
-    json: "contents",
-  },
+];
+
+const DEAD_LEGACY_HOSTS = [
+  "api.allorigins.win",
+  "api.codetabs.com",
+  "corsproxy.io",
+  "cors.isomorphic-git.org",
+  "cors.eu.org",
+  "api.cors.lol",
+  "whateverorigin.org",
 ];
 
 let active = null,
@@ -503,6 +485,12 @@ export async function initNet() {
   ghost = saved.ghost !== false;
   savedRelays = Array.isArray(saved.relays)
     ? saved.relays
+        .filter(
+          (relay) =>
+            relay &&
+            relay.base &&
+            !DEAD_LEGACY_HOSTS.some((host) => relay.base.includes(host)),
+        )
         .map((relay) => normalizeRelay(relay))
         .filter(Boolean)
     : [];
@@ -565,6 +553,24 @@ export function setPool(relays, activeId) {
     savedRelays.find((relay) => relay.id === activeId) ||
     savedRelays[0] ||
     null;
+  persist();
+  notify();
+  return active;
+}
+
+// Upsert one verified relay and make it the single active proxy without
+// throwing away the rest of the saved fallback pool.
+export function activateRelay(relay) {
+  if (!relay || !relay.base) return null;
+  let existing = savedRelays.find((item) => item.base === relay.base),
+    next = normalizeRelay(relay, existing);
+  if (!next) return null;
+  savedRelays = rankRelays([
+    ...savedRelays.filter((item) => item.base !== next.base),
+    next,
+  ]);
+  active =
+    savedRelays.find((item) => item.id === next.id) || savedRelays[0] || null;
   persist();
   notify();
   return active;

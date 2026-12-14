@@ -26,9 +26,15 @@ signup or setup. If every relay fails it falls back to the direct address, so
 the site keeps working. The Proxy Forge in Settings generates encoded, base64
 and hex relay variants, tests them in parallel and saves the working pool,
 ranked by real latency and success history so the fastest healthy relay is
-selected automatically. **Find & activate free proxy** probes the built-in
-keyless relays in one click. A proxied browser page loads the same relay in a
-sandboxed frame.
+selected automatically. In Proxy Forge, the big **Generate** button probes the
+built-in working relays one at a time with a progress bar, shows one proxy link
+in a proxy bar, activates it for Ghost mode, and rotates to the next verified
+proxy on each press. The built-in list contains only relays that responded
+(five keyless Worker encoding variants plus Jina Reader fallback). The Worker
+relay also allows same-origin scripts so modern sites render instead of opening
+blank. A proxied browser page loads the same relay in a sandboxed frame.
+External game cards use real game artwork downloaded from the source sites
+(1,511 games) with the genre glyph as a fallback.
 
 A relay changes where the request comes from. It does not uninstall a browser
 extension, an endpoint agent or a DNS filter on the device, and a website

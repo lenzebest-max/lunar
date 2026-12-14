@@ -197,6 +197,13 @@ function shim(base, proxyPath) {
 export function rewriteHtml(html, base, proxyPath = "/api/proxy") {
   let text = String(html);
   text = text.replace(/<base\b[^>]*>/gi, "");
+  // Rewritten scripts and styles no longer match upstream SRI hashes.
+  text = text.replace(/<[a-z][^<>]*>/gi, (tag) =>
+    tag.replace(
+      /\s(?:integrity|crossorigin)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/gi,
+      "",
+    ),
+  );
   text = text.replace(
     /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi,
     "",
@@ -272,7 +279,7 @@ export function healthResponse() {
     JSON.stringify({
       ok: true,
       service: "lunar-relay",
-      version: 2,
+      version: 3,
       time: Date.now(),
     }),
     {
@@ -305,7 +312,7 @@ async function readText(response) {
   return text;
 }
 
-function responseHeaders(upstream) {
+function responseHeaders(upstream, options = {}) {
   let headers = new Headers(),
     type = upstream.headers.get("content-type") || "application/octet-stream";
   for (let name of [
@@ -327,11 +334,16 @@ function responseHeaders(upstream) {
   headers.set("x-content-type-options", "nosniff");
   headers.set("referrer-policy", "no-referrer");
   headers.set("x-lunar-relay", "1");
-  // Keep relayed documents in an opaque origin even when opened top-level.
-  // This prevents third-party pages from reading Lunar storage.
+  // Cross-origin relay deployments (such as the Lunar Worker) may opt into
+  // allow-same-origin so modern sites can use storage and render scripts.
+  // Same-origin deployments keep the opaque-origin sandbox so proxied pages
+  // cannot read LUNAR's own storage.
   headers.set(
     "content-security-policy",
-    "sandbox allow-scripts allow-forms allow-pointer-lock allow-popups allow-downloads allow-modals",
+    "sandbox allow-scripts allow-forms allow-pointer-lock allow-popups allow-downloads allow-modals" +
+      (options.allowSameOrigin
+        ? " allow-same-origin allow-popups-to-escape-sandbox"
+        : ""),
   );
   return headers;
 }
@@ -396,7 +408,7 @@ export async function handleProxy(request, options = {}) {
     return textResponse("Remote site could not be loaded.", 502);
   }
   if (!upstream) return textResponse("Remote site could not be loaded.", 502);
-  let headersOut = responseHeaders(upstream),
+  let headersOut = responseHeaders(upstream, options),
     type = upstream.headers.get("content-type") || "";
   try {
     if (method !== "HEAD" && /text\/html|application\/xhtml\+xml/i.test(type)) {
