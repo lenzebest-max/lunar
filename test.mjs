@@ -36,6 +36,13 @@ try {
   assert.equal(await ghost.getAttribute("aria-pressed"), "false");
   await ghost.click();
   assert.equal(await ghost.getAttribute("aria-pressed"), "true");
+  assert.equal(
+    await p.evaluate(
+      () => JSON.parse(localStorage["lunar.proxy.v1"] || "{}").active,
+    ),
+    "lunar-worker",
+    "free built-in relay is active on first visit",
+  );
   await p.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
@@ -77,15 +84,39 @@ try {
       let input = p.locator(".search input");
       await input.fill(q);
       await input.press("Enter");
-      assert.equal(
-        await p.evaluate(() => window.dest),
-        q.startsWith("example") ? "https://" + q : base + encodeURIComponent(q),
-      );
+      let expected = q.startsWith("example")
+          ? "https://" + q
+          : base + encodeURIComponent(q),
+        opened = await p.evaluate(() => window.dest);
+      assert.notEqual(opened, expected, "external launch uses the free relay");
+      let unwrapped = await p.evaluate((value) => {
+        try {
+          let url = new URL(value);
+          if (url.pathname === "/api/proxy")
+            return url.searchParams.get("url") || "";
+        } catch {}
+        return value;
+      }, opened);
+      assert.equal(unwrapped, expected);
     }
   }
   await p.keyboard.press("Escape");
+  await p.keyboard.press("Control+k");
+  await p.locator(".nav-palette").waitFor();
+  await p.getByLabel("Find a page").fill("chat");
+  await p.locator(".nav-item").first().click();
+  await p.locator(".chat-shell").waitFor();
+  await p.getByLabel("Message #general").fill("hello from test");
+  await p.getByLabel("Send message").click();
+  await p.getByText("hello from test").waitFor();
+  await p.locator(".chat-channels button").filter({ hasText: "proxies" }).click();
+  await p.locator(".chat-head b").filter({ hasText: "proxies" }).waitFor();
+  await p.reload();
+  await p.waitForTimeout(1100);
+  await nav("Chat");
+  await p.getByText("hello from test").waitFor();
   await p.keyboard.press("/");
-  await p.locator(".tab").first().waitFor();
+  await p.locator("section .search input").waitFor();
   await nav("Games");
   await p.getByText("Bridges").first().waitFor();
   await shot("games");
@@ -111,6 +142,7 @@ try {
   assert.equal(await p.locator("textarea").inputValue(), "hello");
   await nav("Settings");
   await click("Proxy Forge");
+  await p.getByText("No API key", { exact: true }).waitFor();
   await p
     .getByLabel("Relay bases")
     .fill("https://relay.test/api/proxy?url={url}\nhttps://relay.test/{raw}");

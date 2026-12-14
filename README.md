@@ -12,7 +12,7 @@ Use Node 24, npm and Chrome. Run `npm ci`, then `npm run dev`. For a production 
 
 - `npm test` checks the desktop and mobile home, bookmark creation and reload, calculator, settings, keyboard navigation, search destinations, favorites, puzzle startup, a two-player win, notes, the panic screen, Proxy Forge candidate generation, the proxied browser and private mode. It saves screenshots in shots. External launches are intercepted for URL assertions.
 - `npm run extended` exercises additional apps, arcade canvases, tabs, sharing and status. It prints provider responses for human inspection.
-- `npm run access` scans seven views with axe WCAG 2.0 and 2.1 A/AA tags. This does not replace manual checks.
+- `npm run access` scans eight views (including Chat) with axe WCAG 2.0 and 2.1 A/AA tags. This does not replace manual checks.
 - `npm run test:proxy` checks relay URL parsing, variant generation, private-address blocking, HTML/CSS rewriting, the health endpoint and the self-hosted server. It does not need Chrome.
 - To target production, set LIVE to the full Pages URL including its trailing slash. `node providers.mjs` opens external providers separately. They may request human verification.
 - `node catalog.mjs` checks locally compiled games, writes catalog.json and review.json and refreshes covers by taking browser screenshots. The repository contains a working compiled release.
@@ -20,19 +20,33 @@ Use Node 24, npm and Chrome. Run `npm ci`, then `npm run dev`. For a production 
 ## Relay, Ghost mode and Proxy Forge
 
 LUNAR can open outbound links through a relay instead of sending the tab to
-the destination host. Ghost mode is on by default. If no relay is active it
-falls back to the direct address, so the site keeps working without a relay.
-The Proxy Forge in Settings generates encoded, base64 and hex relay variants,
-tests them in parallel and saves the working pool, ranked by real latency and
-success history so the fastest healthy relay is selected automatically. A
-proxied browser page loads the same relay in a sandboxed frame.
+the destination host. Ghost mode is on by default, and a free built-in relay
+is seeded and active on the first visit, so proxying works without any API key,
+signup or setup. If every relay fails it falls back to the direct address, so
+the site keeps working. The Proxy Forge in Settings generates encoded, base64
+and hex relay variants, tests them in parallel and saves the working pool,
+ranked by real latency and success history so the fastest healthy relay is
+selected automatically. **Find & activate free proxy** probes the built-in
+keyless relays in one click. A proxied browser page loads the same relay in a
+sandboxed frame.
 
 A relay changes where the request comes from. It does not uninstall a browser
 extension, an endpoint agent or a DNS filter on the device, and a website
 cannot disable those. Use relays you own or are allowed to use. See
 [PROXY.md](PROXY.md) for deployment, limits and wildcard host setup. The live
-GitHub Pages build is static and cannot host the relay itself; until a relay
-is configured in Proxy Forge, external links open directly.
+GitHub Pages build is static, so it uses the hosted keyless relay pool by
+default; you can also deploy your own relay from this repository.
+
+Navigation: press **Explore** in the header or **Ctrl+K** anywhere to open the
+searchable page palette, and use the labeled dock at the bottom. The default
+dock includes Chat, Browser is in the header and palette, and Proxy Forge is
+included in the dock and palette.
+
+Chat is a Discord-style local hub with `#general`, `#games`, `#proxies` and
+`#help` channels. Messages are saved locally and sync live between open LUNAR
+tabs with BroadcastChannel; no account or API key is required. The AI
+assistant also works without a key and can optionally use a Gemini key if you
+paste one.
 
 The startup clinical portal is a fake local screen shown for about one second.
 Click it or press Escape, Enter or Space to dismiss it early. Alt+H shows it

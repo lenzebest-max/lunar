@@ -1,7 +1,7 @@
 import { h, Fragment } from "preact";
 import { useState, useRef, useEffect } from "preact/hooks";
 import { I, download, external } from "./main";
-import { fetchJson } from "./net.mjs";
+import { activeRelay, build, fetchJson } from "./net.mjs";
 import { Parser } from "expr-eval-fork";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
@@ -324,7 +324,7 @@ export default function Tool({ app, p, update, priv }) {
     Translation: "Translate with Google in a new tab",
     Calculator: "Radians · sin(PI/2), sqrt(81), log(2), 2^8",
     "AI assistant":
-      "Enter a session-only Gemini API key. Google receives the prompt and may charge your API account.",
+      "Free to use with no API key. Optionally add a Gemini key to use your own Google account.",
   };
   async function submit(e) {
     e.preventDefault();
@@ -394,18 +394,41 @@ export default function Tool({ app, p, update, priv }) {
         );
       }
       if (app === "AI assistant") {
-        let res = await json(
-          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": key,
-            },
-            body: JSON.stringify({ contents: [{ parts: [{ text: s }] }] }),
-          },
-        );
-        O(res.candidates[0].content.parts[0].text);
+        if (key.trim()) {
+          try {
+            let res = await json(
+              "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": key.trim(),
+                },
+                body: JSON.stringify({ contents: [{ parts: [{ text: s }] }] }),
+              },
+            );
+            let text = res.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (text) return O(text);
+          } catch {}
+        }
+        // Keyless free fallback. Try directly first, then through the active
+        // relay in case a network filter blocks the AI host.
+        let promptUrl =
+          "https://text.pollinations.ai/" + encodeURIComponent(s);
+        try {
+          let response = await fetch(promptUrl, {
+            signal: AbortSignal.timeout(30000),
+          });
+          if (response.ok) return O((await response.text()).trim());
+        } catch {}
+        let relay = activeRelay();
+        if (relay) {
+          let response = await fetch(build(relay, promptUrl), {
+            signal: AbortSignal.timeout(30000),
+          });
+          if (response.ok) return O((await response.text()).trim());
+        }
+        throw Error("AI unavailable");
       }
     } catch {
       O("No result. Check input or service availability.");
@@ -417,8 +440,8 @@ export default function Tool({ app, p, update, priv }) {
       {app === "AI assistant" && (
         <input
           type="password"
-          required
-          placeholder="API key"
+          aria-label="Optional Gemini API key"
+          placeholder="Optional Gemini API key · leave blank for free AI"
           value={key}
           onInput={(e) => K(e.target.value)}
         />

@@ -45,6 +45,10 @@ import {
   Cloud,
   Shield,
   Star,
+  Menu,
+  Hash,
+  Send,
+  Smile,
 } from "lucide";
 import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/inter/index.css";
@@ -63,7 +67,8 @@ const Profiles = lazy(() => import("./profiles")),
   Games = lazy(() => import("./games")),
   Account = lazy(() => import("./account")),
   Browser = lazy(() => import("./browser")),
-  Forge = lazy(() => import("./forge"));
+  Forge = lazy(() => import("./forge")),
+  Chat = lazy(() => import("./chat"));
 const icons = {
   Home: House,
   Search,
@@ -111,6 +116,11 @@ const icons = {
   Ambient: Waves,
   Browser: Globe,
   Proxy: Shield,
+  Chat: MessageCircle,
+  Hash,
+  Send,
+  Smile,
+  Menu,
 };
 export function I({ n, size = 20 }) {
   return (
@@ -148,7 +158,17 @@ const defaults = {
       folder: "",
     }),
   ),
-  dock: Object.keys(icons).slice(0, 8),
+  dock: [
+    "Home",
+    "Search",
+    "Games",
+    "Apps",
+    "Chat",
+    "Favorites",
+    "Customize",
+    "Settings",
+    "Proxy",
+  ],
   history: [],
   days: 30,
   favorites: [],
@@ -177,6 +197,74 @@ const defaults = {
   splash: true,
   splashMs: 800,
 };
+const destinations = [
+  {
+    page: "Home",
+    icon: "Home",
+    title: "Home",
+    description: "Search, bookmarks and quick links",
+  },
+  {
+    page: "Search",
+    icon: "Search",
+    title: "Search & tabs",
+    description: "Web search, open tabs and history",
+  },
+  {
+    page: "Games",
+    icon: "Games",
+    title: "Games",
+    description: "Play 1,500+ browser games",
+  },
+  {
+    page: "Apps",
+    icon: "Apps",
+    title: "Apps",
+    description: "Notes, weather, calculator, AI and tools",
+  },
+  {
+    page: "Chat",
+    icon: "Chat",
+    title: "Chat",
+    description: "Discord-style channels, saved locally",
+  },
+  {
+    page: "Browser",
+    icon: "Browser",
+    title: "Proxied browser",
+    description: "Browse sites through a free relay",
+  },
+  {
+    page: "Proxy",
+    icon: "Proxy",
+    title: "Proxy Forge",
+    description: "Free relay generator, no API key",
+  },
+  {
+    page: "Favorites",
+    icon: "Favorites",
+    title: "Favorites & bookmarks",
+    description: "Folders, import and export",
+  },
+  {
+    page: "Customize",
+    icon: "Customize",
+    title: "Customize",
+    description: "Themes, wallpaper, layout and clock",
+  },
+  {
+    page: "Settings",
+    icon: "Settings",
+    title: "Settings",
+    description: "Private mode, network, privacy and account",
+  },
+  {
+    page: "Music",
+    icon: "Music",
+    title: "Music",
+    description: "Play a local file or SomaFM radio",
+  },
+];
 const key = "lunar.v1",
   repo = "https://github.com/lenzebest-max/lunar";
 export function download(data, name) {
@@ -471,8 +559,11 @@ function Main() {
     [folder, F] = useState(""),
     [app, A] = useState(""),
     [hidden, hide] = useState([]),
-    [announcement, B] = useState("");
+    [announcement, B] = useState(""),
+    [menuOpen, setMenuOpen] = useState(false),
+    [menuQuery, setMenuQuery] = useState("");
   let input = useRef(),
+    menuInput = useRef(),
     drag = useRef();
   function update(change) {
     set((old) => ({
@@ -560,6 +651,8 @@ function Main() {
   const [recheck, setRecheck] = useState(false);
   function nav(n, check = false) {
     setRecheck(check === true);
+    setMenuOpen(false);
+    setMenuQuery("");
     if (location.hash) history.replaceState({}, "", location.pathname);
     go(n);
     A(n === "Music" ? "Music" : "");
@@ -569,8 +662,28 @@ function Main() {
     if (n === "Search") setTimeout(() => input.current?.focus());
   }
   useEffect(() => {
+    if (menuOpen) setTimeout(() => menuInput.current?.focus());
+  }, [menuOpen]);
+  useEffect(() => {
     function keys(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setMenuOpen((open) => !open);
+        setMenuQuery("");
+        return;
+      }
+      if (e.altKey && e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        setMenuOpen(true);
+        setMenuQuery("");
+        return;
+      }
       if (e.key === "Escape") {
+        if (menuOpen) {
+          setMenuOpen(false);
+          setMenuQuery("");
+          return;
+        }
         document.activeElement.blur();
         if (edit) E(null);
         else nav("Home");
@@ -744,6 +857,18 @@ function Main() {
           <img alt="" src="./moon.svg" width="27" />
           LUNAR
         </button>
+        <button
+          class="navbtn"
+          aria-label="Explore navigation"
+          title="Navigate anywhere (Ctrl+K)"
+          onClick={() => {
+            setMenuOpen(true);
+            setMenuQuery("");
+          }}
+        >
+          <I n="Menu" size={18} />
+          <span class="navbtn-text">Explore</span>
+        </button>
         {priv && <button onClick={toggle}>Exit private</button>}
         {!priv && (
           <button
@@ -834,7 +959,10 @@ function Main() {
       )}
       {page !== "Home" && (
         <section
-          class={page === "Customize" ? "drawer" : ""}
+          class={
+            (page === "Customize" ? "drawer " : "") +
+            (page === "Chat" ? "chat-section" : "")
+          }
           style={{ zoom: p.scale / 100 }}
         >
           <div class="row">
@@ -1010,6 +1138,7 @@ function Main() {
             )}
             {page === "Browser" && <Browser go={nav} />}
             {page === "Proxy" && <Forge go={nav} recheck={recheck} />}
+            {page === "Chat" && <Chat />}
             {page === "Settings" && (
               <>
                 <div class="grid">
@@ -1149,6 +1278,7 @@ function Main() {
             "Games",
             "Browser",
             "Proxy",
+            "Chat",
           ].includes(page) && (
             <footer>
               <a href={repo + "/issues/new"} target="_blank" rel="noopener">
@@ -1170,9 +1300,118 @@ function Main() {
             onClick={() => nav(n)}
           >
             <I n={n} size={22} />
+            <span class="dock-label" aria-hidden="true">
+              {n}
+            </span>
           </button>
         ))}
       </nav>
+      {menuOpen && (
+        <div
+          class="overlay nav-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigate"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setMenuOpen(false);
+          }}
+        >
+          <div class="nav-palette">
+            <form
+              class="nav-search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                let first = destinations.find((item) =>
+                  (
+                    item.title +
+                    " " +
+                    item.description +
+                    " " +
+                    item.page
+                  )
+                    .toLowerCase()
+                    .includes(menuQuery.trim().toLowerCase()),
+                );
+                if (first) nav(first.page);
+              }}
+            >
+              <I n="Search" size={20} />
+              <input
+                ref={menuInput}
+                aria-label="Find a page"
+                placeholder="Jump to a page… (try games, proxy, chat)"
+                value={menuQuery}
+                onInput={(event) => setMenuQuery(event.target.value)}
+              />
+              <button
+                type="button"
+                class="nav-close"
+                aria-label="Close navigation"
+                onClick={() => setMenuOpen(false)}
+              >
+                <I n="X" size={17} />
+              </button>
+            </form>
+            <div class="nav-list">
+              {destinations
+                .filter((item) =>
+                  (
+                    item.title +
+                    " " +
+                    item.description +
+                    " " +
+                    item.page
+                  )
+                    .toLowerCase()
+                    .includes(menuQuery.trim().toLowerCase()),
+                )
+                .map((item) => (
+                  <button
+                    type="button"
+                    class={"nav-item " + (page === item.page ? "current" : "")}
+                    onClick={() => nav(item.page)}
+                  >
+                    <span class="nav-item-icon">
+                      <I n={item.icon} size={20} />
+                    </span>
+                    <span class="nav-item-text">
+                      <b>{item.title}</b>
+                      <small>{item.description}</small>
+                    </span>
+                    {page === item.page && <em>Current</em>}
+                  </button>
+                ))}
+              {!destinations.some((item) =>
+                (
+                  item.title +
+                  " " +
+                  item.description +
+                  " " +
+                  item.page
+                )
+                  .toLowerCase()
+                  .includes(menuQuery.trim().toLowerCase()),
+              ) && (
+                <p class="nav-empty">
+                  No page matches “{menuQuery}”. Try games, apps, chat, browser
+                  or proxy.
+                </p>
+              )}
+            </div>
+            <div class="nav-hint">
+              <span>
+                <kbd>Ctrl</kbd> + <kbd>K</kbd> open
+              </span>
+              <span>
+                <kbd>Esc</kbd> close
+              </span>
+              <span>
+                <kbd>Enter</kbd> open first result
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
       {edit && (
         <div class="overlay">
           <form

@@ -106,6 +106,15 @@ Nginx limits or your platform's WAF, and monitor bandwidth and abuse reports.
 
 - The shield button in the header (Settings → Network on small screens) toggles
   Ghost mode. The state is stored locally.
+- The proxy generator is **free and keyless**: it never requires an API key or
+  signup. On static hosting (GitHub Pages), the built-in keyless relays are
+  seeded and the primary relay is active on the first visit, so Ghost mode works
+  immediately. Built-in variants cover URL-encoded, base64 and hex targets plus
+  a Jina Reader text fallback for pages the HTML relay cannot fetch.
+- **Find & activate free proxy** in Proxy Forge probes all built-in keyless
+  relays in parallel, saves the healthy ones, ranks them, and activates the
+  fastest. Health checks and failed requests automatically demote broken relays
+  and fall through to the next ranked relay.
 - **Settings → Proxy Forge** holds relay base lines. A base may contain
   `{url}`, `{raw}`, `{b64}` or `{hex}`. Without a token, the Forge tries common
   paths such as `/api/proxy?url={url}`, `/raw?url={url}` and `/{raw}`.

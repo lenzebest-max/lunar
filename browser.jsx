@@ -1,7 +1,13 @@
 import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { I, safe } from "./main";
-import { open, proxied, status } from "./net.mjs";
+import {
+  discoverFreeRelays,
+  onChange as onNetChange,
+  open,
+  proxied,
+  status,
+} from "./net.mjs";
 
 const quick = [
   ["Example", "https://example.com/"],
@@ -20,8 +26,31 @@ export default function BrowserView({ start = "", go: navigate }) {
     [compat, setCompat] = useState(false),
     [note, setNote] = useState(""),
     [nonce, setNonce] = useState(0),
+    [finding, setFinding] = useState(false),
+    [net, setNet] = useState(() => status()),
     frame = useRef();
-  let { active: relay, ghost } = status();
+  let { active: relay, ghost } = net;
+  useEffect(() => onNetChange(setNet), []);
+
+  async function autoConnect() {
+    if (finding) return;
+    setFinding(true);
+    setNote("Testing free built-in relays. No API key needed…");
+    let out = await discoverFreeRelays("https://example.com/", {
+      timeout: 6000,
+    });
+    setFinding(false);
+    if (out.active) {
+      setNote(
+        "Free relay active: " +
+          out.active.name +
+          (out.active.avgMs ? " · " + out.active.avgMs + " ms" : "") +
+          ".",
+      );
+    } else {
+      setNote("No free relay responded. Add your own relay in Proxy Forge.");
+    }
+  }
 
   async function go(raw, push = true) {
     let value = String(raw || "").trim();
@@ -37,6 +66,12 @@ export default function BrowserView({ start = "", go: navigate }) {
     setBusy(true);
     setNote("");
     let destination = await proxied(url);
+    if (destination === url && status().ghost)
+      setNote(
+        status().active
+          ? "The active relay could not load this page, so it opened directly."
+          : "No relay is active, so this page opened directly.",
+      );
     setDisplay(url);
     setSrc(destination);
     setAddress(url);
@@ -121,11 +156,16 @@ export default function BrowserView({ start = "", go: navigate }) {
           {!ghost ? "Ghost off / Direct" : relay ? "Relay: " + relay.name : "No relay configured"}
           {busy ? " · loading" : ""}
         </span>
-        {!relay && (
-          <button type="button" onClick={() => navigate?.("Proxy")}>
-            Configure relay
-          </button>
-        )}
+        <button type="button" onClick={autoConnect} disabled={finding}>
+          {finding
+            ? "Finding fastest free relay…"
+            : relay
+              ? "Refresh free relay"
+              : "Auto-connect free proxy"}
+        </button>
+        <button type="button" onClick={() => navigate?.("Proxy")}>
+          Configure relay
+        </button>
         <label>
           <input
             type="checkbox"

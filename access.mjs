@@ -15,6 +15,7 @@ try {
     "Search",
     "Games",
     "Apps",
+    "Chat",
     "Favorites",
     "Customize",
     "Settings",

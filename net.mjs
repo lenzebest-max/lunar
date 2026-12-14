@@ -12,6 +12,24 @@ export const PUBLIC_RELAYS = [
     kind: "rewrite",
   },
   {
+    id: "lunar-worker-b64",
+    name: "Lunar Cloudflare · Base64",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "lunar-worker-hex",
+    name: "Lunar Cloudflare · Hex",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?hex={hex}",
+    kind: "rewrite",
+  },
+  {
+    id: "jina-reader",
+    name: "Jina Reader",
+    base: "https://r.jina.ai/{raw}",
+    kind: "reader",
+  },
+  {
     id: "allorigins",
     name: "AllOrigins",
     base: "https://api.allorigins.win/raw?url={url}",
@@ -142,7 +160,7 @@ export function rankRelays(relays) {
       if (aMs !== bMs) return aMs - bMs;
       if (count(b.lastOk) !== count(a.lastOk))
         return count(b.lastOk) - count(a.lastOk);
-      return String(a.name || "").localeCompare(String(b.name || ""));
+      return 0;
     });
 }
 
@@ -500,6 +518,19 @@ export async function initNet() {
   // A self-hosted deployment announces its relay with a meta tag. This avoids
   // a boot-time network request (and avoids probing public relays on load).
   if (!active) active = metaRelay();
+  // Static hosting has no meta tag. Seed the free built-in relays so Ghost
+  // mode works on the very first visit without visiting Proxy Forge or
+  // entering any API key.
+  if (!active && !savedRelays.length) {
+    savedRelays = rankRelays(
+      PUBLIC_RELAYS.map((relay) => normalizeRelay(relay)).filter(Boolean),
+    );
+    active =
+      savedRelays.find((relay) => relay.id === "lunar-worker") ||
+      savedRelays[0] ||
+      null;
+    persist();
+  }
   notify();
   return active;
 }
@@ -573,7 +604,12 @@ export function recordProbe(relay, result) {
 export function open(url) {
   let target = validUrl(url);
   if (!target) return;
-  let destination = ghost && active ? build(active, target) : target;
+  let chosen = active;
+  if (!chosen || recentFailure(chosen)) {
+    let best = rankRelays(savedRelays)[0];
+    if (best && (!chosen || best.score > chosen.score)) chosen = best;
+  }
+  let destination = ghost && chosen ? build(chosen, target) : target;
   window.open(destination, "_blank", "noopener,noreferrer");
 }
 
@@ -614,11 +650,24 @@ export async function fetchJson(url, options = {}) {
       order = active
         ? [active, ...ranked.filter((relay) => relay.id !== active.id)]
         : ranked,
-      candidates = order.filter((relay) => relay && relay.base).slice(0, 3);
+      candidates = order
+        .filter(
+          (relay) =>
+            relay && relay.base && relay.kind !== "reader" && !relay.json,
+        )
+        .slice(0, 4);
     for (let relay of candidates) {
-      let started = performance.now();
+      let started = performance.now(),
+        timeout = AbortSignal.timeout(3500),
+        signal =
+          options.signal && AbortSignal.any
+            ? AbortSignal.any([options.signal, timeout])
+            : options.signal || timeout;
       try {
-        let response = await fetch(build(relay, target), options),
+        let response = await fetch(build(relay, target), {
+            ...options,
+            signal,
+          }),
           ms = Math.round(performance.now() - started);
         if (!response.ok) {
           recordProbe(relay, { ok: false, status: response.status, ms });
@@ -646,6 +695,61 @@ export async function fetchJson(url, options = {}) {
   let response = await fetch(target, options);
   if (!response.ok) throw Error(String(response.status));
   return response.json();
+}
+
+// One-click, keyless relay discovery: probe the built-in free relays in
+// parallel, save every healthy one and activate the fastest. Works from any
+// hosting provider, including static GitHub Pages.
+export async function discoverFreeRelays(target = "https://example.com/", options = {}) {
+  let destination = validUrl(target) || "https://example.com/",
+    timeout = Math.max(1500, Math.min(20000, Number(options.timeout) || 6000)),
+    seenBases = new Set(),
+    relays = [];
+  for (let source of defaultRelays()) {
+    let relay = normalizeRelay(
+      source,
+      savedRelays.find((item) => item.base === source.base),
+    );
+    if (!relay || seenBases.has(relay.base)) continue;
+    seenBases.add(relay.base);
+    relays.push(relay);
+  }
+  let candidates = forgeCandidates({
+    relays,
+    target: destination,
+    limit: Math.max(1, Math.min(200, relays.length * 2)),
+  });
+  let results = await Promise.all(
+    candidates.map(async (candidate) => {
+      let result = await probeCandidate(candidate, { timeout });
+      return { ...candidate, ...result, state: result.ok ? "ok" : "fail" };
+    }),
+  );
+  let byBase = new Map(relays.map((relay) => [relay.base, relay])),
+    pool = [],
+    seen = new Set();
+  for (let result of results) {
+    if (!result.ok || !result.base || seen.has(result.base)) continue;
+    seen.add(result.base);
+    let base =
+      byBase.get(result.base) || {
+        name: result.relay,
+        base: result.base,
+        kind: result.kind,
+        json: result.json,
+      };
+    pool.push({
+      ...base,
+      name: base.name || result.relay,
+      ms: result.ms || 0,
+      fresh: true,
+    });
+  }
+  let extras = savedRelays.filter(
+      (relay) => !seenBases.has(relay.base) && !pool.some((item) => item.base === relay.base),
+    ),
+    chosen = pool.length ? setPool([...pool, ...extras]) : null;
+  return { active: chosen, relays: status().relays, results, candidates };
 }
 
 export function isProxied(url) {

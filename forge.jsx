@@ -4,6 +4,7 @@ import { download, safe } from "./main";
 import {
   defaultBaseLines,
   defaultRelays,
+  discoverFreeRelays,
   farmRelays,
   forgeCandidates,
   parseBases,
@@ -84,6 +85,7 @@ export default function Forge({ go, recheck }) {
     [candidates, setCandidates] = useState([]),
     [results, setResults] = useState([]),
     [running, setRunning] = useState(false),
+    [finding, setFinding] = useState(false),
     [done, setDone] = useState(0),
     [filter, setFilter] = useState("all"),
     [message, setMessage] = useState(""),
@@ -308,6 +310,36 @@ export default function Forge({ go, recheck }) {
     );
   }
 
+  async function freeRelay() {
+    if (running || finding) return;
+    setFinding(true);
+    setMessage("Testing built-in free relays. No API key or signup needed…");
+    let wait = Math.min(8000, Math.max(3000, (Number(timeout) || 8) * 1000));
+    let out = await discoverFreeRelays("https://example.com/", {
+      timeout: wait,
+    });
+    setBases(defaultBaseLines().join("\n"));
+    setCandidates(out.results);
+    setResults(out.results);
+    setDone(out.results.length);
+    setFilter("all");
+    setFinding(false);
+    if (out.active) {
+      setMessage(
+        "Free relay active: " +
+          out.active.name +
+          (out.active.avgMs ? " · " + out.active.avgMs + " ms" : "") +
+          ". " +
+          out.relays.length +
+          " working relays saved · no API key required.",
+      );
+    } else {
+      setMessage(
+        "No built-in free relay responded. Add your own relay base below and test it.",
+      );
+    }
+  }
+
   function testSaved() {
     let relays = status().relays;
     if (!relays.length) {
@@ -347,13 +379,29 @@ export default function Forge({ go, recheck }) {
   return (
     <div class="forge">
       <div class="summary">{status().relays.length} saved / {status().active?.name || "No relay selected"} / Ghost {status().ghost ? "on" : "off"}</div>
+      <div class="row wrap forge-badges" aria-label="Proxy Forge features">
+        <span class="badge strong">100% free</span>
+        <span class="badge">No API key</span>
+        <span class="badge">No signup</span>
+        <span class="badge">Auto-failover</span>
+      </div>
       <p class="forge-lead">
         Build a pool of relay endpoints, generate encoded, base64 and hex
         variants for the same destination, then test them in parallel. Working
         relays are ranked by measured latency and saved success history, and the
         fastest healthy relay becomes active automatically for Ghost mode.
-        Nothing is requested until you press Test.
+        The proxy generator is completely free and never asks for an API key.
       </p>
+      <div class="row wrap">
+        <button
+          type="button"
+          class="primary"
+          onClick={freeRelay}
+          disabled={running || finding}
+        >
+          {finding ? "Finding fastest free relay…" : "Find & activate free proxy"}
+        </button>
+      </div>
 
       <div class="forge-grid">
         <label class="forge-wide">
