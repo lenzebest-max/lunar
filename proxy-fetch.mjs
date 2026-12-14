@@ -208,6 +208,17 @@ export function rewriteHtml(html, base, proxyPath = "/api/proxy") {
       return next ? attr + "=" + quote + next + quote : all;
     },
   );
+  // HTML also allows unquoted paths, e.g. <script src=/s.js>.
+  text = text.replace(/<[a-z][^<>]*>/gi, (tag) =>
+    tag.replace(
+      /"[^"]*"|'[^']*'|\s(src|href|action|poster|formaction|data-src|data-href)\s*=\s*([^\s"'<>]+)/gi,
+      (all, attr, value) => {
+        if (!attr) return all;
+        let next = proxyFor(value, base, proxyPath);
+        return next ? " " + attr + '="' + next + '"' : all;
+      },
+    ),
+  );
   text = text.replace(
     /\bsrcset\s*=\s*(["'])(.*?)\1/gi,
     (all, quote, value) =>

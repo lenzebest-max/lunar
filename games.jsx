@@ -448,7 +448,7 @@ export default function Games({ page, p, update, hidden }) {
   }
   function card(x) {
     return (
-      <button class="game" onClick={() => choose(x.id)}>
+      <button key={x.id} class="game" onClick={() => choose(x.id)}>
         {x.url ? (
           <Cover game={x} />
         ) : originals.includes(x) ? (

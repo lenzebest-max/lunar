@@ -32,6 +32,7 @@ try {
   await nav("Games");
   await p.getByLabel("Sort games").selectOption({ label: "Name" });
   await p.getByLabel("Find game").fill("orbit pairs");
+  await p.waitForFunction(() => document.querySelectorAll(".game").length === 1);
   await click("Orbit Pairs");
   await click("Play");
   await p.getByLabel("Tile 1", { exact: true }).click();

@@ -145,6 +145,10 @@ for (let bad of [
 }
 assert.throws(() => targetFromRequest("https://relay.test/api/proxy"));
 
+let compact = rewriteHtml('<script src=/s.js></script><a title="use href=/help">Help</a>', "https://example.com/");
+assert(compact.includes('src="/api/proxy?url=https%3A%2F%2Fexample.com%2Fs.js"'));
+assert(compact.includes('title="use href=/help"'));
+
 let html = rewriteHtml(
   '<html><head><base href="https://evil.test/"></head><body><a href="/next">n</a><img src="https://cdn.test/a.png" srcset="https://cdn.test/a.png 1x, /b.png 2x"><div style="background:url(https://cdn.test/bg.png)"></div></body></html>',
   "https://example.com/start",
