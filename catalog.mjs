@@ -2,9 +2,9 @@ import fs from 'node:fs'
 const base='https://www.chiark.greenend.org.uk/~sgtatham/puzzles/'
 async function get(path){
 for(let i=0;i<3;i++)try{
-const r=await fetch(base+path,{signal:AbortSignal.timeout(19000),redirect:'error'})
-if(r.ok)return r
-}catch{}
+const r=await fetch(base+path,{signal:AbortSignal.timeout(19000),redirect:'follow'})
+if(r.ok)return r; console.log(r.status,r.url)
+}catch(e){console.log(e.message,e.cause?.code)}
 throw Error(path)}
 let html=await (await get('')).text()
 if(!html.includes('MIT licence'))throw Error('Check licence')
