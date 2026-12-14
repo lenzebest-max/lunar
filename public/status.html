@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>LUNAR · Status</title
+  ><style>
+    body {
+      max-width: 720px;
+      margin: 8vh auto;
+      background: #050505;
+      color: #fff;
+      font: 16px/1.5 system-ui;
+      padding: 20px;
+    }
+    img {
+      vertical-align: middle;
+    }
+    section {
+      background: #141414;
+      padding: 20px;
+      margin: 14px 0;
+      border-radius: 18px;
+    }
+    a {
+      color: #ddd;
+      margin-right: 16px;
+    }
+    small {
+      color: #aaa;
+    }
+    b {
+      float: right;
+    }
+    h1 {
+      font-weight: 500;
+      letter-spacing: 4px;
+    }
+    li {
+      margin: 10px 0;
+    }</style
+  ><a href="./">← Home</a>
+  <h1><img width="40" alt="" src="./moon.svg" /> LUNAR</h1>
+  <h2>Service status</h2>
+  <small>Checks from this browser · <span id="stamp"></span></small>
+  <div id="checks"></div>
+  <a href="https://github.com/lenzebest-max/lunar/actions/workflows/health.yml"
+    >Daily health checks</a
+  ><a href="https://github.com/lenzebest-max/lunar/actions/workflows/pages.yml"
+    >Deployments</a
+  >
+  <h2>Administration</h2>
+  <p>
+    Changes require repository write access through GitHub. Reports and workflow
+    logs are public. Keep personal information out of submissions.
+  </p>
+  <ul id="links"></ul>
+  <script>
+    document.getElementById("stamp").textContent = new Date().toLocaleString();
+    for (let [title, path] of Object.entries({
+      "Site configuration": "actions/workflows/admin.yml",
+      "Game import queue": "actions/workflows/catalog.yml",
+      "Monitor and backups": "actions/workflows/health.yml",
+      "Reports and requests": "issues",
+      Moderation: "issues?q=is%3Aopen",
+      "Release history": "commits/main/",
+    })) {
+      let a = document.createElement("a");
+      a.href = "https://github.com/lenzebest-max/lunar/" + path;
+      a.textContent = title;
+      document
+        .getElementById("links")
+        .appendChild(document.createElement("li"))
+        .appendChild(a);
+    }
+    for (let [name, path] of Object.entries({
+      Homepage: "./",
+      Configuration: "./config.json",
+      Catalog: "./catalog.json",
+      "Puzzle runtime sample": "./play/bridges.wasm",
+    })) {
+      let row = document.createElement("section"),
+        b = document.createElement("b");
+      row.textContent = name;
+      b.textContent = "Checking";
+      row.appendChild(b);
+      document.getElementById("checks").appendChild(row);
+      fetch(path, { cache: "no-store", signal: AbortSignal.timeout(9000) })
+        .then(async (r) => {
+          if (!r.ok) throw Error();
+          if (path.endsWith("json")) await r.json();
+          if (
+            path.endsWith("wasm") &&
+            !WebAssembly.validate(await r.arrayBuffer())
+          )
+            throw Error();
+          b.textContent = "Available";
+        })
+        .catch(() => (b.textContent = "Failed"));
+    }
+  </script>
+</html>

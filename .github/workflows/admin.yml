@@ -1,0 +1,42 @@
+name: Administration
+on:
+  workflow_dispatch:
+    inputs:
+      announcement:
+        description: Site announcement (blank to clear)
+        type: string
+      season:
+        description: Seasonal default
+        type: choice
+        options: [Auto, 'Off', Christmas, Halloween, New Year, Summer]
+      hidden:
+        description: Comma-separated game IDs to hide
+        type: string
+permissions:
+  contents: write
+  actions: write
+jobs:
+  configure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update public settings
+        env:
+          TITLE: ${{ inputs.announcement }}
+          SEASON: ${{ inputs.season }}
+          HIDDEN: ${{ inputs.hidden }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const {TITLE,SEASON,HIDDEN}=process.env
+          const hidden=HIDDEN.split(',').map(x=>x.trim()).filter(Boolean)
+          if(hidden.some(x=>!/^\w+$/.test(x))||TITLE.length>120) throw Error('Invalid configuration')
+          fs.writeFileSync('public/config.json',JSON.stringify({announcement:TITLE,season:SEASON==='Auto'?'':SEASON,hidden},null,2))
+          JS
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/config.json
+          if ! git diff --cached --quiet; then git commit -m 'Apply site settings'; git push; fi
+          gh workflow run pages.yml

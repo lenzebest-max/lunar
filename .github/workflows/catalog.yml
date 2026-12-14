@@ -26,9 +26,20 @@ jobs:
           cd build
           perl ../html/jspage.pl /dev/null ../html/*.html
           mkdir -p ../../public/play
-          cp *.js *.wasm *.html ../LICENCE ../CMakeLists.txt ../../public/play/
+          for f in *.wasm; do
+            id=${f%.wasm}
+            if test -f "$id.html"; then cp "$id.html" "$id.js" "$f" ../../public/play/; fi
+          done
+          cp ../LICENCE ../CMakeLists.txt ../../public/play/
           git rev-parse HEAD > ../../public/play/version.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && node catalog.mjs
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: review
-          path: public/play
+          path: |
+            public/
+            review.json

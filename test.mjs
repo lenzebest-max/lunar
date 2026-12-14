@@ -1,36 +1,105 @@
-﻿import {chromium} from 'playwright'
-import {preview} from 'vite'
-import assert from 'node:assert/strict'
-import fs from 'node:fs'
-let url=process.env.LIVE,server=url?null:await preview({preview:{port:4198,strictPort:true}})
-url||='http://localhost:4198/'
-let browser=await chromium.launch({channel:'chrome'}),p=await browser.newPage({viewport:{width:1366,height:800}}),errors=[]
-p.setDefaultTimeout(4500)
-p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
-p.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-let click=s=>p.getByText(s,{exact:true}).first().click(),nav=s=>p.locator('nav button[aria-label="'+s+'"]').click(),shot=async n=>{await p.waitForTimeout(400);await p.screenshot({path:'shots/'+n+'.jpg',quality:86})}
-try{
-await p.goto(url);await p.waitForTimeout(1300);await shot('home')
-await p.setViewportSize({width:390,height:844});await shot('mobile')
-assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth))
-await click('Add');await p.locator('.modal input').nth(0).fill('Lunar test');await p.locator('.modal input').nth(1).fill('https://example.com');await click('Save')
-await nav('Apps');await click('Calculator');await p.getByLabel('Calculator').fill('sqrt(81)+2^3');await click('Run');await p.getByText('17',{exact:true}).waitFor()
-await nav('Customize');await p.locator('.drawer select').first().selectOption('Off')
-await p.reload();await p.waitForTimeout(1100);await p.getByRole('button',{name:'Lunar test'}).waitFor()
-assert.equal(await p.evaluate(()=>JSON.parse(localStorage['lunar.v1']).season),'Off')
-await p.setViewportSize({width:1366,height:800})
-await p.evaluate(()=>window.open=u=>window.dest=u)
-for(let [name,base] of Object.entries({DuckDuckGo:'https://duckduckgo.com/?q=',Brave:'https://search.brave.com/search?q=',Google:'https://www.google.com/search?q=',Bing:'https://www.bing.com/search?q='})){
-await p.locator('.engine select').selectOption(name)
-for(let q of ['moon phases','café + tea & #1','example.org/path']){let input=p.locator('.search input');await input.fill(q);await input.press('Enter');assert.equal(await p.evaluate(()=>window.dest),q.startsWith('example')?'https://'+q:base+encodeURIComponent(q))}}
-await p.keyboard.press('Escape');await p.keyboard.press('/');await p.locator('.tab').first().waitFor()
-await nav('Games');await p.getByText('Bridges').first().waitFor();await shot('games')
-await click('Bridges');await click('♡ Favorite');await click('Play');await p.frameLocator('iframe').locator('canvas').first().waitFor();await shot('play')
-await nav('Favorites');await click('Bridges');await click('← Library')
-await nav('Games');await click('Eclipse');await click('Play')
-for(let i of [0,3,1,4,2])await p.getByLabel('Cell '+i).click()
-await p.getByText('● wins').waitFor()
-await nav('Apps');await click('Notes');await p.locator('textarea').fill('hello');await nav('Home');await nav('Apps');await click('Notes');assert.equal(await p.locator('textarea').inputValue(),'hello')
-await nav('Settings');await click('Start private session');await click('Exit private')
-assert.deepEqual(errors,[]);console.log('Passed',url)
-}finally{await browser.close();server?.httpServer.close()}
+﻿import { chromium } from "playwright";
+import { preview } from "vite";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+let url = process.env.LIVE,
+  server = url
+    ? null
+    : await preview({ preview: { port: 4198, strictPort: true } });
+url ||= "http://localhost:4198/";
+let browser = await chromium.launch({ channel: "chrome" }),
+  p = await browser.newPage({ viewport: { width: 1366, height: 800 } }),
+  errors = [];
+p.setDefaultTimeout(4500);
+p.on("pageerror", (e) => {
+  errors.push(e.message);
+  console.error(e.message);
+});
+p.on("console", (m) => {
+  if (m.type() === "error") errors.push(m.text());
+});
+let click = (s) => p.getByText(s, { exact: true }).first().click(),
+  nav = (s) => p.locator('nav button[aria-label="' + s + '"]').click(),
+  shot = async (n) => {
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: "shots/" + n + ".jpg", quality: 86 });
+  };
+try {
+  await p.goto(url);
+  await p.waitForTimeout(1300);
+  await shot("home");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await shot("mobile");
+  assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await click("Add");
+  await p.locator(".modal input").nth(0).fill("Lunar test");
+  await p.locator(".modal input").nth(1).fill("https://example.com");
+  await click("Save");
+  await nav("Apps");
+  await click("Calculator");
+  await p.getByLabel("Calculator").fill("sqrt(81)+2^3");
+  await click("Run");
+  await p.getByText("17", { exact: true }).waitFor();
+  await nav("Customize");
+  await p.locator(".drawer select").first().selectOption("Off");
+  await p.reload();
+  await p.waitForTimeout(1100);
+  await p.getByRole("button", { name: "Lunar test" }).waitFor();
+  assert.equal(
+    await p.evaluate(() => JSON.parse(localStorage["lunar.v1"]).season),
+    "Off",
+  );
+  await p.setViewportSize({ width: 1366, height: 800 });
+  await p.evaluate(() => (window.open = (u) => (window.dest = u)));
+  for (let [name, base] of Object.entries({
+    DuckDuckGo: "https://duckduckgo.com/?q=",
+    Brave: "https://search.brave.com/search?q=",
+    Google: "https://www.google.com/search?q=",
+    Bing: "https://www.bing.com/search?q=",
+  })) {
+    await p.locator(".engine select").selectOption(name);
+    for (let q of ["moon phases", "café + tea & #1", "example.org/path"]) {
+      let input = p.locator(".search input");
+      await input.fill(q);
+      await input.press("Enter");
+      assert.equal(
+        await p.evaluate(() => window.dest),
+        q.startsWith("example") ? "https://" + q : base + encodeURIComponent(q),
+      );
+    }
+  }
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("/");
+  await p.locator(".tab").first().waitFor();
+  await nav("Games");
+  await p.getByText("Bridges").first().waitFor();
+  await shot("games");
+  await click("Bridges");
+  await click("♡ Favorite");
+  await click("Play");
+  await p.frameLocator("iframe").locator("canvas").first().waitFor();
+  await shot("play");
+  await nav("Favorites");
+  await click("Bridges");
+  await click("← Library");
+  await nav("Games");
+  await click("Eclipse");
+  await click("Play");
+  for (let i of [0, 3, 1, 4, 2]) await p.getByLabel("Cell " + i).click();
+  await p.getByText("● wins").waitFor();
+  await nav("Apps");
+  await click("Notes");
+  await p.locator("textarea").fill("hello");
+  await nav("Home");
+  await nav("Apps");
+  await click("Notes");
+  assert.equal(await p.locator("textarea").inputValue(), "hello");
+  await nav("Settings");
+  await click("Start private session");
+  await click("Exit private");
+  assert.deepEqual(errors, []);
+  console.log("Passed", url);
+} finally {
+  await browser.close();
+  server?.httpServer.close();
+}
