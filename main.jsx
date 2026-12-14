@@ -1,3 +1,4 @@
+import Profiles from "./profiles";
 import { h, render, Fragment } from "preact";
 import { useState, useEffect, useRef, useLayoutEffect } from "preact/hooks";
 import { lazy, Suspense } from "preact/compat";
@@ -387,6 +388,23 @@ function Main() {
     );
     return data;
   });
+  let [account, login] = useState(null),
+    prior = useRef();
+  function enter(a, data) {
+    login(a);
+    set(data);
+    T([]);
+    C([]);
+    query("");
+    F("");
+    nav("Home");
+  }
+  function leave() {
+    enter(null, {
+      ...defaults,
+      ...JSON.parse(localStorage.getItem(key) || "{}"),
+    });
+  }
   let [priv, privacy] = useState(false),
     [page, go] = useState(
       location.hash.startsWith("#game=")
@@ -413,13 +431,19 @@ function Main() {
     }));
   }
   useLayoutEffect(() => {
+    if (account && !priv) {
+      account
+        .save(p)
+        .catch(() => alert("Profile could not be saved. Free some storage."));
+      return;
+    }
     if (!priv)
       try {
         localStorage.setItem(key, JSON.stringify(p));
       } catch {
         alert("Storage full. Remove a wallpaper or export your data.");
       }
-  }, [p, priv]);
+  }, [p, priv, account]);
   useEffect(() => {
     fetch("./config.json")
       .then((r) => r.json())
@@ -442,11 +466,8 @@ function Main() {
     query("");
     E(null);
     Q("");
-    set(
-      priv
-        ? { ...defaults, ...JSON.parse(localStorage.getItem(key)) }
-        : { ...defaults },
-    );
+    if (!priv) prior.current = p;
+    set(priv ? prior.current : { ...defaults });
     privacy(!priv);
     go("Home");
   }
@@ -631,6 +652,14 @@ function Main() {
           LUNAR
         </button>
         {priv && <button onClick={toggle}>Exit private</button>}
+        {!priv && (
+          <button
+            class="signin"
+            onClick={() => nav(account ? "Profile" : "Sign in")}
+          >
+            {account?.name || "Sign in"}
+          </button>
+        )}
         <ClockView p={p} update={update} />
         <div style={{ marginLeft: p.clockAt ? "auto" : "0" }} />
         <button title="Fullscreen" onClick={() => full()}>
@@ -828,6 +857,11 @@ function Main() {
             )}
             {["Games", "Favorites"].includes(page) && (
               <Games key={page} {...{ p, update, page, hidden }} />
+            )}
+            {["Sign in", "Profile"].includes(page) && (
+              <Profiles
+                {...{ account, enter, leave, defaults, p, update, file }}
+              />
             )}
             {page === "Settings" && (
               <>

@@ -31,10 +31,21 @@ GitHub identity and repository permissions control administrative changes. All w
 
 The local profile is stored under lunar.v1. Settings provides JSON export and deletion. Favorites imports a JSON array of objects with name, url and optional folder. Search opens external tabs. The workspace stores references and cannot inspect, close or secure external pages. Private sessions avoid writing Lunar preferences and history. This does not erase browser, hosting, network or device records. Other Pages projects under this hostname share its storage origin. Avoid sensitive information.
 
-The live deployment is guest-only. To enable the unverified optional Supabase adapter, provision a project, apply [schema.sql](schema.sql) once, configure magic-link redirects for your deployment URL, and set the repository Actions variables VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY. Only the public publishable key is appropriate. Never place service credentials in a client build. Redeploy. Test two separate users for isolation, email return, manual save/restore, avatar size, sign-out and self-deletion before inviting users. Save/restore excludes history and editor contents. Cloud saves replace previous snapshots. Database monitoring and backups must be managed separately by the provider. Prefer a dedicated trusted origin before enabling accounts.
+The live deployment supports guests and encrypted profiles on the current device. Select Sign in, then Create account. Use a unique passphrase of at least ten characters. Each profile uses a random salt, PBKDF2-SHA256 (600,000 iterations) and AES-GCM with a fresh nonce per save. Usernames remain visible in browser storage. Sign out before closing for pending writes to finish. Site storage deletion removes all local profiles, and lost passwords cannot be reset. Local encryption does not defend against a compromised browser or other code on the same origin. Exported JSON is unencrypted. Avoid editing a profile in multiple tabs at once.
+
+Run `node signin.mjs` after building for a disposable browser profile test and live Basket Random and Drive Mad launch checks. 
+
+The cloud adapter is disabled. To enable the unverified optional Supabase adapter, provision a project, apply [schema.sql](schema.sql) once, configure magic-link redirects for your deployment URL, and set the repository Actions variables VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY. Only the public publishable key is appropriate. Never place service credentials in a client build. Redeploy. Test two separate users for isolation, email return, manual save/restore, avatar size, sign-out and self-deletion before inviting users. Save/restore excludes history and editor contents. Cloud saves replace previous snapshots. Database monitoring and backups must be managed separately by the provider. Prefer a dedicated trusted origin before enabling accounts.
 
 The assistant sends prompts directly to Google using a key supplied in memory by the visitor. It has no bundled credentials. API availability and costs depend on the visitor's account. Music supports local files and an external SomaFM stream. City lookups use Open-Meteo, definitions use Datamuse and translation opens Google Translate. External services have their own privacy terms.
+
+## Game directory
+
+The release lists 45 on-site games plus 1,511 outbound destinations. Choose On Lunar or External to filter them. External launches take the visitor to a third-party page and are subject to its availability, advertising and regional restrictions. The catalog uses public title, author and category facts and original graphics. No game files from Poki or TwoPlayerGames are mirrored.
+
+Run `node directory.mjs` and `node classify.mjs` in sequence to generate a candidate directory from public Poki category pages and its sitemap plus four verified TwoPlayerGames pages. The weekly Catalog workflow includes this step in its review artifact. Check titles, hostnames, categories and links before promoting. Directory membership does not establish that a game will play in every browser.
 
 ## Credits
 
 LUNAR's five original games accompany 40 puzzles by Simon Tatham and contributors. See [puzzle license](public/play/LICENCE), [compiled revision](public/play/version.txt) and [dependency notices](public/credits.txt). The earlier Noct portal inspired the entertainment sections. No Noct source or user database was imported.
+

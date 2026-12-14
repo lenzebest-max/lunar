@@ -1,3 +1,41 @@
+import {
+  TrainFront,
+  Trophy,
+  Store,
+  Bike,
+  Orbit,
+  Footprints,
+  Mountain,
+  Rabbit,
+  Goal,
+  Volleyball,
+  Zap,
+  CarFront,
+  Gamepad2,
+  Puzzle,
+  Ghost,
+  Dices,
+  Swords,
+  Flag,
+  Tent,
+  Trees,
+  Rocket,
+  Joystick,
+  Crown,
+  Bus,
+  Users,
+  Brain,
+  Blocks,
+  Music,
+  Heart,
+  Compass,
+  Globe,
+  Plane,
+  Shirt,
+  Apple,
+  CookingPot,
+  Cat,
+} from "lucide";
 import { h, Fragment } from "preact";
 import { useState, useEffect, useRef } from "preact/hooks";
 import { full, external, I } from "./main";
@@ -213,6 +251,8 @@ function Arcade({ id, win }) {
 }
 export default function Games({ page, p, update, hidden }) {
   let [list, L] = useState(originals),
+    [web, W] = useState([]),
+    [limit, more] = useState(36),
     [q, Q] = useState(""),
     [genre, G] = useState("All"),
     [id, S] = useState(page === "Games" ? location.hash.slice(6) : ""),
@@ -220,6 +260,10 @@ export default function Games({ page, p, update, hidden }) {
     [qr, QR] = useState(null),
     box = useRef();
   useEffect(() => {
+    fetch("./directory.json")
+      .then((r) => r.json())
+      .then(W)
+      .catch(() => alert("External game directory unavailable."));
     fetch("./catalog.json")
       .then((r) => r.json())
       .then((rows) =>
@@ -242,7 +286,7 @@ export default function Games({ page, p, update, hidden }) {
         ),
       );
   }, []);
-  list = list.filter((x) => !hidden.includes(x.id));
+  list = [...list, ...web].filter((x) => !hidden.includes(x.id));
   let fav = p.favorites,
     stats = p.stats,
     g = list.find((x) => x.id === id),
@@ -250,6 +294,21 @@ export default function Games({ page, p, update, hidden }) {
       .filter((x) => stats[x.id]?.time)
       .sort((a, b) => stats[b.id].time - stats[a.id].time),
     all = page === "Favorites" ? list.filter((x) => fav.includes(x.id)) : list;
+  let matches = all.filter(
+    (x) =>
+      x.name.toLowerCase().includes(q.toLowerCase()) &&
+      (genre === "All" ||
+        (genre === "On Lunar" && !x.url) ||
+        (genre === "External" && x.url) ||
+        x.tags?.includes(genre) ||
+        x.genre === genre ||
+        {
+          Arcade: ["jump", "bat", "drive"],
+          Multiplayer: ["three"],
+          Retro: ["mines", "bat", "fifteen"],
+          Casual: ["flood", "samegame", "guess"],
+        }[genre]?.includes(x.id)),
+  );
   function stat(change) {
     update((old) => ({
       stats: { ...old.stats, [id]: { ...old.stats[id], ...change } },
@@ -263,13 +322,17 @@ export default function Games({ page, p, update, hidden }) {
   function card(x) {
     return (
       <button class="game" onClick={() => choose(x.id)}>
-        {originals.includes(x) ? (
+        {x.url ? (
+          <Cover game={x} />
+        ) : originals.includes(x) ? (
           <img alt="" src={"./covers/" + x.id + ".svg"} />
         ) : (
           <img alt="" loading="lazy" src={"./covers/" + x.id + ".png"} />
         )}
         <b>{x.name}</b>
-        <small>{x.genre}</small>
+        <small>
+          {x.genre} {x.url ? " · " + host(x) + " ↗" : " · Lunar"}
+        </small>
       </button>
     );
   }
@@ -292,11 +355,26 @@ export default function Games({ page, p, update, hidden }) {
         <h3>
           {g.name} · {g.genre}
         </h3>
+        {g.url && (
+          <div class="webdetail">
+            <Cover game={g} />
+            <div>
+              <strong>{g.author}</strong>
+              <p>{g.url}</p>
+              <p>
+                Opens on {host(g)}. The host provides controls and may show ads
+                or request cookies. Lunar records launches only.
+              </p>
+            </div>
+          </div>
+        )}
         <p>{g.desc}</p>
         <p>
-          {originals.includes(g)
-            ? "LUNAR"
-            : "Simon Tatham & contributors · Mouse or touch · Instructions below board"}{" "}
+          {g.url
+            ? host(g)
+            : originals.includes(g)
+              ? "LUNAR"
+              : "Simon Tatham & contributors · Mouse or touch · Instructions below board"}{" "}
           · {s.count || 0} local plays
           {originals.includes(g) && id !== "three"
             ? " · Best " + (s.best || 0)
@@ -307,11 +385,12 @@ export default function Games({ page, p, update, hidden }) {
             <button
               class="primary"
               onClick={() => {
-                P(play + 1);
+                if (g.url) external(g.url);
+                else P(play + 1);
                 stat({ count: (s.count || 0) + 1, time: Date.now() });
               }}
             >
-              {play ? "Restart" : "Play"}
+              {g.url ? "Play on " + host(g) + " ↗" : play ? "Restart" : "Play"}
             </button>
             <button
               onClick={() =>
@@ -334,7 +413,9 @@ export default function Games({ page, p, update, hidden }) {
                 <option>{x} ★</option>
               ))}
             </select>
-            <button onClick={() => full(box.current)}>Fullscreen</button>
+            {!g.url && (
+              <button onClick={() => full(box.current)}>Fullscreen</button>
+            )}
             <button onClick={() => external(url)}>New tab ↗</button>
             <button
               onClick={async () => {
@@ -407,16 +488,56 @@ export default function Games({ page, p, update, hidden }) {
           </p>
         </>
       )}
+      <h3>
+        {page === "Games" ? "All games" : "Favorite games"} · {matches.length}
+      </h3>
+      <div class="row wrap">
+        <input
+          aria-label="Find game"
+          placeholder="Find a game"
+          value={q}
+          onInput={(e) => {
+            more(36);
+            Q(e.target.value);
+          }}
+        />
+        <select
+          aria-label="Genre"
+          value={genre}
+          onChange={(e) => {
+            more(36);
+            G(e.target.value);
+          }}
+        >
+          {[
+            ...new Set([
+              "All",
+              "On Lunar",
+              "External",
+              "Arcade",
+              "Retro",
+              "Casual",
+              ...list.flatMap((x) => [x.genre, ...(x.tags || [])]),
+            ]),
+          ].map((x) => (
+            <option>{x}</option>
+          ))}
+        </select>
+      </div>
       {page === "Games" && !q && genre === "All" && (
         <>
-          {rail("Featured", [
+          {rail(
+            "Popular picks",
+            list.filter((x) => x.url),
+          )}
+          {rail("Play on Lunar", [
             ...originals.filter((x) => list.includes(x)),
             ...list.filter((x) => ["bridges", "net", "solo"].includes(x.id)),
           ])}
           {rail(
             "New arrivals",
             list
-              .filter((x) => !originals.includes(x))
+              .filter((x) => x.tags?.includes("New"))
               .slice(-6)
               .reverse(),
           )}
@@ -434,52 +555,104 @@ export default function Games({ page, p, update, hidden }) {
           )}
         </>
       )}
-      <h3>
-        {page === "Games" ? "All games" : "Favorite games"} · {all.length}
-      </h3>
-      <div class="row wrap">
-        <input
-          aria-label="Find game"
-          placeholder="Find a game"
-          value={q}
-          onInput={(e) => Q(e.target.value)}
-        />
-        <select
-          aria-label="Genre"
-          value={genre}
-          onChange={(e) => G(e.target.value)}
-        >
-          {[
-            "All",
-            "Arcade",
-            "Multiplayer",
-            "Retro",
-            "Casual",
-            ...new Set(list.map((x) => x.genre)),
-          ].map((x) => (
-            <option>{x}</option>
-          ))}
-        </select>
-      </div>
-      <div class="grid">
-        {all
-          .filter(
-            (x) =>
-              x.name.toLowerCase().includes(q.toLowerCase()) &&
-              (genre === "All" ||
-                x.genre === genre ||
-                {
-                  Arcade: ["jump", "bat", "drive"],
-                  Multiplayer: ["three"],
-                  Retro: ["mines", "bat", "fifteen"],
-                  Casual: ["flood", "samegame", "guess"],
-                }[genre]?.includes(x.id)),
-          )
-          .map(card)}
-      </div>
+      <div class="grid">{matches.slice(0, limit).map(card)}</div>
+      {limit < matches.length && (
+        <button class="load" onClick={() => more(limit + 36)}>
+          Show more · {matches.length - limit} left
+        </button>
+      )}
+      {!matches.length && <p>No games match this selection.</p>}
       <p>
         <a href="./play/LICENCE">Puzzle credits & MIT license</a>
       </p>
     </>
+  );
+}
+
+function host(x) {
+  return x.url.includes("poki.com/") ? "Poki" : "TwoPlayerGames";
+}
+const symbols = {
+  "Subway Surfers": TrainFront,
+  "Retro Bowl": Trophy,
+  "Monkey Mart": Store,
+  "Moto X3M": Bike,
+  "Stickman Hook": Orbit,
+  "Temple Run 2": Footprints,
+  "Level Devil": Mountain,
+  "Crossy Road": Rabbit,
+  "Soccer Random": Goal,
+  "Basketball Stars": Volleyball,
+  "Tunnel Rush": Zap,
+  "Smash Karts": CarFront,
+  "Master Chess": Crown,
+  "Real Bus Driving": Bus,
+  Sports: Trophy,
+  Basketball: Volleyball,
+  Soccer: Goal,
+  Racing: Flag,
+  Platformer: Blocks,
+  Driving: CarFront,
+  Retro: Joystick,
+  Strategy: Crown,
+  Puzzle,
+  Horror: Ghost,
+  Adventure: Compass,
+  Action: Zap,
+  Fighting: Swords,
+  Parkour: Mountain,
+  Running: Footprints,
+  Simulation: Store,
+  Multiplayer: Users,
+  "Two-player": Users,
+  Music,
+  Animals: Cat,
+  Beauty: Heart,
+  Food: Apple,
+  Cooking: CookingPot,
+  Brain,
+  Board: Dices,
+  "Dress-up": Shirt,
+};
+function Cover({ game: x }) {
+  let glyph = symbols[x.name] || symbols[x.genre] || Gamepad2;
+  let n = [...x.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0);
+  return (
+    <div class="poster" style={{ "--h": (n % 360) + "deg" }}>
+      {x.id === "web-basket-random" ? (
+        <svg viewBox="0 0 160 90">
+          <circle
+            cx="80"
+            cy="45"
+            r="37"
+            fill="#ef8e49"
+            stroke="#171717"
+            stroke-width="3"
+          />
+          <path
+            d="M43 45H117M80 8V82M58 15Q86 45 58 75M102 15Q74 45 102 75"
+            stroke="#151515"
+            fill="none"
+            stroke-width="3"
+          />
+        </svg>
+      ) : x.id === "web-drive-mad" ? (
+        <img alt="" src="./covers/drive.svg" />
+      ) : (
+        <svg
+          class="glyph"
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          {glyph.map(([tag, props]) => h(tag, props))}
+        </svg>
+      )}
+      <span>↗</span>
+    </div>
   );
 }

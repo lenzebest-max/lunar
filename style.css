@@ -817,3 +817,123 @@ body:has(.drawer) main {
     transform: translateX(-50%);
   }
 }
+.signin {
+  border: 1px solid #333;
+  padding: 7px 13px;
+  border-radius: 18px;
+  font-size: 13px;
+  max-width: 125px;
+  overflow: hidden;
+}
+.login {
+  max-width: 430px;
+  display: grid;
+  gap: 12px;
+}
+.login label {
+  display: grid;
+  gap: 6px;
+}
+.poster {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 11px;
+  height: 155px;
+  background:
+    repeating-linear-gradient(135deg, #ffffff06 0 1px, transparent 1px 14px),
+    radial-gradient(ellipse at 33% 20%, hsl(var(--h) 24% 33%), #101010 90%);
+  color: white;
+}
+.poster strong {
+  font-size: 50px;
+  letter-spacing: -3px;
+  transform: skew(-10deg);
+  text-shadow: 3px 3px #0005;
+}
+.poster span {
+  position: absolute;
+  right: 10px;
+  top: 7px;
+}
+.poster svg,
+.poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.webdetail {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 20px;
+  align-items: center;
+}
+.load {
+  display: flex;
+  margin: 20px auto;
+}
+.row input[aria-label="Find game"] {
+  flex: 1;
+}
+.game small {
+  min-height: 38px;
+}
+.game b {
+  overflow-wrap: anywhere;
+}
+.game {
+  justify-content: flex-start;
+}
+.rail .game {
+  flex-shrink: 0;
+}
+@media (max-width: 620px) {
+  .signin {
+    max-width: 70px;
+    font-size: 11px;
+    padding: 6px 9px;
+  }
+  .poster {
+    height: 105px;
+  }
+  .webdetail {
+    display: block;
+  }
+  .webdetail .poster {
+    margin-bottom: 15px;
+  }
+  .webdetail .poster svg {
+    height: 100px;
+  }
+  .row input[aria-label="Find game"] {
+    min-width: 110px;
+  }
+}
+
+.poster .glyph {
+  width: 43%;
+  height: 53%;
+  filter: drop-shadow(0 10px 12px #0006);
+  transform: rotate(-8deg);
+  transition: transform 0.25s;
+}
+.game:hover .glyph {
+  transform: scale(1.12);
+}
+.poster {
+  background:
+    repeating-radial-gradient(
+      circle at 20% 110%,
+      transparent 0 17px,
+      #ffffff08 18px 19px
+    ),
+    radial-gradient(ellipse at 33% 20%, hsl(var(--h) 17% 30%), #101010 90%);
+}
+.game small {
+  font-size: 11px;
+}
+.login input {
+  width: 100%;
+  margin-top: 6px;
+}

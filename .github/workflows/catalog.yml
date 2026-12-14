@@ -36,6 +36,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci && node catalog.mjs
+      - run: node directory.mjs && node classify.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
