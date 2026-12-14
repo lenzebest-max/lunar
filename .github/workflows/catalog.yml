@@ -10,14 +10,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: 24
-      - run: node catalog.mjs
+          repository: skeeto/tatham-puzzles
+          ref: main
+          path: upstream
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.64
+      - run: |
+          cd upstream
+          grep 'Permission is hereby granted' LICENCE
+          emcmake cmake -B build -DCMAKE_BUILD_TYPE=Release .
+          cmake --build build -j4
+          cd build
+          perl ../html/jspage.pl /dev/null ../html/*.html
+          mkdir -p ../../public/play
+          cp *.js *.wasm *.html ../LICENCE ../CMakeLists.txt ../../public/play/
+          git rev-parse HEAD > ../../public/play/version.txt
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: review
-          path: |
-            public/
-            review.json
+          path: public/play
