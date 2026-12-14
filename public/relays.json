@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "updated": "2026-12-14",
+  "notes": "Relay pool format used by the Proxy Forge export. Add entries from the Forge or paste this file's relays into the Forge. base may contain {url}, {raw}, {b64} or {hex}.",
+  "relays": []
+}

@@ -10,11 +10,34 @@
 
 Use Node 24, npm and Chrome. Run `npm ci`, then `npm run dev`. For a production preview run `npm run build` and `npx vite preview`. Tests start their own preview after a build.
 
-- `npm test` checks the desktop and mobile home, bookmark creation and reload, calculator, settings, keyboard navigation, search destinations, favorites, puzzle startup, a two-player win, notes and private mode. It saves screenshots in shots. External launches are intercepted for URL assertions.
+- `npm test` checks the desktop and mobile home, bookmark creation and reload, calculator, settings, keyboard navigation, search destinations, favorites, puzzle startup, a two-player win, notes, the panic screen, Proxy Forge candidate generation, the proxied browser and private mode. It saves screenshots in shots. External launches are intercepted for URL assertions.
 - `npm run extended` exercises additional apps, arcade canvases, tabs, sharing and status. It prints provider responses for human inspection.
 - `npm run access` scans seven views with axe WCAG 2.0 and 2.1 A/AA tags. This does not replace manual checks.
+- `npm run test:proxy` checks relay URL parsing, variant generation, private-address blocking, HTML/CSS rewriting, the health endpoint and the self-hosted server. It does not need Chrome.
 - To target production, set LIVE to the full Pages URL including its trailing slash. `node providers.mjs` opens external providers separately. They may request human verification.
 - `node catalog.mjs` checks locally compiled games, writes catalog.json and review.json and refreshes covers by taking browser screenshots. The repository contains a working compiled release.
+
+## Relay, Ghost mode and Proxy Forge
+
+LUNAR can open outbound links through a relay instead of sending the tab to
+the destination host. Ghost mode is on by default. If no relay is active it
+falls back to the direct address, so the site keeps working without a relay.
+The Proxy Forge in Settings generates encoded, base64 and hex relay variants,
+tests them in parallel and saves the working pool, ranked by real latency and
+success history so the fastest healthy relay is selected automatically. A
+proxied browser page loads the same relay in a sandboxed frame.
+
+A relay changes where the request comes from. It does not uninstall a browser
+extension, an endpoint agent or a DNS filter on the device, and a website
+cannot disable those. Use relays you own or are allowed to use. See
+[PROXY.md](PROXY.md) for deployment, limits and wildcard host setup. The live
+GitHub Pages build is static and cannot host the relay itself; until a relay
+is configured in Proxy Forge, external links open directly.
+
+The startup clinical portal is a fake local screen shown for about one second.
+Click it or press Escape, Enter or Space to dismiss it early. Alt+H shows it
+again as a panic screen. Settings can replay it or turn it off. It is hidden
+when the operating system requests reduced motion.
 
 ## Operations
 
@@ -24,7 +47,7 @@ GitHub identity and repository permissions control administrative changes. All w
 2. [Deployments](https://github.com/lenzebest-max/lunar/actions/workflows/pages.yml) build and test main, then publish dist via GitHub Pages. Restore a prior release by reverting the unwanted commits and pushing to main. Check the live site after deployment.
 3. [Health and backup](https://github.com/lenzebest-max/lunar/actions/workflows/health.yml) checks the live deployment daily and saves a Git archive and screenshots for 14 days after success. Inspect failures in Actions. The status page checks configuration, HTML, catalog and one WebAssembly file from your browser. Backups exclude browser data and cloud records.
 4. [Catalog](https://github.com/lenzebest-max/lunar/actions/workflows/catalog.yml) builds weekly candidates from [the approved source](https://github.com/skeeto/tatham-puzzles), checks the permission grant, compiles with Emscripten, validates metadata and WebAssembly, loads the games and captures their canvases. Download the review artifact to a separate directory. Compare version.txt, LICENCE, the upstream source diff, review.json, new titles and removals. Only promote reviewed files in public/play, public/covers and public/catalog.json via a tested commit. Preserve the [MIT notice](public/play/LICENCE). Automation never deploys upstream code without a review. Empty review.json means no detected failures among parsed candidates. It cannot certify copyright ownership or every gameplay path.
-5. [Issues](https://github.com/lenzebest-max/lunar/issues) handle requests and abuse reports. Use GitHub moderation, close resolved reports and remove sensitive material. No automatic redirects or server proxy are provided. Shared URLs encode a visible destination, an alias and an optional client-side expiry. Anyone can change these values. Avoid sharing sensitive destinations.
+5. [Issues](https://github.com/lenzebest-max/lunar/issues) handle requests and abuse reports. Use GitHub moderation, close resolved reports and remove sensitive material. Shared URLs encode a visible destination, an alias and an optional client-side expiry. Anyone can change these values. Avoid sharing sensitive destinations. The optional relay is described in [PROXY.md](PROXY.md); it is not enabled on GitHub Pages.
 6. Errors from test sessions appear in Actions. There is no browser telemetry collector. Visitors can report failures manually. GitHub may suspend scheduled workflows on inactive repositories, so check the Actions tab periodically.
 
 ## Storage and optional services

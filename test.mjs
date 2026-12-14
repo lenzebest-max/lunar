@@ -51,6 +51,10 @@ try {
     "Off",
   );
   await p.setViewportSize({ width: 1366, height: 800 });
+  await p.keyboard.press("Alt+H");
+  await p.locator(".hospital").waitFor();
+  await p.keyboard.press("Escape");
+  await p.locator(".hospital").waitFor({ state: "detached" });
   await p.evaluate(() => (window.open = (u) => (window.dest = u)));
   for (let [name, base] of Object.entries({
     DuckDuckGo: "https://duckduckgo.com/?q=",
@@ -95,6 +99,20 @@ try {
   await nav("Apps");
   await click("Notes");
   assert.equal(await p.locator("textarea").inputValue(), "hello");
+  await nav("Settings");
+  await click("Proxy Forge");
+  await p
+    .getByLabel("Relay bases")
+    .fill(
+      "https://relay.test/api/proxy?url={url}\nhttps://relay.test/{raw}",
+    );
+  await click("Generate only");
+  await p
+    .locator(".forge-counts")
+    .getByText("All 2", { exact: true })
+    .waitFor();
+  await click("Open browser");
+  await p.locator(".browser-empty").waitFor();
   await nav("Settings");
   await click("Start private session");
   await click("Exit private");

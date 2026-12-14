@@ -1,6 +1,7 @@
 import { h, Fragment } from "preact";
 import { useState, useRef, useEffect } from "preact/hooks";
 import { I, download, external } from "./main";
+import { fetchJson } from "./net.mjs";
 import { Parser } from "expr-eval-fork";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
@@ -370,6 +371,11 @@ function Tool({ app, p, update, priv }) {
       if (app === "QR code")
         return O(await (await import("qrcode")).default.toDataURL(s));
       async function json(url, options = {}) {
+        if (!options.method || options.method === "GET")
+          return fetchJson(url, {
+            ...options,
+            signal: AbortSignal.timeout(15000),
+          });
         let r = await fetch(url, {
           ...options,
           signal: AbortSignal.timeout(15000),

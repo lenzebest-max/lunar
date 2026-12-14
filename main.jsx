@@ -51,9 +51,19 @@ import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { Moon, Sky } from "./sky";
+import Hospital from "./hospital";
+import {
+  initNet,
+  onChange as onNetChange,
+  open as networkOpen,
+  setGhost,
+  status as netStatus,
+} from "./net.mjs";
 const Apps = lazy(() => import("./apps")),
   Games = lazy(() => import("./games")),
-  Account = lazy(() => import("./account"));
+  Account = lazy(() => import("./account")),
+  Browser = lazy(() => import("./browser")),
+  Forge = lazy(() => import("./forge"));
 const icons = {
   Home: House,
   Search,
@@ -99,6 +109,8 @@ const icons = {
   "AI assistant": Bot,
   Markdown: FileText,
   Ambient: Waves,
+  Browser: Globe,
+  Proxy: Shield,
 };
 export function I({ n, size = 20 }) {
   return (
@@ -157,6 +169,9 @@ const defaults = {
   shape: "Pill",
   clock: "12 hour",
   views: {},
+  ghost: true,
+  splash: true,
+  splashMs: 800,
 };
 const key = "lunar.v1",
   repo = "https://github.com/lenzebest-max/lunar";
@@ -191,7 +206,7 @@ export function full(el = document.documentElement) {
   ).catch(() => alert("Fullscreen unavailable"));
 }
 export function external(url) {
-  if (safe(url)) window.open(url, "_blank", "noopener,noreferrer");
+  if (safe(url)) networkOpen(url);
 }
 function reorder(a, i, j) {
   let b = [...a];
@@ -389,7 +404,16 @@ function Main() {
     return data;
   });
   let [account, login] = useState(null),
-    prior = useRef();
+    prior = useRef(),
+    [splash, setSplash] = useState(
+      p.splash !== false &&
+        !(
+          typeof matchMedia === "function" &&
+          matchMedia("(prefers-reduced-motion: reduce)").matches
+        ),
+    ),
+    [panic, setPanic] = useState(false),
+    [net, setNet] = useState(() => netStatus());
   function enter(a, data) {
     login(a);
     set(data);
@@ -457,6 +481,19 @@ function Main() {
     addEventListener("hashchange", hash);
     return () => removeEventListener("hashchange", hash);
   }, []);
+  useEffect(() => {
+    let off = onNetChange(setNet);
+    initNet().then(() => {
+      setGhost(p.ghost !== false);
+      setNet(netStatus());
+    });
+    return off;
+  }, []);
+  function toggleGhost() {
+    let next = !p.ghost;
+    update({ ghost: next });
+    setGhost(next);
+  }
   let [global, setGlobal] = useState("");
   function toggle() {
     F("");
@@ -519,6 +556,13 @@ function Main() {
       }
       if (e.altKey && e.key === "t") restore();
       if (e.altKey && e.key === "f") full();
+      if (e.altKey && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        setPanic(true);
+        setSplash(true);
+      }
+      if (e.altKey && e.key.toLowerCase() === "b") nav("Browser");
+      if (e.altKey && e.key.toLowerCase() === "p") nav("Proxy");
     }
     addEventListener("keydown", keys);
     return () => removeEventListener("keydown", keys);
@@ -646,6 +690,18 @@ function Main() {
     >
       {p.wallpaper && <img alt="" class="wall" src={p.wallpaper} />}
       <Sky effect={effect} season={season} lights={p.lights} />
+      {splash && (
+        <Hospital
+          key={panic ? "panic" : "boot"}
+          ms={panic ? 3600000 : p.splashMs}
+          auto={!panic}
+          panic={panic}
+          onDone={() => {
+            setSplash(false);
+            setPanic(false);
+          }}
+        />
+      )}
       <header>
         <button class="brand" onClick={() => nav("Home")}>
           <img alt="" src="./moon.svg" width="27" />
@@ -660,6 +716,27 @@ function Main() {
             {account?.name || "Sign in"}
           </button>
         )}
+        <button
+          class={"ghostbtn" + (p.ghost ? " on" : "")}
+          aria-label="Ghost mode"
+          aria-pressed={p.ghost}
+          title={
+            p.ghost
+              ? "Ghost mode on · external links use the active relay"
+              : "Ghost mode off · external links open directly"
+          }
+          onClick={toggleGhost}
+        >
+          <I n="Shield" size={17} />
+        </button>
+        <button
+          class="netbtn"
+          aria-label="Proxied browser"
+          title="Proxied browser"
+          onClick={() => nav("Browser")}
+        >
+          <I n="Globe" size={17} />
+        </button>
         <ClockView p={p} update={update} />
         <div style={{ marginLeft: p.clockAt ? "auto" : "0" }} />
         <button title="Fullscreen" onClick={() => full()}>
@@ -724,7 +801,7 @@ function Main() {
           style={{ zoom: p.scale / 100 }}
         >
           <div class="row">
-            <h2>{page}</h2>
+            <h2>{page === "Proxy" ? "Proxy Forge" : page}</h2>
             <button title="Close" onClick={() => nav("Home")}>
               <I n="X" />
             </button>
@@ -735,8 +812,20 @@ function Main() {
               {search}
               <p>
                 Searches and sites open externally. Workspace tabs keep links
-                here. LUNAR cannot read or control other browser tabs.
+                here. LUNAR cannot read or control other browser tabs. Ghost
+                mode opens external links through the active relay; without a
+                healthy relay it falls back to the direct address.
               </p>
+              <div class="row wrap">
+                <button onClick={() => nav("Browser")}>Proxied browser</button>
+                <button onClick={() => nav("Proxy")}>Proxy Forge</button>
+                <button
+                  class={p.ghost ? "primary" : ""}
+                  onClick={toggleGhost}
+                >
+                  Ghost mode {p.ghost ? "on" : "off"}
+                </button>
+              </div>
               <div class="row wrap">
                 {tabs.map((x, i) => (
                   <div class="tab" {...draggable(tabs, i, T)}>
@@ -863,6 +952,8 @@ function Main() {
                 {...{ account, enter, leave, defaults, p, update, file }}
               />
             )}
+            {page === "Browser" && <Browser go={nav} />}
+            {page === "Proxy" && <Forge go={nav} />}
             {page === "Settings" && (
               <>
                 <div class="grid">
@@ -921,7 +1012,38 @@ function Main() {
                   >
                     Erase local data
                   </button>
+                  <button onClick={() => nav("Browser")}>
+                    Proxied browser
+                  </button>
+                  <button onClick={() => nav("Proxy")}>Proxy Forge</button>
+                  <button
+                    class={p.ghost ? "primary" : ""}
+                    onClick={toggleGhost}
+                  >
+                    Ghost mode {p.ghost ? "on" : "off"}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setPanic(false);
+                      setSplash(true);
+                    }}
+                  >
+                    Replay start screen
+                  </button>
+                  <button onClick={() => update({ splash: !p.splash })}>
+                    Start screen {p.splash ? "on" : "off"}
+                  </button>
                 </div>
+                <h3>Network</h3>
+                <p>
+                  {net?.active
+                    ? "Active relay: " + net.active.name + ". "
+                    : "No relay selected. External links open directly. "}
+                  Ghost mode keeps relay links on the relay origin instead of
+                  sending this tab to the destination. A relay changes the
+                  request path, not the device policy: browser extensions,
+                  endpoint agents and DNS filters on this computer still apply.
+                </p>
                 <h3>Privacy</h3>
                 <p>
                   Data saved on this device shares browser storage with other
@@ -939,7 +1061,14 @@ function Main() {
               </>
             )}
           </Suspense>
-          {["Preview", "Settings", "Favorites", "Games"].includes(page) && (
+          {[
+            "Preview",
+            "Settings",
+            "Favorites",
+            "Games",
+            "Browser",
+            "Proxy",
+          ].includes(page) && (
             <footer>
               <a href={repo + "/issues/new"} target="_blank" rel="noopener">
                 Public report or request ↗

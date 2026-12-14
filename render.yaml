@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: lunar-relay
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: node server.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: PORT
+        value: "8787"

@@ -6,6 +6,9 @@
     "test": "node test.mjs",
     "build": "vite build",
     "dev": "vite",
+    "start": "node server.mjs",
+    "relay": "node server.mjs",
+    "test:proxy": "node proxy.test.mjs",
     "access": "node access.mjs",
     "extended": "node extra.mjs"
   },

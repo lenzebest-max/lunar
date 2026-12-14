@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  build,
+  buildVariant,
+  farmRelays,
+  forgeCandidates,
+  parseBases,
+  rankRelays,
+  relayFromBase,
+  relayScore,
+} from "./net.mjs";
+import {
+  handleProxy,
+  rewriteCss,
+  rewriteHtml,
+  targetFromRequest,
+} from "./proxy-fetch.mjs";
+
+function base64url(value) {
+  return Buffer.from(value)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+// Relay templates and variant generation
+assert.equal(
+  relayFromBase("relay.example.com").base,
+  "https://relay.example.com/api/proxy?url={url}",
+);
+assert.equal(
+  relayFromBase("https://relay.example.com/custom?q={url}").base,
+  "https://relay.example.com/custom?q={url}",
+);
+assert.equal(relayFromBase(""), null);
+assert.equal(relayFromBase("# comment"), null);
+assert.equal(
+  parseBases(
+    "https://a.test/api/proxy?url={url}\nhttps://a.test/api/proxy?url={url}\nhttps://b.test/{raw}",
+  ).length,
+  2,
+);
+
+let target = "https://example.com/a path?x=1&y=2";
+assert.equal(
+  build({ base: "https://r.test/api/proxy?url={url}" }, target),
+  "https://r.test/api/proxy?url=" + encodeURIComponent(target),
+);
+assert.equal(
+  build({ base: "https://r.test/{raw}" }, target),
+  "https://r.test/" + target,
+);
+assert.equal(
+  buildVariant({ base: "https://r.test/?b64={b64}" }, target, "b64"),
+  "https://r.test/?b64=" + base64url(target),
+);
+assert.equal(
+  buildVariant({ base: "https://r.test/?hex={hex}" }, target, "hex"),
+  "https://r.test/?hex=" + Buffer.from(target).toString("hex"),
+);
+
+let farm = farmRelays({
+  base: "relay.example.com",
+  prefix: "r",
+  count: 5,
+  padding: 3,
+});
+assert.equal(farm.length, 5);
+assert.equal(farm[0].base, "https://r001.relay.example.com/api/proxy?url={url}");
+assert.equal(farm[4].base, "https://r005.relay.example.com/api/proxy?url={url}");
+assert.equal(farmRelays({ base: "not a host" }).length, 0);
+assert.equal(new Set(farmRelays({ base: "relay.example.com", count: 8, token: true }).map((relay) => relay.base)).size, 8);
+
+let relays = parseBases(
+  "https://r1.test/api/proxy?url={url}\nhttps://r2.test/{raw}\nhttps://r3.test/",
+);
+let candidates = forgeCandidates({
+  relays,
+  target: "https://example.com/page",
+  limit: 100,
+});
+assert(candidates.length >= 3);
+assert.equal(
+  new Set(candidates.map((item) => item.url)).size,
+  candidates.length,
+);
+assert(candidates.every((item) => item.base && item.relay && item.variant));
+assert(
+  candidates.some(
+    (item) =>
+      item.variant === "enc" &&
+      item.url.includes("https%3A%2F%2Fexample.com%2Fpage"),
+  ),
+);
+assert(candidates.some((item) => item.variant === "raw"));
+assert(forgeCandidates({ relays, target: "https://example.com/", limit: 2 }).length === 2);
+
+// Pool ranking prefers reliable, fast relays and demotes failures
+let now = Date.now();
+let ranked = rankRelays([
+  { name: "slow", base: "https://slow.test/{url}", okCount: 1, avgMs: 4000, lastOk: now },
+  { name: "fast", base: "https://fast.test/{url}", okCount: 5, avgMs: 120, lastOk: now },
+  { name: "broken", base: "https://broken.test/{url}", failCount: 4, avgMs: 8000, lastFail: now },
+  { name: "fresh", base: "https://fresh.test/{url}", okCount: 1, avgMs: 200, lastOk: now },
+]);
+assert.equal(ranked[0].name, "fast");
+assert.equal(ranked[ranked.length - 1].name, "broken");
+assert(relayScore({ okCount: 5, avgMs: 100, lastOk: now }) > relayScore({ failCount: 5, avgMs: 100, lastFail: now }));
+assert(relayScore({ okCount: 5, avgMs: 100, lastOk: now }) > relayScore({ okCount: 5, avgMs: 4000, lastOk: now }));
+
+// Destination parsing and rewriting
+assert.equal(
+  targetFromRequest(
+    "https://relay.test/api/proxy?url=" + encodeURIComponent("https://example.com/x"),
+  ).href,
+  "https://example.com/x",
+);
+assert.equal(
+  targetFromRequest(
+    "https://relay.test/api/proxy?b64=" + base64url("https://example.com/b64"),
+  ).href,
+  "https://example.com/b64",
+);
+assert.equal(
+  targetFromRequest(
+    "https://relay.test/api/proxy?hex=" + Buffer.from("https://example.com/hex").toString("hex"),
+  ).href,
+  "https://example.com/hex",
+);
+for (let bad of [
+  "http://127.0.0.1/",
+  "http://localhost/",
+  "http://169.254.169.254/",
+  "http://[::1]/",
+  "http://[::ffff:127.0.0.1]/",
+  "http://0x7f000001/",
+  "ftp://example.com/",
+  "https://user:pass@example.com/",
+]) {
+  assert.throws(() => targetFromRequest("https://relay.test/api/proxy?url=" + encodeURIComponent(bad)));
+}
+assert.throws(() => targetFromRequest("https://relay.test/api/proxy"));
+
+let html = rewriteHtml(
+  '<html><head><base href="https://evil.test/"></head><body><a href="/next">n</a><img src="https://cdn.test/a.png" srcset="https://cdn.test/a.png 1x, /b.png 2x"><div style="background:url(https://cdn.test/bg.png)"></div></body></html>',
+  "https://example.com/start",
+  "/api/proxy",
+);
+assert(html.includes('data-lunar-relay'));
+assert(!html.includes("<base"));
+assert(html.includes("/api/proxy?url=https%3A%2F%2Fexample.com%2Fnext"));
+assert(html.includes("/api/proxy?url=https%3A%2F%2Fcdn.test%2Fa.png"));
+assert(html.includes("/api/proxy?url=https%3A%2F%2Fexample.com%2Fb.png"));
+assert(html.includes("/api/proxy?url=https%3A%2F%2Fcdn.test%2Fbg.png"));
+
+let css = rewriteCss(
+  '@import "https://cdn.test/x.css"; a{background:url(/img/a.png)}',
+  "https://example.com/dir/page",
+  "/api/proxy",
+);
+assert(css.includes("/api/proxy?url=https%3A%2F%2Fcdn.test%2Fx.css"));
+assert(css.includes("/api/proxy?url=https%3A%2F%2Fexample.com%2Fimg%2Fa.png"));
+
+let upstream = async () =>
+  new Response(
+    '<html><head><title>Example Domain</title></head><body><a href="/next">Next</a></body></html>',
+    { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+  );
+let request = new Request(
+  "https://relay.test/api/proxy?url=" +
+    encodeURIComponent("https://example.com/page"),
+);
+let response = await handleProxy(request, {
+  proxyPath: "/api/proxy",
+  fetchImpl: upstream,
+});
+let body = await response.text();
+assert.equal(response.status, 200);
+assert.equal(response.headers.get("access-control-allow-origin"), "*");
+assert(response.headers.get("content-security-policy").includes("sandbox"));
+assert(body.includes("data-lunar-relay"));
+assert(body.includes("/api/proxy?url=https%3A%2F%2Fexample.com%2Fnext"));
+
+let blocked = await handleProxy(
+  new Request(
+    "https://relay.test/api/proxy?url=" +
+      encodeURIComponent("http://127.0.0.1/"),
+  ),
+  { proxyPath: "/api/proxy", fetchImpl: upstream },
+);
+assert.equal(blocked.status, 400);
+
+let preflight = await handleProxy(
+  new Request("https://relay.test/api/proxy", { method: "OPTIONS" }),
+  { proxyPath: "/api/proxy", fetchImpl: upstream },
+);
+assert.equal(preflight.status, 204);
+assert.equal(preflight.headers.get("access-control-allow-origin"), "*");
+
+// The built server: static HTML advertises the relay, health responds and
+// private destinations are rejected.
+if (existsSync("dist/index.html")) {
+  let port = 8799,
+    child = spawn(process.execPath, ["server.mjs"], {
+      env: { ...process.env, PORT: String(port), HOST: "127.0.0.1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    }),
+    output = "";
+  child.stdout.on("data", (data) => (output += data));
+  child.stderr.on("data", (data) => (output += data));
+  try {
+    for (let i = 0; i < 60 && !output.includes("listening"); i++) await sleep(100);
+    assert(output.includes("listening"), "server did not start: " + output);
+    let index = await fetch("http://127.0.0.1:" + port + "/");
+    assert.equal(index.status, 200);
+    assert((await index.text()).includes('name="lunar-relay"'));
+    let health = await fetch("http://127.0.0.1:" + port + "/__lunar/health");
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).ok, true);
+    let denied = await fetch(
+      "http://127.0.0.1:" +
+        port +
+        "/api/proxy?url=" +
+        encodeURIComponent("http://127.0.0.1/"),
+    );
+    assert.equal(denied.status, 400);
+  } finally {
+    child.kill();
+  }
+}
+
+console.log("Passed proxy tests");

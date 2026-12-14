@@ -1,0 +1,23 @@
+import { healthResponse, handleProxy } from "../proxy-fetch.mjs";
+
+// Deploy with `npx wrangler deploy`. A Worker can serve one hostname or a
+// wildcard route such as *.relay.example.com/* (see wrangler.toml).
+export default {
+  async fetch(request) {
+    let url = new URL(request.url);
+    if (url.pathname === "/__lunar/health") return healthResponse();
+    if (url.pathname === "/api/proxy")
+      return handleProxy(request, { proxyPath: "/api/proxy" });
+    return new Response(
+      "LUNAR relay. Use /api/proxy?url=https%3A%2F%2Fexample.com",
+      {
+        status: 404,
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "access-control-allow-origin": "*",
+          "cache-control": "no-store",
+        },
+      },
+    );
+  },
+};
