@@ -23,6 +23,7 @@ const AUTHOR_COLORS = [
 ];
 const EMOJI = ["😀", "😂", "🔥", "🚀", "🌙", "👀", "💯", "🎮", "🛡️", "✨"];
 const CHANNELS = [
+  ...["announcements","forums","design","music"].map(id=>({id,name:id,icon:"Chat",topic:"Local community ? "+id})),
   {
     id: "general",
     name: "general",

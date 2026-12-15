@@ -1,3 +1,4 @@
+import {Lock,Dashboard,Markets,Entertainment,Cast} from "./lunar-hub";
 import {Mirror,Links,Requests} from "./workspace-tools";
 import { h, render, Fragment } from "preact";
 import { useState, useEffect, useRef, useLayoutEffect } from "preact/hooks";
@@ -198,6 +199,9 @@ const defaults = {
   splashMs: 800,
 };
 const extras = [
+{page:"Dashboard",title:"Dashboard",icon:"Calendar",description:"Weather, calendar, reminders and focus"},
+{page:"Entertainment",title:"Entertainment",icon:"Netflix",description:"Cloud gaming, streaming and web apps"},
+{page:"Markets",title:"Markets",icon:"Star",description:"Crypto prices and charts"},
   {page:"Screen mirror",icon:"Maximize",title:"Screen mirror",description:"Preview a screen, window or tab locally"},
   {page:"Site links",icon:"Link",title:"Site links",description:"Copy Lunar addresses"},
   {page:"Feature requests",icon:"Discord",title:"Feature requests",description:"Suggest an idea or review public issues"},
@@ -379,7 +383,12 @@ function Customize({ p, update }) {
       <div class="themes row wrap">
         <button onClick={()=>update({season:"Christmas",lights:true,accent:"#a7f3ce",background:"#081d20",scene:"Winter",effect:"Snow"})}>Christmas</button>
         {[
-          ["Polar", "#bceaff", "#071521", "Winter", "Stars"],
+          ["Forest","#9affb3","#092619","Night","Particles"],
+["Aurora","#78ffe3","#052039","Winter","Aurora"],
+["Sunset","#ffacc7","#431324","Solstice","Particles"],
+["Cyberpunk","#e8aaff","#190851","Night","Stars"],
+["Matrix","#51ff80","#021807","Night","Rain"],
+["Polar", "#bceaff", "#071521", "Winter", "Stars"],
           ["Ember", "#ffd7ad", "#211009", "Solstice", "Particles"],
           ["Iris", "#d7caff", "#120f24", "Night", "Aurora"],
         ].map(([name, accent, background, scene, effect]) => (
@@ -389,6 +398,7 @@ function Customize({ p, update }) {
           </button>
         ))}
       </div>
+      <div class="row wrap">{["#ffffff","#ff8566","#ffde55","#82ff83","#70dcff","#dcacff","#ffadd0"].map(accent=><button aria-label={"Accent "+accent} onClick={()=>update({accent})} style={{background:accent,width:26,height:26,padding:0,borderRadius:"50%"}}/>)}</div>
       <small>
         Drag the clock to move it. Double-click to reset. Drag bookmarks and
         dock icons to reorder them.
@@ -432,7 +442,7 @@ function Customize({ p, update }) {
       }).map(([k, v]) => (
         <label>
           {{
-            size: "Logo size",
+            blur:"Glass blur", opacity:"Window opacity",radius:"Corner radius",size: "Logo size",
             lights: "Holiday lights",
             shape: "Search shape",
             layout: "Bookmarks",
@@ -671,6 +681,7 @@ function Main() {
     }
   }
   const [recheck, setRecheck] = useState(false);
+  const [locked,lock]=useState(false),[floating,float]=useState("");
   const [minimized,minimize]=useState(false),[expanded,expand]=useState(false);
   function nav(n, check = false) {
     minimize(false);
@@ -680,6 +691,7 @@ function Main() {
     setMenuOpen(false);
     setMenuQuery("");
     if (location.hash) history.replaceState({}, "", location.pathname);
+    if(n==="Pomodoro"){go("Apps");A("Pomodoro");return;}
     go(n);
     A(n === "Music" ? "Music" : "");
     E(null);
@@ -692,6 +704,7 @@ function Main() {
   }, [menuOpen]);
   useEffect(() => {
     function keys(e) {
+      if(locked){e.preventDefault();lock(false);return;}
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setMenuOpen((open) => !open);
@@ -881,6 +894,7 @@ function Main() {
           }}
         />
       )}
+      {locked&&<Lock p={p} close={()=>lock(false)}/>}
       <header>
         <button class="mode-switch" role="switch" aria-label="Desktop mode" aria-checked={!!p.desktop}
           title={p.desktop?"Switch to website":"Switch to desktop OS"}
@@ -928,6 +942,7 @@ function Main() {
         >
           <I n="Globe" size={17} />
         </button>
+        <button title="Lock screen" onClick={e=>{e.preventDefault();e.currentTarget.blur();lock(true)}}>Lock</button>
         <ClockView p={p} update={update} />
         <div style={{ marginLeft: p.clockAt ? "auto" : "0" }} />
         <button title="Fullscreen" onClick={() => full()}>
@@ -938,7 +953,7 @@ function Main() {
       {(home || minimized) && (
         <main style={{ zoom: p.scale / 100 }}>
           {p.desktop && <div class="desktop-icons">
-            {["Games","Browser","Apps","Chat","Music","Screen mirror","Site links","Feature requests","Customize"].map(n=>{
+            {["Dashboard","Games","Browser","Apps","Chat","Music","Markets","Entertainment","Screen mirror","Site links","Feature requests","Customize"].map(n=>{
               const item=destinations.find(d=>d.page===n);
               return <button key={n} onClick={()=>nav(n)}><I n={item.icon} size={25}/>{n}</button>
             })}
@@ -951,6 +966,7 @@ function Main() {
             )}
           </div>
           <h1>LUNAR</h1>
+          <small class="welcome">Good {d.getHours()<12?"morning":d.getHours()<18?"afternoon":"evening"} ? {d.toLocaleDateString([],{weekday:"long"})}</small>
           {p.greeting && <p>{p.greeting}</p>}
           {search}
           {p.layout !== "Hidden" && (
@@ -983,6 +999,7 @@ function Main() {
               </button>
             </div>
           )}
+          {p.desktop && <Dashboard compact {...{p,update,nav}}/>}
           {!p.desktop && <div class="site-features">{extras.map(item=>
             <button key={item.page} onClick={()=>nav(item.page)}><I n={item.icon} size={19}/><b>{item.title}</b><small>{item.description}</small></button>)}</div>}
         </main>
@@ -1006,7 +1023,10 @@ function Main() {
               <I n="X" />
             </button>
           </div>
-          {page==="Screen mirror" && !splash && <Mirror/>}
+          {page==="Screen mirror" && !splash && <><Mirror/><Cast/></>}
+          {page==="Dashboard" && <Dashboard {...{p,update,nav}}/>}
+          {page==="Entertainment" && <Entertainment/>}
+          {page==="Markets" && <Markets/>}
           {page==="Site links" && <Links/>}
           {page==="Feature requests" && <Requests repo={repo}/>}
           {page === "Customize" && <Customize {...{ p, update }} />}
@@ -1199,6 +1219,11 @@ function Main() {
           )}
         </section>
       )}
+      {p.desktop && <div class="float-tools">{["Dashboard","Markets","Music"].map(n=><button title={"Float "+n} onClick={()=>float(floating===n?"":n)}><I n={n==="Dashboard"?"Calendar":n==="Markets"?"Star":"Music"}/></button>)}</div>}
+      {p.desktop && floating && <div class="floating-panel" key={floating}>
+        <div class="row" onPointerDown={e=>{if(e.target.closest("button"))return;const bar=e.currentTarget,box=bar.parentNode,r=box.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;bar.setPointerCapture(e.pointerId);bar.onpointermove=m=>{if(!bar.hasPointerCapture(m.pointerId))return;box.style.left=Math.max(0,Math.min(innerWidth-box.offsetWidth,m.clientX-dx))+"px";box.style.top=Math.max(0,Math.min(innerHeight-60,m.clientY-dy))+"px"}}}><b>{floating}</b><button onClick={()=>float("")}>Close panel</button></div>
+        {floating==="Dashboard"?<Dashboard {...{p,update,nav}}/>:floating==="Markets"?<Markets/>:<Suspense fallback="Loading?"><Apps app="Music" A={()=>float("")} {...{p,update,priv}}/></Suspense>}
+      </div>}
       <nav class={p.position + (p.autoHide ? " auto" : "")}>
         {minimized && !p.dock.includes(page) && <button title={"Resume "+page} aria-label={"Resume "+page} onClick={()=>minimize(false)}><I n="Maximize"/></button>}
         {(p.desktop?p.dock:["Home","Games","Browser","Apps","Chat","Favorites","Customize","Proxy","Search"]).map((n, i) => (

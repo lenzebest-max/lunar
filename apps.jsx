@@ -1,3 +1,4 @@
+import {MusicSearch} from "./lunar-hub";
 import { h, Fragment } from "preact";
 import { useState, useRef, useEffect } from "preact/hooks";
 import { I, download, external } from "./main";
@@ -5,8 +6,9 @@ import { activeRelay, build, fetchJson, ghostOn } from "./net.mjs";
 import { Parser } from "expr-eval-fork";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-function Time({ app }) {
+function Time({ app, update }) {
   let [n, N] = useState(app === "Stopwatch" ? 0 : app === "Timer" ? 300 : 1500),
+    [rest,setRest]=useState(false),
     [run, R] = useState(false),
     [done, D] = useState(false);
   useEffect(() => {
@@ -20,6 +22,8 @@ function Time({ app }) {
         N(Math.max(0, next));
         if (next <= 0 && app !== "Stopwatch") {
           R(false);
+          clearInterval(id);
+          if(app==="Pomodoro"&&!rest&&n>0){const focusDay=new Date().toLocaleDateString("sv-SE");update(old=>({focusDay,focusCount:old.focusDay===focusDay?old.focusCount+1:1}))}
           D(true);
         }
       }, 250);
@@ -58,7 +62,7 @@ function Time({ app }) {
         onClick={() => {
           R(false);
           D(false);
-          N(app === "Stopwatch" ? 0 : app === "Timer" ? 300 : 1500);
+          setRest(false);N(app === "Stopwatch" ? 0 : app === "Timer" ? 300 : 1500);
         }}
       >
         Reset
@@ -67,7 +71,7 @@ function Time({ app }) {
         <button
           onClick={() => {
             R(false);
-            N(300);
+            setRest(true);N(300);
             D(false);
           }}
         >
@@ -108,6 +112,7 @@ export default function Tool({ app, p, update, priv }) {
   if (app === "Music" || app === "File viewer")
     return (
       <>
+        {app==="Music" && <MusicSearch/>}
         <input
           type="file"
           accept={app === "Music" ? "audio/*" : undefined}
@@ -200,7 +205,7 @@ export default function Tool({ app, p, update, priv }) {
       </>
     );
   if (["Timer", "Stopwatch", "Pomodoro"].includes(app))
-    return <Time app={app} />;
+    return <Time app={app} update={update} />;
   if (app === "Drawing")
     return (
       <>
