@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+  PUBLIC_RELAYS,
   build,
   buildVariant,
   farmRelays,
@@ -11,13 +12,17 @@ import {
   rankRelays,
   relayFromBase,
   relayScore,
+  relaySpec,
+  renderThroughRelay,
 } from "./net.mjs";
 import {
   handleProxy,
+  isRelayPath,
   rewriteCss,
   rewriteHtml,
   targetFromRequest,
 } from "./proxy-fetch.mjs";
+import { buildServiceUrl } from "./relay-probe.mjs";
 
 function base64url(value) {
   return Buffer.from(value)
@@ -145,6 +150,69 @@ for (let bad of [
 }
 assert.throws(() => targetFromRequest("https://relay.test/api/proxy"));
 
+// Endpoint aliases, extra parameter names and path-embedded destinations.
+assert.equal(
+  targetFromRequest(
+    "https://relay.test/api/proxy?u=" + encodeURIComponent("https://example.com/u"),
+  ).href,
+  "https://example.com/u",
+);
+assert.equal(
+  targetFromRequest(
+    "https://relay.test/raw?target=" + encodeURIComponent("https://example.com/t"),
+  ).href,
+  "https://example.com/t",
+);
+assert.equal(
+  targetFromRequest(
+    "https://relay.test/api/proxy/" +
+      encodeURIComponent("https://example.com/embedded?x=1"),
+  ).href,
+  "https://example.com/embedded?x=1",
+);
+assert.equal(
+  targetFromRequest("https://relay.test/proxy/example.com/path").href,
+  "https://example.com/path",
+);
+assert.equal(
+  targetFromRequest("https://relay.test/api/proxy?url=example.com").href,
+  "https://example.com/",
+);
+assert.equal(
+  targetFromRequest(
+    "https://relay.test/api/proxy?base64=" +
+      Buffer.from("https://example.com/std").toString("base64"),
+  ).href,
+  "https://example.com/std",
+);
+for (let path of ["/api/proxy", "/api/proxy/https%3A%2F%2Fexample.com", "/raw", "/raw/x", "/fetch/x", "/proxy/x", "/cors/x", "/__lunar/proxy/x"])
+  assert(isRelayPath(path), "relay path alias " + path);
+for (let path of ["/", "/apiproxy", "/api/proxyx", "/rawx", "/status.html"])
+  assert(!isRelayPath(path), "not a relay path " + path);
+for (let bad of [
+  "https://relay.test/api/proxy?url=" + encodeURIComponent("http://10.0.0.5/"),
+  "https://relay.test/api/proxy/https%3A%2F%2F127.0.0.1%2F",
+  "https://relay.test/api/proxy?hex=zz",
+  "https://relay.test/api/proxy?b64=***",
+])
+  assert.throws(() => targetFromRequest(bad));
+
+// Built-in pool keeps the Worker first and carries the verified free providers.
+assert.equal(PUBLIC_RELAYS[0].id, "lunar-worker");
+for (let id of ["cors-dev", "allorigins-raw", "cors-eu-org", "reef-proxy", "jina-reader", "urltomarkdown", "google-translate"])
+  assert(PUBLIC_RELAYS.some((relay) => relay.id === id), "missing relay " + id);
+assert.equal(
+  build(
+    parseBases("https://translate.google.com/translate?sl=auto&tl=en&u={url}")[0],
+    "https://example.com/a b",
+  ),
+  "https://translate.google.com/translate?sl=auto&tl=en&u=https%3A%2F%2Fexample.com%2Fa%20b",
+);
+assert.equal(
+  buildServiceUrl("https://r.jina.ai/{raw}", "https://example.com/a?x=1"),
+  "https://r.jina.ai/https://example.com/a?x=1",
+);
+
 let compact = rewriteHtml('<script src=/s.js></script><a title="use href=/help">Help</a>', "https://example.com/");
 assert(compact.includes('src="/api/proxy?url=https%3A%2F%2Fexample.com%2Fs.js"'));
 assert(compact.includes('title="use href=/help"'));
@@ -176,6 +244,68 @@ let css = rewriteCss(
 );
 assert(css.includes("/api/proxy?url=https%3A%2F%2Fcdn.test%2Fx.css"));
 assert(css.includes("/api/proxy?url=https%3A%2F%2Fexample.com%2Fimg%2Fa.png"));
+
+// Additional URL surfaces and the expanded runtime shim.
+let rich = rewriteHtml(
+  '<html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"></head><body background="/bg.png"><a href="/x" ping="/p1 /p2">x</a><link rel="manifest" href="/m.json"><img imagesrcset="/a.png 1x, /b.png 2x" src="/a.png"></body></html>',
+  "https://example.com/",
+  "/api/proxy",
+);
+assert(!/content-security-policy/i.test(rich));
+assert(rich.includes('background="/api/proxy?url=https%3A%2F%2Fexample.com%2Fbg.png"'));
+assert(
+  rich.includes(
+    'ping="/api/proxy?url=https%3A%2F%2Fexample.com%2Fp1 /api/proxy?url=https%3A%2F%2Fexample.com%2Fp2"',
+  ),
+);
+assert(rich.includes("?url=https%3A%2F%2Fexample.com%2Fm.json"));
+assert(rich.includes("?url=https%3A%2F%2Fexample.com%2Fa.png"));
+assert(rich.includes("sendBeacon"));
+assert(rich.includes("EventSource"));
+assert(rich.includes("setAttribute"));
+assert(rich.includes("HTMLImageElement"));
+assert(rich.includes("insertAdjacentHTML"));
+
+// Raw CORS relays are rewritten client-side for a sandboxed srcdoc frame.
+assert.deepEqual(relaySpec("https://api.allorigins.win/raw?url={url}"), {
+  mode: "query",
+  before: "https://api.allorigins.win/raw?url=",
+  after: "",
+  param: "url",
+});
+assert.deepEqual(relaySpec("https://proxy.cors.dev/{raw}"), {
+  mode: "prefix",
+  before: "https://proxy.cors.dev/",
+  after: "",
+  param: "",
+});
+let rawRendered = renderThroughRelay(
+  { base: "https://api.allorigins.win/raw?url={url}", kind: "cors" },
+  '<html><head><title>Hi</title></head><body><a href="/next">Next</a><img src="/a.png"><script src="/s.js"></script></body></html>',
+  "https://example.com/dir/page",
+);
+assert(rawRendered.includes("lunar-page"));
+assert(
+  rawRendered.includes(
+    "https://api.allorigins.win/raw?url=https%3A%2F%2Fexample.com%2Fnext",
+  ),
+);
+assert(
+  rawRendered.includes(
+    "https://api.allorigins.win/raw?url=https%3A%2F%2Fexample.com%2Fa.png",
+  ),
+);
+assert(
+  rawRendered.includes(
+    "https://api.allorigins.win/raw?url=https%3A%2F%2Fexample.com%2Fs.js",
+  ),
+);
+let prefixRendered = renderThroughRelay(
+  { base: "https://proxy.cors.dev/{raw}", kind: "cors" },
+  '<img src="/a.png">',
+  "https://example.com/dir/page",
+);
+assert(prefixRendered.includes("https://proxy.cors.dev/https://example.com/a.png"));
 
 let upstream = async () =>
   new Response(
@@ -225,6 +355,70 @@ let preflight = await handleProxy(
 );
 assert.equal(preflight.status, 204);
 assert.equal(preflight.headers.get("access-control-allow-origin"), "*");
+
+// Outbound requests look like a top-level Chrome document, drop cookies and
+// never claim identity encoding.
+let seenHeaders = null,
+  capture = async (url, init) => {
+    seenHeaders = new Headers(init.headers);
+    return new Response(
+      "<html><head><title>Example Domain</title></head><body>ok</body></html>",
+      { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+    );
+  };
+let cloaked = await handleProxy(
+  new Request(
+    "https://relay.test/api/proxy?url=" + encodeURIComponent("https://example.com/page"),
+    {
+      headers: {
+        accept: "text/html",
+        "accept-language": "fr-FR,fr;q=0.9",
+        cookie: "session=secret",
+        "sec-fetch-dest": "iframe",
+      },
+    },
+  ),
+  { proxyPath: "/api/proxy", fetchImpl: capture },
+);
+assert.equal(cloaked.status, 200);
+assert.match(seenHeaders.get("user-agent"), /Chrome\/143/);
+assert.equal(seenHeaders.get("sec-ch-ua-platform"), '"Windows"');
+assert.equal(seenHeaders.get("sec-fetch-dest"), "document");
+assert.equal(seenHeaders.get("sec-fetch-mode"), "navigate");
+assert.equal(seenHeaders.get("sec-fetch-site"), "none");
+assert.equal(seenHeaders.get("sec-fetch-user"), "?1");
+assert.equal(seenHeaders.get("accept-language"), "fr-FR,fr;q=0.9");
+assert.equal(seenHeaders.get("cookie"), null);
+assert.equal(seenHeaders.get("accept-encoding"), null);
+
+// Blocked and challenge responses become failover signals for the client.
+let blockedResponse = await handleProxy(request, {
+  proxyPath: "/api/proxy",
+  fetchImpl: async () =>
+    new Response("Forbidden", { status: 403, headers: { "content-type": "text/html" } }),
+});
+assert.equal(blockedResponse.status, 502);
+assert.equal(blockedResponse.headers.get("x-lunar-blocked"), "1");
+assert.equal(blockedResponse.headers.get("x-lunar-upstream-status"), "403");
+let challenge = await handleProxy(request, {
+  proxyPath: "/api/proxy",
+  fetchImpl: async () =>
+    new Response(
+      "<html><head><title>Just a moment...</title></head><body>cf-chl challenge-platform</body></html>",
+      { status: 200, headers: { "content-type": "text/html" } },
+    ),
+});
+assert.equal(challenge.status, 502);
+assert.equal(challenge.headers.get("x-lunar-blocked"), "1");
+let embeddedResponse = await handleProxy(
+  new Request(
+    "https://relay.test/api/proxy/" +
+      encodeURIComponent("https://example.com/embedded"),
+  ),
+  { proxyPath: "/api/proxy", fetchImpl: upstream },
+);
+assert.equal(embeddedResponse.status, 200);
+assert((await embeddedResponse.text()).includes("data-lunar-relay"));
 
 // The built server: static HTML advertises the relay, health responds and
 // private destinations are rejected.

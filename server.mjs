@@ -8,6 +8,7 @@ import {
   healthResponse,
   handleProxy,
   isPrivateIp,
+  isRelayPath,
   RelayError,
 } from "./proxy-fetch.mjs";
 
@@ -148,7 +149,7 @@ const server = http.createServer(async (request, response) => {
   } catch {}
   try {
     if (pathname === "/__lunar/health") return await send(response, healthResponse());
-    if (pathname === "/api/proxy")
+    if (isRelayPath(pathname))
       return await send(
         response,
         await handleProxy(await toRequest(request), {

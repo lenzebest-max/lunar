@@ -19,32 +19,47 @@ Use Node 24, npm and Chrome. Run `npm ci`, then `npm run dev`. For a production 
 
 ## Relay, Ghost mode and Proxy Forge
 
-LUNAR can open outbound links through a relay instead of sending the tab to
-the destination host. Ghost mode is on by default, and a free built-in relay
-is seeded and active on the first visit, so proxying works without any API key,
-signup or setup. If every relay fails it falls back to the direct address, so
-the site keeps working. The Proxy Forge in Settings generates encoded, base64
-and hex relay variants, tests them in parallel and saves the working pool,
-ranked by real latency and success history so the fastest healthy relay is
-selected automatically. In Proxy Forge, the big **Generate** button probes the
-built-in working relays one at a time with a progress bar, shows one proxy link
-in a proxy bar, activates it for Ghost mode, and rotates to the next verified
-proxy on each press. The built-in list contains only relays that responded
-(five keyless Worker encoding variants, Jina Reader fallback, and Reef Proxy
-for API/data requests). External game launches are always forced through the
-active proxy and open directly in a new tab (with an anchor fallback if a popup
-blocker rejects `window.open`), so they do not land on `about:blank`. The Worker
-relay also allows same-origin scripts so modern sites render instead of opening
-blank. A proxied browser page loads the same relay in a sandboxed frame.
-External game cards use real game artwork downloaded from the source sites
-(1,511 games) with the genre glyph as a fallback.
+LUNAR can open outbound links and pages through a relay instead of sending the
+tab to the destination host. Ghost mode is on by default, and the free built-in
+pool is seeded and active on the first visit, so proxying works without any API
+key, signup or setup. If every relay fails it falls back to the direct address,
+so the site keeps working. The built-in pool contains every free, keyless
+provider that answered a live probe on 2026-12-14: five Lunar Cloudflare Worker
+encoding variants (URL, short query, base64 and hex), cors.dev, Reef Proxy,
+AllOrigins and cors.eu.org raw CORS relays, Jina Reader, URL to Markdown and
+Google Translate. Run `npm run probe:relays` to re-test 38 known free services
+and print fresh base lines, since public relays die and return often.
+
+The Proxied browser tries relays in layers and moves to the next provider the
+moment one fails, returns a block status, or serves a challenge page. Rewriting
+relays (the Worker) frame directly. Raw CORS relays (cors.dev, Reef, AllOrigins,
+cors.eu.org) are fetched from LUNAR, their HTML is rewritten client-side with the same URL
+shim as the Worker, and the result renders in an opaque-origin `srcdoc` frame;
+links, forms and popups in that frame post the real destination back to LUNAR,
+which routes it through the pool again. Reader relays (Jina, URL to Markdown)
+are the text fallback. Google Translate is available for new-tab launches.
+Network-level failures skip the rest of that hostname immediately, while an
+HTTP block on one Worker variant still tries the remaining encodings.
+
+The Proxy Forge in Settings generates relay variants, tests them one at a time
+with a progress bar, saves the working pool and ranks it by latency and success
+history. In Proxy Forge, **Generate** probes the built-in relays until one
+answers, shows its link in the proxy bar, activates it for Ghost mode, and
+rotates to the next verified proxy on each press. External game launches are
+always forced through the active proxy and open directly in a new tab (with an
+anchor fallback if a popup blocker rejects `window.open`), so they do not land
+on `about:blank`. The Worker relay also allows same-origin scripts so modern
+sites render instead of opening blank. External game cards use real game
+artwork downloaded from the source sites (1,511 games) with the genre glyph as
+a fallback.
 
 A relay changes where the request comes from. It does not uninstall a browser
-extension, an endpoint agent or a DNS filter on the device, and a website
-cannot disable those. Use relays you own or are allowed to use. See
-[PROXY.md](PROXY.md) for deployment, limits and wildcard host setup. The live
-GitHub Pages build is static, so it uses the hosted keyless relay pool by
-default; you can also deploy your own relay from this repository.
+extension, an endpoint agent or a DNS filter on the device, and no design can
+guarantee that a destination, network or filter will never block a request.
+Use relays you own or are allowed to use. See [PROXY.md](PROXY.md) for
+deployment, endpoints, limits and wildcard host setup. The live GitHub Pages
+build is static, so it uses the hosted keyless relay pool by default; you can
+also deploy your own relay from this repository.
 
 Navigation: press **Explore** in the header or **Ctrl+K** anywhere to open the
 searchable page palette, and use the labeled dock at the bottom. The default

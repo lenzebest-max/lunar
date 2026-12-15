@@ -7,5 +7,13 @@ export default async function handler(request) {
 }
 
 export const config = {
-  path: ["/api/proxy", "/__lunar/health"],
+  path: [
+    "/api/proxy",
+    "/api/proxy/*",
+    "/api/raw",
+    "/api/raw/*",
+    "/api/fetch",
+    "/api/fetch/*",
+    "/__lunar/health",
+  ],
 };

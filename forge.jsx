@@ -68,7 +68,7 @@ export default function Forge({ go, recheck }) {
     if (!parsed.length) parsed = defaults;
     return parsed
       .map((relay) => byBase.get(relay.base) || relay)
-      .filter((relay) => relay.kind !== "cors");
+      .filter((relay) => relay.kind === "rewrite" || relay.kind === "reader");
   }
 
   // Generate exactly one proxy at a time. Candidates are probed sequentially,

@@ -5,7 +5,7 @@ import {
   discoverFreeRelays,
   onChange as onNetChange,
   open,
-  proxied,
+  proxiedPage,
   status,
 } from "./net.mjs";
 
@@ -20,6 +20,7 @@ export default function BrowserView({ start = "", go: navigate }) {
   let [address, setAddress] = useState(start),
     [display, setDisplay] = useState(""),
     [src, setSrc] = useState(""),
+    [doc, setDoc] = useState(""),
     [history, setHistory] = useState([]),
     [at, setAt] = useState(-1),
     [busy, setBusy] = useState(false),
@@ -65,15 +66,21 @@ export default function BrowserView({ start = "", go: navigate }) {
     }
     setBusy(true);
     setNote("");
-    let destination = await proxied(url);
-    if (destination === url && status().ghost)
+    let page = await proxiedPage(url);
+    if (page.direct && status().ghost)
       setNote(
         status().active
-          ? "The active relay could not load this page, so it opened directly."
+          ? "No relay could load this page, so it opened directly."
           : "No relay is active, so this page opened directly.",
       );
     setDisplay(url);
-    setSrc(destination);
+    if (page.mode === "srcdoc") {
+      setSrc("");
+      setDoc(page.html);
+    } else {
+      setDoc("");
+      setSrc(page.url);
+    }
     setAddress(url);
     setNonce((n) => n + 1);
     if (push) {
@@ -93,6 +100,26 @@ export default function BrowserView({ start = "", go: navigate }) {
   useEffect(() => {
     if (start) go(start);
   }, []);
+
+  // Client-rewritten pages live in a sandboxed srcdoc frame. Link clicks,
+  // GET forms, popups and script navigations post the real destination back
+  // here so it is routed through the relay pool again.
+  useEffect(() => {
+    function onMessage(event) {
+      if (!frame.current || event.source !== frame.current.contentWindow)
+        return;
+      let data = event.data;
+      if (!data || data.source !== "lunar-page" || typeof data.url !== "string")
+        return;
+      if (data.type === "navigate") go(data.url);
+      else if (data.type === "open") open(data.url, true);
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [history, at]);
+
+  let active = !!(src || doc),
+    direct = !doc && !!src && src === display;
 
   return (
     <div class="browser">
@@ -143,12 +170,8 @@ export default function BrowserView({ start = "", go: navigate }) {
         <button type="button" class="browser-go" onClick={() => go(address)}>
           Go
         </button>
-        <span
-          class={
-            "browser-badge " + (src && src === display ? "direct" : "")
-          }
-        >
-          {src ? (src === display ? "Direct" : "Relay") : "Idle"}
+        <span class={"browser-badge " + (direct ? "direct" : "")}>
+          {active ? (direct ? "Direct" : "Relay") : "Idle"}
         </span>
       </div>
       <div class="browser-meta">
@@ -179,14 +202,16 @@ export default function BrowserView({ start = "", go: navigate }) {
         </button>
       </div>
       {note && <p class="browser-note" role="status">{note}</p>}
-      {!src && (
+      {!active && (
         <div class="browser-empty">
           <h3>Proxied browser</h3>
           <p>
-            Pages load through the active relay so the destination host is not
-            requested by this tab. The relay rewrites HTML and CSS; sites that
-            depend on service workers, strict anti-bot checks or cross-origin
-            JavaScript may still break.
+            Pages load through the relay pool so the destination host is not
+            requested by this tab. Rewriting relays load directly; raw CORS
+            relays are rewritten client-side and shown in a sandboxed frame;
+            blocked relays fall through to the next provider automatically.
+            Sites that depend on service workers or strict anti-bot checks may
+            still break.
           </p>
           <div class="row wrap">
             {quick.map(([name, url]) => (
@@ -197,16 +222,17 @@ export default function BrowserView({ start = "", go: navigate }) {
           </div>
         </div>
       )}
-      {src && (
+      {active && (
         <iframe
           key={nonce}
           ref={frame}
           title="Proxied page"
           class="browser-frame"
-          src={src}
+          src={doc ? undefined : src}
+          srcdoc={doc || undefined}
           sandbox={
             "allow-scripts allow-forms allow-pointer-lock allow-popups allow-downloads allow-modals" +
-            (compat ? " allow-same-origin" : "")
+            (!doc && compat ? " allow-same-origin" : "")
           }
           onLoad={() => setBusy(false)}
           onError={() => {

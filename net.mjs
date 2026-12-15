@@ -1,12 +1,18 @@
 // Client-side proxy engine. A relay is a URL template containing {url},
 // {raw}, {b64} or {hex}. The active relay is used synchronously for external
-// launches; the browser view and Forge use the same pool.
+// launches; the browser view and Forge use the same pool. Kinds:
+//   rewrite   - HTML/CSS rewriting relay, framed directly
+//   reader    - text/markdown reader, framed directly
+//   cors      - raw CORS relay, rendered through client-side rewriting
+//   translate - top-level Google Translate proxy (frames itself out of iframes)
+
+import { rewriteHtml } from "./proxy-fetch.mjs";
 
 const STORE = "lunar.proxy.v1";
 
 // Only relays verified to respond are built in. Every entry is free and
-// keyless. The Lunar Worker variants cover URL, short query, base64 and hex
-// encodings; Jina Reader is a readable text fallback for stubborn pages.
+// keyless. Re-run `npm run probe:relays` when the web moves; services die and
+// come back, and the probe prints fresh base lines for Proxy Forge.
 export const PUBLIC_RELAYS = [
   {
     id: "lunar-worker",
@@ -39,10 +45,10 @@ export const PUBLIC_RELAYS = [
     kind: "rewrite",
   },
   {
-    id: "jina-reader",
-    name: "Jina Reader",
-    base: "https://r.jina.ai/{raw}",
-    kind: "reader",
+    id: "cors-dev",
+    name: "cors.dev",
+    base: "https://proxy.cors.dev/?url={url}",
+    kind: "cors",
   },
   {
     id: "reef-proxy",
@@ -50,16 +56,53 @@ export const PUBLIC_RELAYS = [
     base: "https://reef-proxy.onrender.com/get?url={url}",
     kind: "cors",
   },
+  {
+    id: "allorigins-raw",
+    name: "AllOrigins Raw",
+    base: "https://api.allorigins.win/raw?url={url}",
+    kind: "cors",
+  },
+  {
+    id: "cors-eu-org",
+    name: "cors.eu.org",
+    base: "https://cors.eu.org/{raw}",
+    kind: "cors",
+  },
+  {
+    id: "jina-reader",
+    name: "Jina Reader",
+    base: "https://r.jina.ai/{raw}",
+    kind: "reader",
+  },
+  {
+    id: "urltomarkdown",
+    name: "URL to Markdown",
+    base: "https://urltomarkdown.herokuapp.com/?url={url}",
+    kind: "reader",
+  },
+  {
+    id: "google-translate",
+    name: "Google Translate",
+    base: "https://translate.google.com/translate?sl=auto&tl=en&u={url}",
+    kind: "translate",
+  },
 ];
 
 const DEAD_LEGACY_HOSTS = [
-  "api.allorigins.win",
   "api.codetabs.com",
   "corsproxy.io",
-  "cors.isomorphic-git.org",
-  "cors.eu.org",
+  "cors.lol",
   "api.cors.lol",
+  "cors.isomorphic-git.org",
+  "test.cors.workers.dev",
+  "cors.x2u.in",
+  "corsproxy.org",
+  "corsfix.com",
+  "cors.sh",
+  "thingproxy.freeboard.io",
   "whateverorigin.org",
+  "12ft.io",
+  "translatetheweb.com",
 ];
 
 let active = null,
@@ -443,10 +486,19 @@ export function forgeCandidates({ relays, target, limit = 2000 }) {
 }
 
 export function expectedText(target) {
-  if (/example\.com/i.test(target)) return "Example Domain";
+  if (/example\.com/i.test(target))
+    return ["Example Domain", "documentation examples"];
   if (typeof location !== "undefined" && target.includes(location.hostname))
-    return "LUNAR";
-  return "";
+    return ["LUNAR"];
+  return [];
+}
+
+// Challenge and block pages often arrive with HTTP 200 from public relays, so
+// status alone is not enough to tell a working proxy from a filtered one.
+export function looksBlocked(text) {
+  return /<title>\s*(?:just a moment|attention required|access denied|error 403|403 forbidden|429 too many|503 service|checking your browser)|cf-chl|cf-browser-verification|challenge-platform|verify you are human|enable javascript and cookies to continue/i.test(
+    String(text || "").slice(0, 8192),
+  );
 }
 
 export async function probeCandidate(candidate, options = {}) {
@@ -469,15 +521,118 @@ export async function probeCandidate(candidate, options = {}) {
       return { ok: text.length > 0, status: response.status, ms, bytes: text.length };
     }
     let text = await response.text(),
-      ok = expect
-        ? text.includes(expect)
-        : text.length > 200 && !/^\s*<!doctype html[^>]*>\s*<title>\s*(error|403|404)/i.test(text);
+      wants = Array.isArray(expect) ? expect : expect ? [expect] : [],
+      matched = wants.some((want) => text.includes(want));
+    if (looksBlocked(text) && !matched)
+      return { ok: false, status: response.status, ms, bytes: text.length, blocked: true };
+    let ok = wants.length
+      ? matched
+      : text.length > 200 && !/^\s*<!doctype html[^>]*>\s*<title>\s*(error|403|404)/i.test(text);
     return { ok, status: response.status, ms, bytes: text.length };
   } catch (error) {
     return {
       ok: false,
       ms: Math.round(performance.now() - started),
       error: error.name === "AbortError" ? "timeout" : String(error.message || error),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isIframeRelay(relay) {
+  return !!relay && (relay.kind === "rewrite" || relay.kind === "reader");
+}
+
+function isRawRelay(relay) {
+  return !!relay && relay.kind === "cors";
+}
+
+function relayHost(relay) {
+  try {
+    return new URL(relay.base).hostname;
+  } catch {
+    return "";
+  }
+}
+
+// Raw CORS relays return the destination body untouched. Split their template
+// into a builder and an unwrapper so the same relay can serve the document and
+// every asset it references.
+export function relaySpec(base) {
+  let text = String(base || ""),
+    token = text.match(/\{(raw|url)\}/);
+  if (!token) return null;
+  let before = text.slice(0, token.index),
+    after = text.slice(token.index + token[0].length);
+  if (token[1] === "raw")
+    return { mode: "prefix", before, after, param: "" };
+  let param = before.match(/[?&]([A-Za-z0-9_]+)=$/);
+  return { mode: "query", before, after, param: param ? param[1] : "url" };
+}
+
+function relayUrlFromSpec(spec, href) {
+  return spec.mode === "prefix"
+    ? spec.before + href + spec.after
+    : spec.before + encodeURIComponent(href) + spec.after;
+}
+
+// Rewrite raw relay HTML for a sandboxed srcdoc frame in the app browser.
+export function renderThroughRelay(relay, html, target) {
+  let spec = relay ? relaySpec(relay.base) : null;
+  if (!spec) return "";
+  return rewriteHtml(
+    html,
+    target,
+    (href) => relayUrlFromSpec(spec, href),
+    { client: true, relay: spec },
+  );
+}
+
+async function fetchRawPage(relay, target, timeout = 6000) {
+  let spec = relaySpec(relay.base),
+    started = performance.now(),
+    controller = new AbortController(),
+    timer = setTimeout(() => controller.abort(), timeout);
+  if (!spec)
+    return { ok: false, probe: { ok: false, error: "unsupported relay template" } };
+  try {
+    let response = await fetch(build(relay, target), {
+      cache: "no-store",
+      redirect: "follow",
+      signal: controller.signal,
+      headers: {
+        accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+    });
+    let ms = Math.round(performance.now() - started);
+    if (!response.ok)
+      return { ok: false, probe: { ok: false, status: response.status, ms } };
+    let text = await response.text();
+    if (text.length < 80 || looksBlocked(text))
+      return {
+        ok: false,
+        probe: {
+          ok: false,
+          status: response.status,
+          ms,
+          bytes: text.length,
+          blocked: true,
+        },
+      };
+    return {
+      ok: true,
+      html: renderThroughRelay(relay, text, target),
+      probe: { ok: true, status: response.status, ms, bytes: text.length },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      probe: {
+        ok: false,
+        ms: Math.round(performance.now() - started),
+        error: error.name === "AbortError" ? "timeout" : String(error.message || error),
+      },
     };
   } finally {
     clearTimeout(timer);
@@ -500,6 +655,15 @@ export async function initNet() {
         .map((relay) => normalizeRelay(relay))
         .filter(Boolean)
     : [];
+  // Existing browser profiles keep their saved pool, so merge in any built-in
+  // provider added since the pool was first created.
+  if (savedRelays.length) {
+    let knownBases = new Set(savedRelays.map((relay) => relay.base)),
+      missing = PUBLIC_RELAYS.filter((relay) => !knownBases.has(relay.base))
+        .map((relay) => normalizeRelay(relay))
+        .filter(Boolean);
+    if (missing.length) savedRelays = rankRelays([...savedRelays, ...missing]);
+  }
   savedRelays = rankRelays(savedRelays);
   let chosen = savedRelays.find((relay) => relay.id === saved.active),
     best = savedRelays[0];
@@ -616,17 +780,24 @@ export function recordProbe(relay, result) {
 export function open(url, forceProxy = false) {
   let target = validUrl(url);
   if (!target) return;
-  let pageRelays = rankRelays(
-    savedRelays.filter((relay) => relay.kind !== "cors"),
-  );
-  let chosen =
-    active && active.kind !== "cors"
-      ? active
-      : pageRelays[0] || null;
-  if (chosen && recentFailure(chosen)) {
-    let best = pageRelays[0];
-    if (best && best.score > chosen.score) chosen = best;
-  }
+  let rewrite = rankRelays(savedRelays.filter((relay) => relay.kind === "rewrite")),
+    fallback = rankRelays(
+      savedRelays.filter(
+        (relay) => relay.kind === "reader" || relay.kind === "translate",
+      ),
+    );
+  // Rewriting relays keep full pages working in a new tab. The reader and
+  // Google Translate are fallbacks only; raw CORS relays cannot render a page
+  // once the tab leaves LUNAR.
+  let chosen = active && active.kind === "rewrite" ? active : null;
+  if (chosen && recentFailure(chosen) && rewrite[0] && rewrite[0].score > chosen.score)
+    chosen = rewrite[0];
+  if (!chosen)
+    chosen =
+      rewrite[0] ||
+      (active && active.kind !== "cors" ? active : null) ||
+      fallback[0] ||
+      null;
   let destination = (ghost || forceProxy) && chosen ? build(chosen, target) : target;
   // Open the destination directly in a new tab. Avoid the noopener window.open
   // path that can leave an about:blank tab in some embedded browsers, and fall
@@ -654,19 +825,47 @@ export function open(url, forceProxy = false) {
   }
 }
 
-export async function proxied(url) {
+// Load a page for the in-app browser. Rewriting relays and the reader are
+// framed directly; raw CORS relays are fetched, rewritten client-side and
+// rendered through srcdoc. Every failure demotes that relay and immediately
+// tries the next provider, so one blocked host or URL shape cannot stop the
+// navigation. A network-level failure also skips the rest of that hostname.
+export async function proxiedPage(url) {
   let target = validUrl(url);
-  if (!target || !ghost) return target || url;
-  // Confirm the active relay first, then fall through the ranked pool. A relay
-  // that succeeds here is promoted to active; failures lower its score.
+  if (!target || !ghost)
+    return { mode: "url", url: target || url, relay: null, direct: true };
   let ranked = rankRelays(savedRelays),
-    order = active
-      ? [active, ...ranked.filter((relay) => relay.id !== active.id)]
-      : ranked,
-    candidates = order
-      .filter((relay) => relay && relay.base && relay.kind !== "cors")
-      .slice(0, 4);
-  for (let relay of candidates) {
+    order = [],
+    seen = new Set();
+  function add(relay) {
+    if (!relay || !relay.base || seen.has(relay.id)) return;
+    seen.add(relay.id);
+    order.push(relay);
+  }
+  if (active && isIframeRelay(active))
+    add(ranked.find((relay) => relay.id === active.id) || active);
+  for (let relay of ranked) if (relay.kind === "rewrite") add(relay);
+  for (let relay of ranked) if (isRawRelay(relay)) add(relay);
+  for (let relay of ranked) if (relay.kind === "reader") add(relay);
+  let deadHosts = new Set();
+  for (let relay of order.slice(0, 16)) {
+    if (deadHosts.has(relayHost(relay))) continue;
+    if (isRawRelay(relay)) {
+      let outcome = await fetchRawPage(relay, target);
+      recordProbe(relay, outcome.probe);
+      if (outcome.ok) {
+        activate(relay);
+        return {
+          mode: "srcdoc",
+          html: outcome.html,
+          relay: { id: relay.id, name: relay.name, kind: relay.kind },
+          target,
+          ms: outcome.probe.ms,
+        };
+      }
+      if (outcome.probe.error) deadHosts.add(relayHost(relay));
+      continue;
+    }
     let candidate = {
       url: build(relay, target),
       target,
@@ -677,10 +876,17 @@ export async function proxied(url) {
     recordProbe(relay, result);
     if (result.ok) {
       activate(relay);
-      return candidate.url;
+      return {
+        mode: "url",
+        url: candidate.url,
+        relay: { id: relay.id, name: relay.name, kind: relay.kind },
+        target,
+        ms: result.ms,
+      };
     }
+    if (result.error) deadHosts.add(relayHost(relay));
   }
-  return target;
+  return { mode: "url", url: target, relay: null, direct: true, fellBack: true };
 }
 
 export async function fetchJson(url, options = {}) {
@@ -694,9 +900,13 @@ export async function fetchJson(url, options = {}) {
       candidates = order
         .filter(
           (relay) =>
-            relay && relay.base && relay.kind !== "reader" && !relay.json,
+            relay &&
+            relay.base &&
+            relay.kind !== "reader" &&
+            relay.kind !== "translate" &&
+            !relay.json,
         )
-        .slice(0, 8);
+        .slice(0, 12);
     for (let relay of candidates) {
       let started = performance.now(),
         timeout = AbortSignal.timeout(3500),
@@ -747,7 +957,9 @@ export async function discoverFreeRelays(target = "https://example.com/", option
     seenBases = new Set(),
     relays = [];
   for (let source of defaultRelays()) {
-    if (source.kind === "cors") continue;
+    // Raw CORS relays are rendered client-side and Google Translate refuses
+    // framing, so discovery only probes relays that can take a frame URL.
+    if (!isIframeRelay(source)) continue;
     let relay = normalizeRelay(
       source,
       savedRelays.find((item) => item.base === source.base),

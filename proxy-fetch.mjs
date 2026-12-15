@@ -1,11 +1,11 @@
 // Shared relay implementation for Node, Cloudflare Workers and Netlify.
-// The relay fetches a destination, rewrites HTML/CSS references through
-// /api/proxy and returns a sandboxed response. It is intentionally a
-// best-effort renderer, not a browser engine.
+// The relay fetches a destination, rewrites HTML/CSS references through the
+// relay and returns a sandboxed response. It is intentionally a best-effort
+// renderer, not a browser engine.
 
 const MAX_TEXT = 8 * 1024 * 1024;
 const MAX_BODY = 2 * 1024 * 1024;
-const MAX_REDIRECTS = 6;
+const MAX_REDIRECTS = 8;
 const SAFE_REQUEST_HEADERS = new Set([
   "accept",
   "accept-language",
@@ -17,6 +17,29 @@ const SAFE_REQUEST_HEADERS = new Set([
   "if-unmodified-since",
   "cache-control",
 ]);
+const TARGET_PARAMS = [
+  "url",
+  "u",
+  "q",
+  "target",
+  "dest",
+  "destination",
+  "quest",
+  "uri",
+  "src",
+  "link",
+  "to",
+  "fetch",
+];
+const ENCODED_PARAMS = ["b64", "base64", "b64url", "hex"];
+const RELAY_PATH = /^\/(?:__lunar\/|api\/)?(?:proxy|raw|fetch|cors)(?:\/(.*))?$/;
+const BLOCKED_STATUS = new Set([403, 407, 429, 451, 503]);
+const BLOCKED_HTML =
+  /<title>\s*(?:just a moment|attention required|access denied|error 403|403 forbidden|429 too many|503 service|ddos-guard|checking your browser)|cf-chl|cf-browser-verification|challenge-platform|verify you are human|enable javascript and cookies to continue|checking your browser before accessing|g-recaptcha|h-captcha|cf-turnstile/i;
+const CHROME_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+const BROWSER_ACCEPT =
+  "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
 
 export class RelayError extends Error {
   constructor(message, status = 400) {
@@ -70,23 +93,31 @@ export function isPrivateIp(value) {
 }
 
 function decodeBase64Url(value) {
-  let s = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+  // Query strings turn "+" into a space, so accept both standard and URL-safe
+  // base64 in the same parameter.
+  let s = String(value || "")
+    .replace(/ /g, "+")
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
   while (s.length % 4) s += "=";
-  let binary = atob(s),
-    bytes = new Uint8Array(binary.length);
+  let binary;
+  try {
+    binary = atob(s);
+  } catch {
+    throw new RelayError("Invalid base64 destination.", 400);
+  }
+  let bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return new TextDecoder().decode(bytes);
 }
 
 function decodeHex(value) {
   let s = String(value || "");
-  if (s.length % 2) throw new RelayError("Invalid hex destination.", 400);
+  if (!s || s.length % 2 || !/^[0-9a-f]+$/i.test(s))
+    throw new RelayError("Invalid hex destination.", 400);
   let bytes = new Uint8Array(s.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    let n = Number.parseInt(s.slice(i * 2, i * 2 + 2), 16);
-    if (!Number.isFinite(n)) throw new RelayError("Invalid hex destination.", 400);
-    bytes[i] = n;
-  }
+  for (let i = 0; i < bytes.length; i++)
+    bytes[i] = Number.parseInt(s.slice(i * 2, i * 2 + 2), 16);
   return new TextDecoder().decode(bytes);
 }
 
@@ -103,21 +134,61 @@ function blockedHost(host) {
   );
 }
 
+export function isRelayPath(pathname) {
+  return RELAY_PATH.test(String(pathname || ""));
+}
+
+function normalizeTarget(raw) {
+  let text = String(raw || "").trim();
+  if (!text) return null;
+  if (text.startsWith("//")) text = "https:" + text;
+  else if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) {
+    if (/^[\w.-]+\.[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(text))
+      text = "https://" + text;
+    else return null;
+  }
+  try {
+    return new URL(text);
+  } catch {
+    return null;
+  }
+}
+
 export function targetFromRequest(requestUrl) {
   let url = new URL(requestUrl),
-    raw =
-      url.searchParams.get("url") ||
-      url.searchParams.get("u") ||
-      url.searchParams.get("q");
-  if (!raw && url.searchParams.get("b64")) raw = decodeBase64Url(url.searchParams.get("b64"));
-  if (!raw && url.searchParams.get("hex")) raw = decodeHex(url.searchParams.get("hex"));
-  if (!raw) throw new RelayError("Missing destination URL.", 400);
-  let target;
-  try {
-    target = new URL(raw);
-  } catch {
-    throw new RelayError("Invalid destination URL.", 400);
+    raw = "";
+  for (let name of TARGET_PARAMS) {
+    let value = url.searchParams.get(name);
+    if (value) {
+      raw = value;
+      break;
+    }
   }
+  if (!raw) {
+    for (let name of ENCODED_PARAMS) {
+      let value = url.searchParams.get(name);
+      if (!value) continue;
+      raw = name === "hex" ? decodeHex(value) : decodeBase64Url(value);
+      break;
+    }
+  }
+  if (!raw) {
+    let match = url.pathname.match(RELAY_PATH),
+      rest = match && match[1] ? match[1] : "";
+    if (rest) {
+      let decoded = rest;
+      try {
+        decoded = decodeURIComponent(rest);
+      } catch {}
+      if (/^https?:\/\//i.test(decoded)) raw = decoded;
+      else if (decoded.startsWith("//")) raw = "https:" + decoded;
+      else if (/^[\w.-]+\.[a-z]{2,}(?:[/:?#]|$)/i.test(decoded))
+        raw = "https://" + decoded;
+    }
+  }
+  if (!raw) throw new RelayError("Missing destination URL.", 400);
+  let target = normalizeTarget(raw);
+  if (!target) throw new RelayError("Invalid destination URL.", 400);
   if (!/^https?:$/.test(target.protocol))
     throw new RelayError("Only HTTP and HTTPS destinations are supported.", 400);
   if (target.username || target.password)
@@ -135,67 +206,139 @@ function decodeEntities(value) {
     .replace(/&#39;/g, "'");
 }
 
-function proxyFor(value, base, proxyPath) {
+function proxierFor(proxyPath) {
+  if (typeof proxyPath === "function") return proxyPath;
+  let base = String(proxyPath || "/api/proxy");
+  return (href) => base + "?url=" + encodeURIComponent(href);
+}
+
+function proxyFor(value, base, proxier) {
   if (!value || /^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(value.trim()))
     return null;
   try {
     let u = new URL(decodeEntities(value.trim()), base);
     if (!/^https?:$/.test(u.protocol)) return null;
-    return proxyPath + "?url=" + encodeURIComponent(u.href);
+    let out = proxier(u.href);
+    return out || null;
   } catch {
     return null;
   }
 }
 
 export function rewriteCss(css, base, proxyPath = "/api/proxy") {
-  let text = String(css);
+  let proxier = proxierFor(proxyPath),
+    text = String(css);
   text = text.replace(
     /url\(\s*(['"]?)([^)'"\s][^)'"\r\n]*?)\1\s*\)/gi,
     (all, quote, value) => {
-      let next = proxyFor(value, base, proxyPath);
+      let next = proxyFor(value, base, proxier);
       return next ? "url(" + quote + next + quote + ")" : all;
     },
   );
   text = text.replace(
     /(@import\s+)(['"])([^'"]+)\2/gi,
     (all, prefix, quote, value) => {
-      let next = proxyFor(value, base, proxyPath);
+      let next = proxyFor(value, base, proxier);
       return next ? prefix + quote + next + quote : all;
     },
   );
   return text;
 }
 
-function rewriteSrcset(value, base, proxyPath) {
+function rewriteSrcset(value, base, proxier) {
   return String(value)
     .split(",")
     .map((part) => {
       let bits = part.trim().split(/\s+/),
         first = bits.shift(),
-        next = proxyFor(first, base, proxyPath);
+        next = proxyFor(first, base, proxier);
       return next ? [next, ...bits].join(" ") : [first, ...bits].join(" ");
     })
     .join(", ");
 }
 
-function shim(base, proxyPath) {
+const URL_ATTRS =
+  "src|href|action|poster|formaction|data-src|data-href|background|manifest|longdesc|cite|srcset|imagesrcset";
+
+// Runtime shim shared by relayed documents and client-rewritten srcdoc pages.
+// Patch fetch/XHR/beacon/EventSource/Worker and URL setters so scripts that
+// build requests at runtime still stay on the relay instead of leaking back to
+// the destination or resolving against the relay's own path.
+const RUNTIME_SHIM =
+  "var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==='string')i=r(i);else if(i&&i.url)i=new Request(r(i.url),i)}catch(e){}return f.call(this,i,o)};" +
+  "var xp=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{arguments[1]=r(u)}catch(e){}return xp.apply(this,arguments)};" +
+  "var wo=window.open;window.open=function(u){try{u=r(u)}catch(e){}return wo.call(window,u)};" +
+  "if(navigator.sendBeacon){var sb=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=function(u,d){try{u=r(u)}catch(e){}return sb(u,d)}};" +
+  "if(window.EventSource){var ES=window.EventSource;window.EventSource=function(u,c){return new ES(r(u),c)};window.EventSource.prototype=ES.prototype}" +
+  "if(window.Worker){var WK=window.Worker;window.Worker=function(u,o){return new WK(r(u),o)};window.Worker.prototype=WK.prototype}" +
+  "if(window.history&&history.pushState){var ps=history.pushState,rs=history.replaceState;history.pushState=function(s,t,u){try{if(u!=null)u=r(u)}catch(e){}return ps.call(history,s,t,u)};history.replaceState=function(s,t,u){try{if(u!=null)u=r(u)}catch(e){}return rs.call(history,s,t,u)}};" +
+  "try{var la=Location.prototype.assign,lr=Location.prototype.replace;Location.prototype.assign=function(u){return la.call(this,r(u))};Location.prototype.replace=function(u){return lr.call(this,r(u))}}catch(e){}" +
+  "var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){try{if(/^(src|href|action|poster|formaction|background|data-src|data-href|manifest)$/i.test(n)&&typeof v==='string')arguments[1]=r(v);else if(/^(srcset|imagesrcset)$/i.test(n)&&typeof v==='string')arguments[1]=v.split(',').map(function(p){var b=p.trim().split(/\\s+/),q=r(b.shift());return [q].concat(b).join(' ')}).join(', ')}catch(e){}return sa.apply(this,arguments)};" +
+  "function hook(C,n){try{var d=Object.getOwnPropertyDescriptor(C.prototype,n);if(d&&d.set){Object.defineProperty(C.prototype,n,{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){try{v=r(v)}catch(e){}return d.set.call(this,v)}})}}catch(e){}}" +
+  "[[window.HTMLImageElement,'src'],[window.HTMLScriptElement,'src'],[window.HTMLIFrameElement,'src'],[window.HTMLMediaElement,'src'],[window.HTMLSourceElement,'src'],[window.HTMLVideoElement,'poster'],[window.HTMLLinkElement,'href'],[window.HTMLAnchorElement,'href'],[window.HTMLFormElement,'action'],[window.HTMLObjectElement,'data'],[window.HTMLEmbedElement,'src']].forEach(function(p){if(p[0])hook(p[0],p[1])});" +
+  "function rh(s){try{return String(s).replace(/\\b(src|href|action|poster|formaction|background|data-src|data-href)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'<>`]+))/gi,function(all,attr,dq,sq,uq){var v=dq||sq||uq||'',n=r(v);return n===v?all:attr+'=\"'+String(n).replace(/\"/g,'&quot;')+'\"'})}catch(e){return s}}" +
+  "var iah=Element.prototype.insertAdjacentHTML;Element.prototype.insertAdjacentHTML=function(p,h){try{arguments[1]=rh(h)}catch(e){}return iah.apply(this,arguments)};" +
+  "try{var ihd=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');if(ihd&&ihd.set){Object.defineProperty(Element.prototype,'innerHTML',{configurable:true,enumerable:ihd.enumerable,get:ihd.get,set:function(v){return ihd.set.call(this,typeof v==='string'?rh(v):v)}})}}catch(e){}" +
+  "try{var dw=document.write.bind(document),dwl=document.writeln.bind(document);document.write=function(){return dw.apply(null,Array.prototype.map.call(arguments,function(x){return typeof x==='string'?rh(x):x}))};document.writeln=function(){return dwl.apply(null,Array.prototype.map.call(arguments,function(x){return typeof x==='string'?rh(x):x}))}}catch(e){}";
+
+// Client-rewritten pages live in a sandboxed srcdoc frame. Links, forms and
+// popups hand the destination back to the parent LUNAR browser, which routes
+// it through the relay pool again so every hop is rewritten.
+const CLIENT_NAV_SHIM =
+  "window.open=function(u){try{var x=new URL(String(u),B);parent.postMessage({source:'lunar-page',type:'open',url:x.href},'*')}catch(e){}return null};" +
+  "try{Location.prototype.assign=function(u){try{var x=new URL(String(u),B);parent.postMessage({source:'lunar-page',type:'navigate',url:x.href},'*')}catch(e){}}}catch(e){}" +
+  "try{Location.prototype.replace=function(u){try{var x=new URL(String(u),B);parent.postMessage({source:'lunar-page',type:'navigate',url:x.href},'*')}catch(e){}}}catch(e){}" +
+  "document.addEventListener('click',function(e){try{var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;var raw=a.getAttribute('href')||'';if(/^(#|javascript:|mailto:|tel:)/i.test(raw))return;var t=un(a.href)||a.href;if(!/^https?:/i.test(t))return;e.preventDefault();e.stopPropagation();parent.postMessage({source:'lunar-page',type:a.target==='_blank'?'open':'navigate',url:t},'*')}catch(x){}},true);" +
+  "document.addEventListener('submit',function(e){try{var form=e.target;if(!form||form.tagName!=='FORM')return;var method=(form.getAttribute('method')||'get').toLowerCase();if(method!=='get')return;var action=form.getAttribute('action')||'';var t=action?(un(new URL(action,B).href)||new URL(action,B).href):B;var url=new URL(t,B);new FormData(form).forEach(function(v,k){url.searchParams.append(k,String(v))});e.preventDefault();e.stopPropagation();parent.postMessage({source:'lunar-page',type:'navigate',url:url.href},'*')}catch(x){}},true);";
+
+function safeJson(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
+function relayHelper(proxyPath) {
   return (
-    "<script data-lunar-relay>(function(){try{" +
-    "var B=" +
-    JSON.stringify(base) +
-    ",P=" +
-    JSON.stringify(proxyPath) +
+    "var P=" +
+    safeJson(proxyPath) +
     ";" +
-    "function r(u){try{var x=new URL(String(u),B);return /^https?:$/.test(x.protocol)?P+'?url='+encodeURIComponent(x.href):u}catch(e){return u}}" +
-    "var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==='string')i=r(i);else if(i&&i.url)i=new Request(r(i.url),i)}catch(e){}return f.call(this,i,o)};" +
-    "var x=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{arguments[1]=r(u)}catch(e){}return x.apply(this,arguments)};" +
-    "var o=window.open;window.open=function(u){try{u=r(u)}catch(e){}return o.call(window,u)};" +
+    "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;if(s.indexOf(P+'?')===0)return s;var x=new URL(s,B);if(!/^https?:$/.test(x.protocol))return u;return P+'?url='+encodeURIComponent(x.href)}catch(e){return u}}"
+  );
+}
+
+// `relay` is { mode: "prefix"|"query", before, after, param }. Prefix relays
+// append the raw destination after `before`; query relays append the
+// percent-encoded destination to `before` (which ends with "url=" etc.).
+function clientHelper(relay) {
+  let spec = {
+    mode: relay.mode === "prefix" ? "prefix" : "query",
+    before: String(relay.before || ""),
+    after: String(relay.after || ""),
+    param: String(relay.param || "url"),
+  };
+  return (
+    "var R=" +
+    safeJson(spec) +
+    ";" +
+    "function bld(h){return R.mode==='prefix'?R.before+h:R.before+encodeURIComponent(h)+R.after}" +
+    "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;if(s.indexOf(R.before)===0)return s;var x=new URL(s,B);if(!/^https?:$/.test(x.protocol))return u;return bld(x.href)}catch(e){return u}}" +
+    "function un(u){try{var s=String(u);if(R.mode==='prefix')return s.indexOf(R.before)===0?s.slice(R.before.length):'';var x=new URL(s,location.href);return x.searchParams.get(R.param)||''}catch(e){return ''}}"
+  );
+}
+
+function shimScript(base, helper, extra = "") {
+  return (
+    "<script data-lunar-relay>(function(){try{var B=" +
+    safeJson(base) +
+    ";" +
+    helper +
+    RUNTIME_SHIM +
+    extra +
     "}catch(e){}})();</script>"
   );
 }
 
-export function rewriteHtml(html, base, proxyPath = "/api/proxy") {
-  let text = String(html);
+export function rewriteHtml(html, base, proxyPath = "/api/proxy", options = {}) {
+  let proxier = proxierFor(proxyPath),
+    text = String(html);
   text = text.replace(/<base\b[^>]*>/gi, "");
   // Rewritten scripts and styles no longer match upstream SRI hashes.
   text = text.replace(/<[a-z][^<>]*>/gi, (tag) =>
@@ -205,40 +348,49 @@ export function rewriteHtml(html, base, proxyPath = "/api/proxy") {
     ),
   );
   text = text.replace(
-    /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi,
+    /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy(?:-report-only)?["']?[^>]*>/gi,
     "",
   );
   text = text.replace(
-    /\b(src|href|action|poster|formaction|data-src|data-href)\s*=\s*(["'])(.*?)\2/gi,
+    new RegExp("\\b(" + URL_ATTRS + ")\\s*=\\s*([\"'])(.*?)\\2", "gi"),
     (all, attr, quote, value) => {
-      let next = proxyFor(value, base, proxyPath);
+      let next =
+        /^(srcset|imagesrcset)$/i.test(attr)
+          ? rewriteSrcset(value, base, proxier)
+          : proxyFor(value, base, proxier);
       return next ? attr + "=" + quote + next + quote : all;
     },
   );
+  text = text.replace(/\bping\s*=\s*(["'])(.*?)\1/gi, (all, quote, value) => {
+    let parts = value
+      .split(/\s+/)
+      .map((part) => proxyFor(part, base, proxier) || part);
+    return "ping=" + quote + parts.join(" ") + quote;
+  });
   // HTML also allows unquoted paths, e.g. <script src=/s.js>.
   text = text.replace(/<[a-z][^<>]*>/gi, (tag) =>
     tag.replace(
-      /"[^"]*"|'[^']*'|\s(src|href|action|poster|formaction|data-src|data-href)\s*=\s*([^\s"'<>]+)/gi,
+      /"[^"]*"|'[^']*'|\s(src|href|action|poster|formaction|data-src|data-href|background|manifest|longdesc|cite)\s*=\s*([^\s"'<>]+)/gi,
       (all, attr, value) => {
         if (!attr) return all;
-        let next = proxyFor(value, base, proxyPath);
+        let next = proxyFor(value, base, proxier);
         return next ? " " + attr + '="' + next + '"' : all;
       },
     ),
   );
   text = text.replace(
-    /\bsrcset\s*=\s*(["'])(.*?)\1/gi,
-    (all, quote, value) =>
-      "srcset=" + quote + rewriteSrcset(value, base, proxyPath) + quote,
+    /\b(srcset|imagesrcset)\s*=\s*([^\s"'=<>]+)/gi,
+    (all, attr, value) =>
+      attr + '="' + rewriteSrcset(value, base, proxier) + '"',
   );
   text = text.replace(
     /style\s*=\s*(["'])(.*?)\1/gi,
     (all, quote, value) =>
-      "style=" + quote + rewriteCss(value, base, proxyPath) + quote,
+      "style=" + quote + rewriteCss(value, base, proxier) + quote,
   );
   text = text.replace(
     /<style\b[^>]*>([\s\S]*?)<\/style>/gi,
-    (all, css) => all.replace(css, rewriteCss(css, base, proxyPath)),
+    (all, css) => all.replace(css, rewriteCss(css, base, proxier)),
   );
   text = text.replace(
     /<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi,
@@ -249,17 +401,29 @@ export function rewriteHtml(html, base, proxyPath = "/api/proxy") {
           "content=" +
           quote +
           value.replace(/url\s*=\s*([^;]+)/i, (m, url) => {
-            let next = proxyFor(url.trim(), base, proxyPath);
+            let next = proxyFor(url.trim(), base, proxier);
             return "url=" + (next || url.trim());
           }) +
           quote,
       ),
   );
-  let insert = shim(base, proxyPath);
+  let insert =
+    options.client && options.relay
+      ? shimScript(base, clientHelper(options.relay), CLIENT_NAV_SHIM)
+      : shimScript(
+          base,
+          relayHelper(
+            typeof proxyPath === "function" ? "/api/proxy" : String(proxyPath),
+          ),
+        );
   if (/<head\b[^>]*>/i.test(text))
     text = text.replace(/<head\b[^>]*>/i, (tag) => tag + insert);
   else text = insert + text;
   return text;
+}
+
+function looksBlockedHtml(text) {
+  return BLOCKED_HTML.test(String(text || "").slice(0, 8192));
 }
 
 function textResponse(message, status, extra = {}) {
@@ -279,7 +443,7 @@ export function healthResponse() {
     JSON.stringify({
       ok: true,
       service: "lunar-relay",
-      version: 3,
+      version: 4,
       time: Date.now(),
     }),
     {
@@ -310,6 +474,48 @@ async function readText(response) {
   let text = await response.text();
   if (text.length > MAX_TEXT) throw new RelayError("Remote response is too large.", 502);
   return text;
+}
+
+function upstreamRequestHeaders(request, target) {
+  let headers = new Headers(),
+    incoming = request.headers,
+    accept = incoming.get("accept") || "",
+    declared = incoming.get("sec-fetch-dest") || "",
+    documentRequest =
+      request.method === "GET" &&
+      (/text\/html/i.test(accept) || /^(document|iframe)$/i.test(declared)),
+    dest = documentRequest
+      ? "document"
+      : /^[a-z-]{1,20}$/.test(declared)
+        ? declared
+        : "empty";
+  for (let [name, value] of incoming) {
+    if (SAFE_REQUEST_HEADERS.has(name.toLowerCase())) headers.set(name, value);
+  }
+  if (!headers.has("accept")) headers.set("accept", BROWSER_ACCEPT);
+  if (!headers.has("accept-language")) headers.set("accept-language", "en-US,en;q=0.9");
+  headers.set("user-agent", CHROME_UA);
+  headers.set("sec-ch-ua", '"Chromium";v="143", "Not A(Brand";v="24", "Google Chrome";v="143"');
+  headers.set("sec-ch-ua-mobile", "?0");
+  headers.set("sec-ch-ua-platform", '"Windows"');
+  headers.set("upgrade-insecure-requests", "1");
+  headers.set("sec-fetch-dest", dest);
+  headers.set(
+    "sec-fetch-mode",
+    dest === "document" || dest === "iframe"
+      ? "navigate"
+      : dest === "empty"
+        ? "cors"
+        : "no-cors",
+  );
+  headers.set(
+    "sec-fetch-site",
+    dest === "document" || dest === "iframe" ? "none" : "same-origin",
+  );
+  if (dest === "document" || dest === "iframe") headers.set("sec-fetch-user", "?1");
+  else headers.set("referer", target.origin + "/");
+  headers.delete("accept-encoding");
+  return headers;
 }
 
 function responseHeaders(upstream, options = {}) {
@@ -369,15 +575,6 @@ export async function handleProxy(request, options = {}) {
       return textResponse("Request body is too large.", 413);
     if (buffer.byteLength) body = buffer;
   }
-  let headers = new Headers();
-  for (let [name, value] of request.headers) {
-    if (SAFE_REQUEST_HEADERS.has(name.toLowerCase())) headers.set(name, value);
-  }
-  headers.set(
-    "user-agent",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-  );
-  headers.set("accept-encoding", "identity");
   let current = target,
     upstream = null;
   try {
@@ -385,7 +582,7 @@ export async function handleProxy(request, options = {}) {
       if (validateDns) await validateDns(current.hostname);
       upstream = await fetchImpl(current, {
         method,
-        headers,
+        headers: upstreamRequestHeaders(request, current),
         body,
         redirect: "manual",
       });
@@ -408,11 +605,23 @@ export async function handleProxy(request, options = {}) {
     return textResponse("Remote site could not be loaded.", 502);
   }
   if (!upstream) return textResponse("Remote site could not be loaded.", 502);
+  // A blocked upstream is a failed relay attempt, not a page. Report it with a
+  // distinct status and header so clients fail over to the next relay at once.
+  if (BLOCKED_STATUS.has(upstream.status))
+    return textResponse("Upstream blocked the relay.", 502, {
+      "x-lunar-blocked": "1",
+      "x-lunar-upstream-status": String(upstream.status),
+    });
   let headersOut = responseHeaders(upstream, options),
     type = upstream.headers.get("content-type") || "";
   try {
     if (method !== "HEAD" && /text\/html|application\/xhtml\+xml/i.test(type)) {
       let html = await readText(upstream);
+      if (looksBlockedHtml(html))
+        return textResponse("Upstream blocked the relay with a challenge page.", 502, {
+          "x-lunar-blocked": "1",
+          "x-lunar-upstream-status": String(upstream.status),
+        });
       return new Response(rewriteHtml(html, current.href, path), {
         status: upstream.status,
         headers: headersOut,
