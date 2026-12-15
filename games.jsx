@@ -39,7 +39,7 @@ import {
 import { h, Fragment } from "preact";
 import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import { full } from "./main";
-import { rewriteRelay, stealthBuild } from "./net.mjs";
+import { openProxiedTab, rewriteRelay, stealthBuild } from "./net.mjs";
 
 const additions = [
   ["hextris", "Hextris", "Puzzle", "https://hextris.io/"],
@@ -123,24 +123,16 @@ export default function Games({ page, p, update, hidden }) {
       );
   }, []);
 
-  /* Built-in arcade games come first, then the puzzle library, then web
-     games — so the first thing you see is games that literally play inside
-     Lunar, offline. */
+  /* The game list is the real web directory (1,500+ external games, routed
+     through the chained relay) plus the indie additions. No local mini-games. */
   const list = useMemo(
-    () =>
-      [
-        ...local.filter((x) => x.src),
-        ...local.filter((x) => !x.src),
-        ...web,
-        ...additions,
-      ].filter((x) => !hidden.includes(x.id)),
-    [local, web, additions, hidden],
+    () => [...web, ...additions].filter((x) => !hidden.includes(x.id)),
+    [web, additions, hidden],
   );
   const genres = useMemo(
     () => [
       ...new Set([
         "All",
-        "On Lunar",
         "Web",
         "Arcade",
         "Retro",
@@ -274,6 +266,11 @@ export default function Games({ page, p, update, hidden }) {
             >
               {play ? "Restart" : "Play"}
             </button>
+            {g.url && (
+              <button onClick={() => openProxiedTab(g.url)}>
+                Open in new tab (proxied)
+              </button>
+            )}
 
             <button
               onClick={() =>
@@ -471,7 +468,6 @@ export default function Games({ page, p, update, hidden }) {
         <div class="genre-strip">
           {[
             "All",
-            "On Lunar",
             "Two-player",
             "Sports",
             "Racing",

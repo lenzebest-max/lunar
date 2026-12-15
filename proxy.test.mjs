@@ -197,8 +197,10 @@ for (let bad of [
 ])
   assert.throws(() => targetFromRequest(bad));
 
-// Built-in pool keeps the Worker first and carries the verified free providers.
-assert.equal(PUBLIC_RELAYS[0].id, "lunar-worker");
+// Built-in pool starts with the double-hop study front and carries the
+// Worker plus the verified free providers.
+assert.equal(PUBLIC_RELAYS[0].id, "front-notes");
+assert(PUBLIC_RELAYS.some((relay) => relay.id === "lunar-worker"));
 for (let id of ["cors-dev", "allorigins-raw", "cors-eu-org", "reef-proxy", "jina-reader", "urltomarkdown", "google-translate"])
   assert(PUBLIC_RELAYS.some((relay) => relay.id === id), "missing relay " + id);
 assert.equal(

@@ -300,7 +300,7 @@ if (existsSync("dist/index.html")) {
     );
     let app = await waitForAppFrame(page);
     assert(app, "launcher iframe did not navigate to worker shell");
-    assert.match(await app.title(), /LUNAR|EpicCare Link/);
+    assert.match(await app.title(), /LUNAR|EpicCare Link|Geography Notes/);
     let controlled = await page.evaluate(() => !!navigator.serviceWorker.controller);
     assert(controlled, "service worker controls the launcher");
     console.log("kit e2e: launcher + service worker mirror OK");

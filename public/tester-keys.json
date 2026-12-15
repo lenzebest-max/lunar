@@ -1,0 +1,29 @@
+{
+  "note": "Seeded tester keys. Generate your own in Bypass -> Tester keys.",
+  "keys": [
+    {
+      "key": "LUNAR-T0G4C-4CA084468B-7881DA6F",
+      "tier": "T",
+      "days": 90,
+      "label": "Public tester"
+    },
+    {
+      "key": "LUNAR-T0G4C-E695457F60-14639301",
+      "tier": "T",
+      "days": 90,
+      "label": "Classroom tester"
+    },
+    {
+      "key": "LUNAR-B0G6U-80A6E84EBA-B429F807",
+      "tier": "B",
+      "days": 180,
+      "label": "Builder invite"
+    },
+    {
+      "key": "LUNAR-O0GBZ-4B2934795F-C87A52CF",
+      "tier": "O",
+      "days": 365,
+      "label": "Operator seed"
+    }
+  ]
+}

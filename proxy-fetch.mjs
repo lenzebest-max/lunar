@@ -3,6 +3,8 @@
 // relay and returns a sandboxed response. It is intentionally a best-effort
 // renderer, not a browser engine.
 
+import { cleanTrackers } from "./trackers.mjs";
+
 const MAX_TEXT = 8 * 1024 * 1024;
 const MAX_BODY = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 8;
@@ -206,10 +208,21 @@ function decodeEntities(value) {
     .replace(/&#39;/g, "'");
 }
 
-function proxierFor(proxyPath) {
+function encodeBase64Url(text) {
+  let bytes = new TextEncoder().encode(String(text)),
+    binary = "";
+  for (let i = 0; i < bytes.length; i += 8192)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function proxierFor(proxyPath, encoded = false) {
   if (typeof proxyPath === "function") return proxyPath;
   let base = String(proxyPath || "/api/proxy");
-  return (href) => base + "?url=" + encodeURIComponent(href);
+  return encoded
+    ? (href) =>
+        base + (base.includes("?") ? "&" : "?") + "b64=" + encodeBase64Url(href)
+    : (href) => base + "?url=" + encodeURIComponent(href);
 }
 
 function proxyFor(value, base, proxier) {
@@ -225,8 +238,8 @@ function proxyFor(value, base, proxier) {
   }
 }
 
-export function rewriteCss(css, base, proxyPath = "/api/proxy") {
-  let proxier = proxierFor(proxyPath),
+export function rewriteCss(css, base, proxyPath = "/api/proxy", encoded = false) {
+  let proxier = proxierFor(proxyPath, encoded),
     text = String(css);
   text = text.replace(
     /url\(\s*(['"]?)([^)'"\s][^)'"\r\n]*?)\1\s*\)/gi,
@@ -295,12 +308,18 @@ function safeJson(value) {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
-function relayHelper(proxyPath) {
+function relayHelper(proxyPath, encoded = false) {
+  let enc = encoded
+    ? "function e(s){try{var b=new TextEncoder().encode(s),n='';for(var i=0;i<b.length;i++)n+=String.fromCharCode(b[i]);return btoa(n).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')}catch(x){return encodeURIComponent(s)}}" +
+      "function out(h){return P+'?b64='+e(h)}"
+    : "function out(h){return P+'?url='+encodeURIComponent(h)}";
   return (
     "var P=" +
     safeJson(proxyPath) +
     ";" +
-    "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;if(s.indexOf(P+'?')===0)return s;var x=new URL(s,B);if(!/^https?:$/.test(x.protocol))return u;return P+'?url='+encodeURIComponent(x.href)}catch(e){return u}}"
+    enc +
+    ";" +
+    "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;if(s.indexOf(P+'?')===0)return s;var x=new URL(s,B);if(!/^https?:$/.test(x.protocol))return u;return out(x.href)}catch(e){return u}}"
   );
 }
 
@@ -337,8 +356,19 @@ function shimScript(base, helper, extra = "") {
 }
 
 export function rewriteHtml(html, base, proxyPath = "/api/proxy", options = {}) {
-  let proxier = proxierFor(proxyPath),
+  let encoded = !!options.encodeTargets,
+    proxier = proxierFor(proxyPath, encoded),
     text = String(html);
+  // Tracker termination: advertising, analytics and filter telemetry tags are
+  // removed before URLs are rewritten so they never reach the visitor.
+  if (options.blockTrackers !== false) {
+    const cleaned = cleanTrackers(text, base, options.onTracker, options.extraTrackers);
+    text = cleaned.html;
+    if (options.stats) {
+      options.stats.trackersRemoved = cleaned.removed;
+      options.stats.trackerHosts = cleaned.hosts;
+    }
+  }
   text = text.replace(/<base\b[^>]*>/gi, "");
   // Rewritten scripts and styles no longer match upstream SRI hashes.
   text = text.replace(/<[a-z][^<>]*>/gi, (tag) =>
@@ -414,6 +444,7 @@ export function rewriteHtml(html, base, proxyPath = "/api/proxy", options = {}) 
           base,
           relayHelper(
             typeof proxyPath === "function" ? "/api/proxy" : String(proxyPath),
+            encoded,
           ),
         );
   if (/<head\b[^>]*>/i.test(text))
@@ -622,17 +653,20 @@ export async function handleProxy(request, options = {}) {
           "x-lunar-blocked": "1",
           "x-lunar-upstream-status": String(upstream.status),
         });
-      return new Response(rewriteHtml(html, current.href, path), {
+      return new Response(rewriteHtml(html, current.href, path, options), {
         status: upstream.status,
         headers: headersOut,
       });
     }
     if (method !== "HEAD" && /text\/css/i.test(type)) {
       let css = await readText(upstream);
-      return new Response(rewriteCss(css, current.href, path), {
-        status: upstream.status,
-        headers: headersOut,
-      });
+      return new Response(
+        rewriteCss(css, current.href, path, !!(options && options.encodeTargets)),
+        {
+          status: upstream.status,
+          headers: headersOut,
+        },
+      );
     }
   } catch (error) {
     return textResponse(error.message || "Remote response failed.", 502);

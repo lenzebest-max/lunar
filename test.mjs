@@ -64,9 +64,9 @@ try {
   );
   assert.equal(
     await p.evaluate(
-      () => JSON.parse(localStorage["lunar.proxy.v2"] || "{}").active,
+      () => JSON.parse(localStorage["lunar.proxy.v3"] || "{}").active,
     ),
-    "lunar-worker-b64",
+    "front-notes",
     "free built-in relay is active on first visit",
   );
   await p.setViewportSize({ width: 390, height: 844 });
@@ -95,7 +95,32 @@ try {
   await p.keyboard.press("Alt+H");
   await p.locator(".hospital").waitFor();
   await enterSite();
-  await p.evaluate(() => (window.open = (u) => (window.dest = u)));
+  await p.evaluate(() => {
+    window.dest = null;
+    window.open = (u) => {
+      if (u !== "about:blank") {
+        window.dest = u;
+        return null;
+      }
+      // The app cloaks external launches in an about:blank tab and mounts the
+      // relayed destination in an iframe; emulate that popup document.
+      return {
+        document: {
+          title: "",
+          documentElement: { style: {} },
+          body: {
+            style: {},
+            appendChild(node) {
+              window.dest = node.src;
+            },
+          },
+          createElement() {
+            return { src: "", style: {}, setAttribute() {} };
+          },
+        },
+      };
+    };
+  });
   for (let [name, base] of Object.entries({
     DuckDuckGo: "https://duckduckgo.com/?q=",
     Brave: "https://search.brave.com/search?q=",
@@ -122,9 +147,19 @@ try {
           if (encoded)
             return new TextDecoder().decode(
               Uint8Array.from(
-                atob(encoded.replaceAll("-", "+").replaceAll("_", "/")),
+                atob(
+                  encoded
+                    .replaceAll("-", "+")
+                    .replaceAll("_", "/")
+                    .padEnd(Math.ceil(encoded.length / 4) * 4, "="),
+                ),
                 (c) => c.charCodeAt(0),
               ),
+            );
+          const hex = url.searchParams.get("hex");
+          if (hex)
+            return new TextDecoder().decode(
+              Uint8Array.from(hex.match(/../g).map((h) => parseInt(h, 16))),
             );
           if (url.pathname === "/api/proxy")
             return url.searchParams.get("url") || "";
@@ -156,21 +191,25 @@ try {
   await p.keyboard.press("/");
   await p.locator("section .search input").waitFor();
   await nav("Games");
-  await p.getByText("Bridges").first().waitFor();
+  await p.locator(".game").first().waitFor();
   await shot("games");
-  await click("Bridges");
-  await click("♡ Favorite");
-  await click("Play");
-  await p.frameLocator("iframe").locator("canvas").first().waitFor();
-  await shot("play");
-  await nav("Favorites");
-  await click("Bridges");
-  await click("← Library");
-  await nav("Games");
-  const tabsBeforeGame = p.context().pages().length;
   await p.getByLabel("Find game").fill("Basket Random");
   await p.locator(".game .poster.art img.game-icon").first().waitFor();
   await click("Basket Random");
+  await p.getByRole("button", { name: /Favorite$/ }).click();
+  await click("Play");
+  await p.locator("iframe.web-play").waitFor();
+  await shot("play");
+  await nav("Favorites");
+  await p.getByText("Basket Random").first().waitFor();
+  await p.getByText("Basket Random").first().click();
+  await p.getByRole("button", { name: /Library$/ }).click();
+  await nav("Games");
+  await p.getByLabel("Find game").fill("Basket Random");
+  await p.locator(".game .poster.art img.game-icon").first().waitFor();
+  const tabsBeforeGame = p.context().pages().length;
+  await click("Basket Random");
+  await p.locator(".game-detail, iframe.web-play, button").first().waitFor();
   await click("Play");
   await p.locator("iframe.web-play").waitFor();
   assert.equal(p.context().pages().length, tabsBeforeGame);

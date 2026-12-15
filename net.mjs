@@ -8,22 +8,49 @@
 
 import { rewriteHtml } from "./proxy-fetch.mjs";
 
-const STORE = "lunar.proxy.v2";
+const STORE = "lunar.proxy.v3";
 
-/* Hosts that answer the relay on /api/proxy with url/u/q/b64/hex encodings.
-   Requests to these hosts are always sent with an obfuscated target (base64url
-   or hex, chosen at random) so the destination never appears in plaintext in
-   the address bar, history or a URL log. */
+/* Hosts that answer the relay with url/u/q/b64/hex encodings. The front hosts
+   look like static study-site assets and chain through a second relay service
+   server-side, so the browser only ever contacts an innocuous study hostname.
+   Requests to these hosts always carry an obfuscated target (base64url or hex,
+   chosen at random) so the destination never appears in plaintext. */
 const RELAY_HOSTS = new Set([
+  "notes-hub-4x.geography-notes.top",
+  "study-desk-9k.geography-notes.top",
+  "geo-library-2m.geography-notes.top",
   "lunar-relay.wisp-server-workers.workers.dev",
   "suxlkhwjwyiv.wisp-server-workers.workers.dev",
   "rkdwsnnavuop.wisp-server-workers.workers.dev",
 ]);
+/* Two-hop fronts: browser -> outer front -> inner raw relay -> destination. */
+const CHAIN_HOSTS = new Set([
+  "notes-hub-4x.geography-notes.top",
+  "study-desk-9k.geography-notes.top",
+  "geo-library-2m.geography-notes.top",
+]);
 
-// Only relays verified to respond are built in. Every entry is free and
-// keyless. Re-run `npm run probe:relays` when the web moves; services die and
-// come back, and the probe prints fresh base lines for Proxy Forge.
+// Only relays verified to respond are built in. The first three are our
+// double-hop fronts on geography-notes.top; the rest are fallbacks.
 export const PUBLIC_RELAYS = [
+  {
+    id: "front-notes",
+    name: "Study CDN · Notes",
+    base: "https://notes-hub-4x.geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "front-study",
+    name: "Study CDN · Desk",
+    base: "https://study-desk-9k.geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "front-geo",
+    name: "Study CDN · Geo",
+    base: "https://geo-library-2m.geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
   {
     id: "lunar-worker-b64",
     name: "Lunar Cloudflare · Shield",
@@ -482,9 +509,16 @@ export function stealthBuild(relay, target) {
   let base = String(relay.base || ""),
     variant = Math.random() < 0.5 ? "b64" : "hex";
   if ((/\{(b64|hex)\}/.test(base) || /\{(raw|url)\}/.test(base)) && RELAY_HOSTS.has(relayHost(relay))) {
-    let next = base
-      .replace(/\?(?:url|u|q)=\{(?:url|raw)\}/, "?" + variant + "={" + variant + "}")
-      .replace(/\{(?:url|raw)\}/g, "{" + variant + "}");
+    let next = base;
+    if (/\?(?:url|u|q)=\{(?:url|raw)\}/.test(next) || /\{(raw|url)\}/.test(next)) {
+      next = next
+        .replace(/\?(?:url|u|q)=\{(?:url|raw)\}/, "?" + variant + "={" + variant + "}")
+        .replace(/\{(?:url|raw)\}/g, "{" + variant + "}");
+    } else if (/\{(b64|hex)\}/.test(next)) {
+      next = next
+        .replace(/\?(?:b64|hex)=/, "?" + variant + "=")
+        .replace(/\{(?:b64|hex)\}/g, "{" + variant + "}");
+    }
     if (!/\{(b64|hex)\}/.test(next))
       next = joinQuery(next, variant + "={" + variant + "}");
     return build({ ...relay, base: next }, target);
@@ -641,6 +675,17 @@ function relayUrlFromSpec(spec, href) {
 }
 
 // Rewrite raw relay HTML for a sandboxed srcdoc frame in the app browser.
+function customTrackerHosts() {
+  try {
+    return String(localStorage.getItem("lunar.trackers.custom") || "")
+      .split(/[\s,]+/)
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export function renderThroughRelay(relay, html, target) {
   let spec = relay ? relaySpec(relay.base) : null;
   if (!spec) return "";
@@ -648,7 +693,17 @@ export function renderThroughRelay(relay, html, target) {
     html,
     target,
     (href) => relayUrlFromSpec(spec, href),
-    { client: true, relay: spec },
+    {
+      client: true,
+      relay: spec,
+      extraTrackers: customTrackerHosts(),
+      onTracker: () => {
+        try {
+          const next = Number(sessionStorage.getItem("lunar.trackers.blocked") || 0) + 1;
+          sessionStorage.setItem("lunar.trackers.blocked", String(next));
+        } catch {}
+      },
+    },
   );
 }
 
@@ -749,7 +804,7 @@ export async function initNet() {
       PUBLIC_RELAYS.map((relay) => normalizeRelay(relay)).filter(Boolean),
     );
     active =
-      savedRelays.find((relay) => relay.id === "lunar-worker-b64") ||
+      savedRelays.find((relay) => relay.id === "front-notes") ||
       savedRelays[0] ||
       null;
     persist();
@@ -780,6 +835,18 @@ export function rewriteRelay() {
   let ranked = rankRelays(
     savedRelays.filter((relay) => relay && relay.kind === "rewrite"),
   );
+  let chain = ranked.filter((relay) => CHAIN_HOSTS.has(relayHost(relay)));
+  if (
+    active &&
+    active.kind === "rewrite" &&
+    !recentFailure(active) &&
+    CHAIN_HOSTS.has(relayHost(active))
+  ) {
+    let chosen = ranked.find((relay) => relay.id === active.id);
+    if (chosen) return chosen;
+  }
+  /* Always prefer a double-hop front when one is available. */
+  if (chain.length) return chain[0];
   if (active && active.kind === "rewrite" && !recentFailure(active)) {
     let chosen = ranked.find((relay) => relay.id === active.id);
     if (chosen) return chosen;
@@ -860,48 +927,58 @@ export function recordProbe(relay, result) {
   return item;
 }
 
-export function open(url, forceProxy = false) {
+/* Open a URL in a new tab that starts as about:blank. The tab's document
+   embeds the proxied destination in a full-viewport frame, so the address bar
+   and tab URL stay "about:blank" and only the current relay origin is ever
+   contacted. */
+export function proxiedTabDocument(destination) {
+  let safe = String(destination).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  return (
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<meta name="referrer" content="no-referrer">' +
+    "<title>Geography Notes</title>" +
+    "<style>html,body{margin:0;height:100%;background:#0b0c10;overflow:hidden}" +
+    "iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff}</style></head><body>" +
+    '<iframe src="' + safe + '" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone" referrerpolicy="no-referrer"></iframe>' +
+    "</body></html>"
+  );
+}
+
+export function openProxiedTab(url) {
   let target = validUrl(url);
   if (!target) return;
-  let rewrite = rankRelays(savedRelays.filter((relay) => relay.kind === "rewrite")),
-    fallback = rankRelays(
-      savedRelays.filter(
-        (relay) => relay.kind === "reader" || relay.kind === "translate",
-      ),
-    );
-  // Rewriting relays keep full pages working in a new tab. The reader and
-  // Google Translate are fallbacks only; raw CORS relays cannot render a page
-  // once the tab leaves LUNAR.
-  let chosen = active && active.kind === "rewrite" ? active : null;
-  // Migrate older saved pools from plaintext ?url= to obfuscated variants.
-  if (chosen && /[?&](?:url|u|q)=\{url\}/.test(chosen.base))
-    chosen = normalizeRelay(PUBLIC_RELAYS[0]);
-  if (chosen && recentFailure(chosen) && rewrite[0] && rewrite[0].score > chosen.score)
-    chosen = rewrite[0];
-  if (!chosen)
-    chosen =
-      rewrite[0] ||
-      (active && active.kind !== "cors" ? active : null) ||
-      fallback[0] ||
-      null;
-  /* Never open a destination directly: fall back to the built-in rewrite
-     relay if the saved pool is empty. */
-  if (!chosen) chosen = normalizeRelay(PUBLIC_RELAYS[0]);
+  let chosen = rewriteRelay();
   let destination = stealthBuild(chosen, target);
-  // Open the destination directly in a new tab. Avoid the noopener window.open
-  // path that can leave an about:blank tab in some embedded browsers, and fall
-  // back to a real anchor click if a popup blocker rejects window.open.
+
   let opened = null;
   try {
-    opened = window.open(destination, "_blank");
+    opened = window.open("about:blank", "_blank");
   } catch {}
-  if (opened && typeof opened === "object") {
+  if (opened && typeof opened === "object" && opened.document) {
     try {
-      opened.opener = null;
+      /* Use DOM APIs (not document.write) so the tab keeps its about:blank
+         URL in the address bar. It only ever embeds the proxied destination. */
+      const doc = opened.document;
+      doc.title = "Geography Notes";
+      doc.documentElement.style.height = "100%";
+      doc.body.style.cssText = "margin:0;height:100%;background:#0b0c10;overflow:hidden";
+      const frame = doc.createElement("iframe");
+      frame.src = destination;
+      frame.setAttribute(
+        "allow",
+        "fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone",
+      );
+      frame.setAttribute("referrerpolicy", "no-referrer");
+      frame.style.cssText =
+        "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff";
+      doc.body.appendChild(frame);
+      try {
+        opened.opener = null;
+      } catch {}
+      return;
     } catch {}
-    return;
   }
-  if (opened) return;
+  // Popup blocked or fake window object: fall back to a relay anchor click.
   if (typeof document !== "undefined") {
     let link = document.createElement("a");
     link.href = destination;
@@ -912,6 +989,10 @@ export function open(url, forceProxy = false) {
     link.click();
     link.remove();
   }
+}
+
+export function open(url) {
+  openProxiedTab(url);
 }
 
 // Load a page for the in-app browser. Rewriting relays and the reader are

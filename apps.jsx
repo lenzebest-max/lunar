@@ -1,4 +1,5 @@
 import {MusicSearch} from "./lunar-hub";
+import ProMusic from "./pro-music";
 import { h, Fragment } from "preact";
 import { useState, useRef, useEffect } from "preact/hooks";
 import { I, download, external } from "./main";
@@ -113,6 +114,7 @@ export default function Tool({ app, p, update, priv }) {
     return (
       <>
         {app==="Music" && <MusicSearch/>}
+        {app==="Music" && <ProMusic/>}
         <input
           type="file"
           accept={app === "Music" ? "audio/*" : undefined}

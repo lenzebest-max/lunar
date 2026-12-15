@@ -11,3 +11,8 @@ compatibility_date = "2026-12-14"
 
 [observability]
 enabled = true
+
+# Public community server directory (/api/servers).
+[[kv_namespaces]]
+binding = "LUNAR_SERVERS"
+id = "ddd7b46ed8fd41e19b6c510181b0e907"

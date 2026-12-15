@@ -1,0 +1,172 @@
+{
+  "updated": "2026-12-15",
+  "servers": [
+    {
+      "id": "official-lunar-relay",
+      "name": "Lunar Relay · Primary",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+      "health": "https://lunar-relay.wisp-server-workers.workers.dev/__lunar/health",
+      "description": "Official Cloudflare Worker relay with tracker termination, URL rewriting and base64/hex endpoint aliases.",
+      "tags": [
+        "official",
+        "cloudflare",
+        "worker"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-study-notes",
+      "name": "Study CDN · Notes",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://notes-hub-4x.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://notes-hub-4x.geography-notes.top/",
+      "description": "Static-looking study CDN front that chains to the relay service server-side.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-study-desk",
+      "name": "Study CDN · Desk",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://study-desk-9k.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://study-desk-9k.geography-notes.top/",
+      "description": "Second study-themed relay front. Rotate between fronts when one hostname is filtered.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-study-geo",
+      "name": "Study CDN · Geo",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://geo-library-2m.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://geo-library-2m.geography-notes.top/",
+      "description": "Third study-themed relay front.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-cloud-2",
+      "name": "Cloud Relay 2",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+      "health": "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/__lunar/health",
+      "description": "Secondary Cloudflare Worker relay for failover.",
+      "tags": [
+        "official",
+        "cloudflare",
+        "failover"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-cloud-3",
+      "name": "Cloud Relay 3",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://rkdwsnnavuop.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+      "health": "https://rkdwsnnavuop.wisp-server-workers.workers.dev/__lunar/health",
+      "description": "Tertiary Cloudflare Worker relay for failover.",
+      "tags": [
+        "official",
+        "cloudflare",
+        "failover"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-site-mirror",
+      "name": "Lunar on GitHub Pages",
+      "kind": "mirror",
+      "region": "Global",
+      "url": "https://lenzebest-max.github.io/lunar/",
+      "description": "Primary static mirror of the Lunar app.",
+      "tags": [
+        "official",
+        "mirror",
+        "github-pages"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "community-allorigins",
+      "name": "AllOrigins Raw",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://api.allorigins.win/raw?url={url}",
+      "description": "Free public CORS relay. Raw HTML is rewritten client-side with tracker termination.",
+      "tags": [
+        "public",
+        "cors"
+      ],
+      "owner": "community",
+      "relayKind": "cors"
+    },
+    {
+      "id": "community-cors-dev",
+      "name": "cors.dev",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://proxy.cors.dev/?url={url}",
+      "description": "Public CORS proxy used as a raw fallback in Lunar's relay pool.",
+      "tags": [
+        "public",
+        "cors"
+      ],
+      "owner": "community",
+      "relayKind": "cors"
+    },
+    {
+      "id": "community-reef",
+      "name": "Reef Proxy",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://reef-proxy.onrender.com/get?url={url}",
+      "description": "Public CORS proxy hosted on Render.",
+      "tags": [
+        "public",
+        "cors"
+      ],
+      "owner": "community",
+      "relayKind": "cors"
+    },
+    {
+      "id": "community-jina",
+      "name": "Jina Reader",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://r.jina.ai/{raw}",
+      "description": "Reader-mode relay that returns clean text for blocked pages.",
+      "tags": [
+        "public",
+        "reader"
+      ],
+      "owner": "community",
+      "relayKind": "reader"
+    }
+  ]
+}

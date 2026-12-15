@@ -1,5 +1,6 @@
 ﻿import { h, Fragment } from "preact";
 import { useState, useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import GeForceNow from "./gfn";
 
 function useClock() {
   const [now, set] = useState(new Date());
@@ -244,15 +245,13 @@ export function Entertainment() {
     <>
       <div class="cloud-banner">
         <small>CLOUD GAMING</small>
-        <h2>GeForce NOW</h2>
-        <p>Stream your library with your NVIDIA account.</p>
-        <a
-          href="https://play.geforcenow.com/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Launch GeForce NOW ↗
-        </a>
+        <h2>GeForce NOW · native integration</h2>
+        <p>
+          Stream your library with your NVIDIA account. LUNAR can hand off to the
+          native desktop client, open a game's deep link through the relay, or
+          generate a native launcher shortcut.
+        </p>
+        <GeForceNow />
       </div>
       <input
         type="search"

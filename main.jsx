@@ -51,7 +51,11 @@ import {
   Hash,
   Send,
   Smile,
+  Wifi,
+  Server,
+  KeyRound,
 } from "lucide";
+import { testerFromUrl, verifyTesterKey } from "./tester-keys.mjs";
 import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
@@ -69,7 +73,11 @@ const Profiles = lazy(() => import("./profiles")),
   Games = lazy(() => import("./games")),
   Browser = lazy(() => import("./browser")),
   Forge = lazy(() => import("./forge")),
-  Chat = lazy(() => import("./chat"));
+  Chat = lazy(() => import("./chat")),
+  Bypass = lazy(() => import("./bypass")),
+  GameTools = lazy(() => import("./gaming")),
+  Network = lazy(() => import("./network")),
+  Servers = lazy(() => import("./servers"));
 const icons = {
   Home: House,
   Search,
@@ -122,6 +130,9 @@ const icons = {
   Send,
   Smile,
   Menu,
+  Wifi,
+  Server,
+  KeyRound,
 };
 export function I({ n, size = 20 }) {
   return (
@@ -202,6 +213,10 @@ const extras = [
 {page:"Dashboard",title:"Dashboard",icon:"Calendar",description:"Weather, calendar, reminders and focus"},
 {page:"Entertainment",title:"Entertainment",icon:"Netflix",description:"Cloud gaming, streaming and web apps"},
 {page:"Markets",title:"Markets",icon:"Star",description:"Crypto prices and charts"},
+  {page:"Bypass",title:"Bypass",icon:"Shield",description:"Filters, monitoring, trackers, stealth links and keys"},
+  {page:"Game tools",title:"Game tools",icon:"Gamepad2",description:"Kahoot lobby bots, Blooket gold and auto answers"},
+  {page:"Network",title:"Network & casting",icon:"Wifi",description:"Scan devices and cast to projectors or SmartBoards"},
+  {page:"Community",title:"Community servers",icon:"Server",description:"Public relays, mirrors, rooms and game servers"},
   {page:"Screen mirror",icon:"Maximize",title:"Screen mirror",description:"Preview a screen, window or tab locally"},
   {page:"Site links",icon:"Link",title:"Site links",description:"Copy Lunar addresses"},
   {page:"Feature requests",icon:"Discord",title:"Feature requests",description:"Suggest an idea or review public issues"},
@@ -570,7 +585,9 @@ function Main() {
     [menuQuery, setMenuQuery] = useState("");
   let input = useRef(),
     menuInput = useRef(),
-    drag = useRef();
+    drag = useRef(),
+    cloakRef = useRef(p);
+  cloakRef.current = p;
   function update(change) {
     set((old) => ({
       ...old,
@@ -621,6 +638,9 @@ function Main() {
       if (on) {
         document.title = "Geography Notes | Study Guides, Quizzes & Map Skills";
         if (icon) icon.setAttribute("href", "./geo.svg");
+      } else if (cloakRef.current.tabCloakTitle) {
+        document.title = cloakRef.current.tabCloakTitle;
+        if (icon) icon.setAttribute("href", cloakRef.current.tabCloakIcon || "./geo.svg");
       } else {
         document.title = "LUNAR";
         if (icon) icon.setAttribute("href", "./moon.svg");
@@ -636,6 +656,39 @@ function Main() {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+  useEffect(() => {
+    if (document.hidden) return;
+    const icon = document.querySelector('link[rel="icon"]');
+    if (p.tabCloakTitle) {
+      document.title = p.tabCloakTitle;
+      if (icon) icon.setAttribute("href", p.tabCloakIcon || "./geo.svg");
+    }
+  }, [p.tabCloakTitle, p.tabCloakIcon]);
+  useEffect(() => {
+    const key = testerFromUrl(location.href);
+    if (!key) return;
+    verifyTesterKey(key).then((check) => {
+      if (check.valid) {
+        update({
+          tester: {
+            key: check.key,
+            tier: check.tier,
+            tierLabel: check.tierLabel,
+            expiresAt: check.expiresAt,
+          },
+        });
+      }
+      try {
+        const url = new URL(location.href);
+        url.searchParams.delete("tester");
+        const hash = url.hash
+          .replace(/([#&])tester=[^&]*/i, "$1")
+          .replace(/^#&/, "#")
+          .replace(/[#&]+$/, "");
+        history.replaceState({}, "", url.pathname + url.search + hash);
+      } catch {}
+    });
   }, []);
   /* Proxy routing is always on: every page, game and external link goes
      through the relay pool. There is no direct fallback switch. */
@@ -926,6 +979,19 @@ function Main() {
             {account?.name || "Sign in"}
           </button>
         )}
+        {p.tester && (
+          <span
+            class="badge tester-badge"
+            title={
+              "Tester access · " +
+              (p.tester.tierLabel || p.tester.tier) +
+              " · expires " +
+              new Date(p.tester.expiresAt).toLocaleDateString()
+            }
+          >
+            Tester · {p.tester.tierLabel || p.tester.tier}
+          </span>
+        )}
         <button
           class="ghostbtn on"
           aria-label="Proxy routing always on"
@@ -953,7 +1019,7 @@ function Main() {
       {(home || minimized) && (
         <main style={{ zoom: p.scale / 100 }}>
           {p.desktop && <div class="desktop-icons">
-            {["Dashboard","Games","Browser","Apps","Chat","Music","Markets","Entertainment","Screen mirror","Site links","Feature requests","Customize"].map(n=>{
+            {["Dashboard","Games","Browser","Apps","Chat","Music","Markets","Entertainment","Bypass","Game tools","Network","Community","Screen mirror","Site links","Feature requests","Customize"].map(n=>{
               const item=destinations.find(d=>d.page===n);
               return <button key={n} onClick={()=>nav(n)}><I n={item.icon} size={25}/>{n}</button>
             })}
@@ -1200,6 +1266,10 @@ function Main() {
             {page === "Browser" && <Browser go={nav} />}
             {page === "Proxy" && <Forge go={nav} recheck={recheck} />}
             {page === "Chat" && <Chat />}
+            {page === "Bypass" && <Bypass {...{ p, update, go: nav }} />}
+            {page === "Game tools" && <GameTools />}
+            {page === "Network" && <Network go={nav} />}
+            {page === "Community" && <Servers go={nav} p={p} />}
           </Suspense>
           {[
             "Preview",
