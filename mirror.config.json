@@ -1,6 +1,8 @@
 {
-  "site": "https://lenzebest-max.github.io/lunar/",
+  "site": "https://geography-notes.top/",
   "mirrors": [
+    "https://geography-notes.top/",
+    "https://www.geography-notes.top/",
     "https://lenzebest-max.github.io/lunar/"
   ],
   "relay": "https://lunar-relay.wisp-server-workers.workers.dev",

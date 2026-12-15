@@ -131,6 +131,14 @@ Run `node directory.mjs` and `node classify.mjs` in sequence to generate a candi
 
 The Worker must be redeployed once for the community registry: `npx wrangler deploy`. Optionally set a moderation key with `npx wrangler secret put REGISTRY_ADMIN`.
 
+### Cloudflare deployment (geography-notes.top)
+
+The site is also served by the `lunar-site` Cloudflare Worker with static assets. The custom domains `geography-notes.top` and `www.geography-notes.top` (zone `geography-notes.top`) and the matching Worker routes are attached to `lunar-site` in Cloudflare, so deploying a new version updates what the domain serves.
+
+- `npm run deploy:site` builds `dist/` and uploads it to `lunar-site` using `wrangler.site.toml`.
+- `npm run deploy:worker` updates `lunar-relay` (relay + community registry) using `wrangler.toml`.
+- `mirror.config.json` lists `https://geography-notes.top/` as the primary site and includes both Cloudflare hostnames and GitHub Pages as mirrors.
+
 ## Credits
 
 LUNAR's five original games accompany 40 puzzles by Simon Tatham and contributors. See [puzzle license](public/play/LICENCE), [compiled revision](public/play/version.txt) and [dependency notices](public/credits.txt). The earlier Noct portal inspired the entertainment sections. No Noct source or user database was imported.

@@ -1,0 +1,15 @@
+name = "lunar-site"
+compatibility_date = "2026-12-14"
+
+# Static LUNAR site, served by Cloudflare Workers static assets.
+# The custom domains geography-notes.top and www.geography-notes.top (zone:
+# geography-notes.top) and the matching Worker routes are attached to this
+# Worker in the Cloudflare dashboard.
+#
+#   npm run deploy:site
+#
+# builds dist/ and uploads a new version of the lunar-site Worker.
+[assets]
+directory = "./dist"
+html_handling = "auto-trailing-slash"
+not_found_handling = "single-page-application"

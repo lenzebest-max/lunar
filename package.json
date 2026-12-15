@@ -13,7 +13,9 @@
     "kit": "node make-kit.mjs",
     "test:mirrors": "node mirrors.test.mjs",
     "access": "node access.mjs",
-    "extended": "node extra.mjs"
+    "extended": "node extra.mjs",
+    "deploy:site": "npm run build && wrangler deploy -c wrangler.site.toml",
+    "deploy:worker": "wrangler deploy"
   },
   "license": "UNLICENSED",
   "type": "commonjs",
