@@ -1,0 +1,19 @@
+{
+  "site": "https://lenzebest-max.github.io/lunar/",
+  "mirrors": [
+    "https://lenzebest-max.github.io/lunar/"
+  ],
+  "relay": "https://lunar-relay.wisp-server-workers.workers.dev",
+  "repo": "lenzebest-max/lunar",
+  "ref": "main",
+  "buckets": [],
+  "cdnFiles": [],
+  "targets": [
+    "https://example.com/",
+    "https://en.wikipedia.org/wiki/Main_Page",
+    "https://duckduckgo.com/",
+    "https://www.google.com/"
+  ],
+  "relayLimit": 24,
+  "profile": "study"
+}

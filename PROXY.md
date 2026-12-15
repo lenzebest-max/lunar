@@ -194,6 +194,16 @@ network.
 - `npm run test:proxy` verifies the relay core, aliases, cloaking headers,
   blocked-upstream detection, client-side rewriting and the self-hosted server.
 
+## Mirrors, link farm and `/proxies/`
+
+The static site also ships `mirrors.mjs` / `make-kit.mjs`: a mirror kit
+generator (decoy launcher, SVG wrapper, service-worker mirror loader, iframe
+shell), S3 endpoint link multiplication, CDN mirror variants and a `/proxies/`
+link hub generated from `mirror.config.json` at build time. `npm run kit`
+writes the kit and `links.txt`; Proxy Forge has the same tools under
+**Mirror kit**. See [MIRRORS.md](MIRRORS.md) for exact deploy commands, decoy
+profiles and config fields.
+
 ## Relay API and limits
 
 The relay accepts `GET`, `HEAD`, `POST`, `PUT`, `PATCH` and `DELETE`, forwards a

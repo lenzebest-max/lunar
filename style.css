@@ -2593,19 +2593,22 @@ section.chat-section {
 .proxy-target-note {
   color: #9a9a9a;
 }
-.forge-advanced {
+.forge-advanced,
+.forge-mirror {
   margin: 22px 0 10px;
   padding: 14px 16px;
   border: 1px solid #ffffff16;
   border-radius: 16px;
   background: #ffffff05;
 }
-.forge-advanced summary {
+.forge-advanced summary,
+.forge-mirror summary {
   color: #ddd;
   font-weight: 600;
   cursor: pointer;
 }
-.forge-advanced[open] summary {
+.forge-advanced[open] summary,
+.forge-mirror[open] summary {
   margin-bottom: 14px;
 }
 .forge-simple .forge-status {

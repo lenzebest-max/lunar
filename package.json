@@ -10,6 +10,8 @@
     "relay": "node server.mjs",
     "test:proxy": "node proxy.test.mjs",
     "probe:relays": "node relay-probe.mjs",
+    "kit": "node make-kit.mjs",
+    "test:mirrors": "node mirrors.test.mjs",
     "access": "node access.mjs",
     "extended": "node extra.mjs"
   },

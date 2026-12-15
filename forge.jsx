@@ -12,8 +12,23 @@ import {
   probeCandidate,
   status,
 } from "./net.mjs";
+import {
+  S3_KEYS,
+  buildMirrorKit,
+  cdnMirrorVariants,
+  kitLinks,
+  listCloakProfiles,
+} from "./mirrors.mjs";
 
 const STORE = "lunar.forge.v1";
+
+function currentRoot() {
+  try {
+    return new URL("./", location.href).href;
+  } catch {
+    return "https://lenzebest-max.github.io/lunar/";
+  }
+}
 
 function readSettings() {
   try {
@@ -43,6 +58,25 @@ export default function Forge({ go, recheck }) {
     [count, setCount] = useState(saved.count || 24),
     [padding, setPadding] = useState(saved.padding || 2),
     [random, setRandom] = useState(!!saved.random),
+    [mirrorBases, setMirrorBases] = useState(
+      () =>
+        saved.mirrorBases ||
+        [
+          "https://lenzebest-max.github.io/lunar/",
+          currentRoot(),
+        ]
+          .filter((value, index, all) => all.indexOf(value) === index)
+          .join("\n"),
+    ),
+    [mirrorProfile, setMirrorProfile] = useState(saved.mirrorProfile || "study"),
+    [mirrorBucket, setMirrorBucket] = useState(saved.mirrorBucket || ""),
+    [mirrorRegion, setMirrorRegion] = useState(saved.mirrorRegion || "us-east-1"),
+    [mirrorRepo, setMirrorRepo] = useState(
+      saved.mirrorRepo || "lenzebest-max/lunar",
+    ),
+    [mirrorRef, setMirrorRef] = useState(saved.mirrorRef || "main"),
+    [mirrorLinks, setMirrorLinks] = useState(""),
+    [mirrorMessage, setMirrorMessage] = useState(""),
     [generating, setGenerating] = useState(false),
     [progress, setProgress] = useState({ done: 0, total: 0 }),
     [current, setCurrent] = useState(null),
@@ -58,8 +92,34 @@ export default function Forge({ go, recheck }) {
 
   useEffect(() => onNetChange(setNet), []);
   useEffect(() => {
-    saveSettings({ target, farm, prefix, count, padding, random });
-  }, [target, farm, prefix, count, padding, random]);
+    saveSettings({
+      target,
+      farm,
+      prefix,
+      count,
+      padding,
+      random,
+      mirrorBases,
+      mirrorProfile,
+      mirrorBucket,
+      mirrorRegion,
+      mirrorRepo,
+      mirrorRef,
+    });
+  }, [
+    target,
+    farm,
+    prefix,
+    count,
+    padding,
+    random,
+    mirrorBases,
+    mirrorProfile,
+    mirrorBucket,
+    mirrorRegion,
+    mirrorRepo,
+    mirrorRef,
+  ]);
 
   function generationRelays() {
     let defaults = defaultRelays(),
@@ -184,6 +244,50 @@ export default function Forge({ go, recheck }) {
       "Added " +
         generated.length +
         " relay hosts. Point wildcard DNS at the relay before generating.",
+    );
+  }
+
+  function generateMirrorLinks() {
+    let lines = [],
+      seen = new Set(),
+      add = (url) => {
+        if (seen.has(url)) return;
+        seen.add(url);
+        lines.push(url);
+      };
+    if (mirrorBucket.trim())
+      for (let item of kitLinks({
+        bucket: mirrorBucket.trim(),
+        region: mirrorRegion.trim() || "us-east-1",
+        keys: S3_KEYS,
+      }))
+        add(item.url);
+    if (mirrorRepo.trim())
+      for (let file of ["index.html", "index.svg", "logo.svg", "sw.js", "math.html"])
+        for (let item of cdnMirrorVariants({
+          repo: mirrorRepo.trim(),
+          ref: mirrorRef.trim() || "main",
+          file,
+        }))
+          add(item.url);
+    if (!lines.length) {
+      setMirrorLinks("");
+      setMirrorMessage("Enter a valid S3 bucket name or owner/repo to list links.");
+      return;
+    }
+    setMirrorLinks(lines.join("\n"));
+    setMirrorMessage("Generated " + lines.length + " mirror links.");
+  }
+
+  function downloadKitFile(name) {
+    let kit = buildMirrorKit({ mirrors: mirrorBases, profile: mirrorProfile });
+    if (!kit.files[name]) {
+      setMirrorMessage("Add at least one valid mirror base first.");
+      return;
+    }
+    download(kit.files[name], name);
+    setMirrorMessage(
+      "Downloaded " + name + " · decoy profile: " + kit.profile + ".",
     );
   }
 
@@ -450,6 +554,127 @@ export default function Forge({ go, recheck }) {
             Copy farm hosts
           </button>
         </div>
+      </details>
+
+      <details class="forge-mirror">
+        <summary>Mirror kit · link farm &amp; stealth wrapper</summary>
+        <p class="forge-note">
+          Generates a deployable decoy launcher, SVG wrapper, iframe shell and
+          service-worker mirror loader. Upload them to a static host or S3
+          bucket you own; the worker serves the LUNAR app from the first
+          reachable mirror base below. Download the files (or run
+          <code>npm run kit</code>) and list the resulting links here. Only
+          point these at infrastructure you control.
+        </p>
+        <div class="forge-grid">
+          <label class="forge-wide">
+            Mirror bases · one per line (built LUNAR app roots)
+            <textarea
+              aria-label="Mirror bases"
+              rows="3"
+              value={mirrorBases}
+              onInput={(event) => setMirrorBases(event.target.value)}
+              spellcheck={false}
+              placeholder={
+                "https://lenzebest-max.github.io/lunar/\nhttps://mirror.example.com/"
+              }
+            />
+          </label>
+          <label>
+            Decoy profile
+            <select
+              aria-label="Decoy profile"
+              value={mirrorProfile}
+              onChange={(event) => setMirrorProfile(event.currentTarget.value)}
+            >
+              {listCloakProfiles().map((item) => (
+                <option value={item.id}>
+                  {item.label} — {item.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            S3 bucket
+            <input
+              aria-label="S3 bucket"
+              value={mirrorBucket}
+              onInput={(event) => setMirrorBucket(event.target.value)}
+              placeholder="lunar-kit"
+              spellcheck={false}
+            />
+          </label>
+          <label>
+            S3 region
+            <input
+              aria-label="S3 region"
+              value={mirrorRegion}
+              onInput={(event) => setMirrorRegion(event.target.value)}
+              placeholder="us-east-1"
+              spellcheck={false}
+            />
+          </label>
+          <label>
+            GitHub repo for CDN links
+            <input
+              aria-label="CDN repo"
+              value={mirrorRepo}
+              onInput={(event) => setMirrorRepo(event.target.value)}
+              placeholder="owner/repo"
+              spellcheck={false}
+            />
+          </label>
+          <label>
+            Branch / tag
+            <input
+              aria-label="CDN ref"
+              value={mirrorRef}
+              onInput={(event) => setMirrorRef(event.target.value)}
+              placeholder="main"
+              spellcheck={false}
+            />
+          </label>
+        </div>
+        <div class="row wrap">
+          <button type="button" onClick={generateMirrorLinks}>
+            Generate mirror links
+          </button>
+          {["index.html", "index.svg", "sw.js", "math.html", "mirror.json"].map(
+            (name) => (
+              <button type="button" onClick={() => downloadKitFile(name)}>
+                Download {name}
+              </button>
+            ),
+          )}
+        </div>
+        {mirrorLinks && (
+          <label class="forge-wide">
+            Mirror links
+            <textarea
+              aria-label="Mirror links"
+              rows="6"
+              readOnly
+              value={mirrorLinks}
+              onFocus={(event) => event.currentTarget.select()}
+              spellcheck={false}
+            />
+          </label>
+        )}
+        {mirrorLinks && (
+          <div class="row wrap">
+            <button
+              type="button"
+              onClick={() => copy(mirrorLinks, "mirror links")}
+            >
+              Copy mirror links
+            </button>
+          </div>
+        )}
+        {mirrorMessage && (
+          <p class="forge-status" role="status">
+            {mirrorMessage}
+          </p>
+        )}
       </details>
 
       <p class="forge-note">

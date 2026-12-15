@@ -1204,6 +1204,14 @@ function Main() {
                     Proxied browser
                   </button>
                   <button onClick={() => nav("Proxy")}>Proxy Forge</button>
+                  <button
+                    onClick={() => {
+                      let target = new URL("proxies/", location.href).href;
+                      if (!window.open(target, "_blank")) location.href = target;
+                    }}
+                  >
+                    Proxies &amp; mirrors
+                  </button>
                   <button class="primary" onClick={() => nav("Proxy")}>
                     Generate proxy
                   </button>

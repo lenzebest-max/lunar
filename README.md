@@ -14,6 +14,8 @@ Use Node 24, npm and Chrome. Run `npm ci`, then `npm run dev`. For a production 
 - `npm run extended` exercises additional apps, arcade canvases, tabs, sharing and status. It prints provider responses for human inspection.
 - `npm run access` scans eight views (including Chat) with axe WCAG 2.0 and 2.1 A/AA tags. This does not replace manual checks.
 - `npm run test:proxy` checks relay URL parsing, variant generation, private-address blocking, HTML/CSS rewriting, the health endpoint and the self-hosted server. It does not need Chrome.
+- `npm run test:mirrors` checks the mirror kit generators, CLI output, and (with a built `dist`) a real Chrome run of the service-worker launcher, SVG wrapper, iframe shell and `/proxies/` hub.
+- `npm run probe:relays` re-tests 38 known free proxy services and prints working base lines. `npm run kit` writes a deployable mirror kit to `kit/`.
 - To target production, set LIVE to the full Pages URL including its trailing slash. `node providers.mjs` opens external providers separately. They may request human verification.
 - `node catalog.mjs` checks locally compiled games, writes catalog.json and review.json and refreshes covers by taking browser screenshots. The repository contains a working compiled release.
 
@@ -76,6 +78,22 @@ The startup clinical portal is a fake local screen shown for about one second.
 Click it or press Escape, Enter or Space to dismiss it early. Alt+H shows it
 again as a panic screen. Settings can replay it or turn it off. It is hidden
 when the operating system requests reduced motion.
+
+## Mirrors, link farm and /proxies/
+
+LUNAR can be fronted the same way public proxy networks spread their links:
+a decoy launcher page (`index.html`), an SVG wrapper (`index.svg`,
+`logo.svg`), an iframe shell (`math.html`) and a service worker (`sw.js`) that
+loads the real app from a mirror list. `npm run kit` or Proxy Forge → Mirror
+kit generates the files; upload them to a static host or S3 bucket you own.
+Each S3 object expands to six endpoint URLs, and CDN mirror variants cover
+jsDelivr, jsdmirror, jsd.onmicrosoft.cn, jsd.liiiu.cn, raw GitHub and
+raw.githack. The built site also serves a standalone `/proxies/` link hub
+generated from `mirror.config.json`: site mirrors, S3 endpoint links, CDN
+links, relay link variants, per-link Copy/Open and a reachability check. Open
+it from Settings → Network → Proxies & mirrors or `/proxies/` on any
+deployment. See [MIRRORS.md](MIRRORS.md) for the exact upload commands, decoy
+profiles and config fields. Deploy only to buckets and hostnames you control.
 
 ## Operations
 
