@@ -198,5 +198,104 @@
     "id": "untangle",
     "name": "Untangle",
     "desc": "Reposition the points so that the lines do not cross."
+  },
+  {
+    "id": "arcade-snake",
+    "name": "Snake",
+    "desc": "Eat apples and grow — do not hit the walls or yourself.",
+    "genre": "Arcade",
+    "icon": "🐍",
+    "src": "./arcade/snake.html",
+    "tags": [
+      "New"
+    ]
+  },
+  {
+    "id": "arcade-2048",
+    "name": "2048",
+    "desc": "Slide and merge matching tiles to reach 2048.",
+    "genre": "Puzzle",
+    "icon": "🔢",
+    "src": "./arcade/2048.html",
+    "tags": [
+      "New"
+    ]
+  },
+  {
+    "id": "arcade-breakout",
+    "name": "Breakout",
+    "desc": "Bounce the ball with the paddle and smash every brick.",
+    "genre": "Arcade",
+    "icon": "🧱",
+    "src": "./arcade/breakout.html",
+    "tags": [
+      "New"
+    ]
+  },
+  {
+    "id": "arcade-flappy",
+    "name": "Flappy",
+    "desc": "Tap to flap through the pipes without crashing.",
+    "genre": "Arcade",
+    "icon": "🐤",
+    "src": "./arcade/flappy.html",
+    "tags": [
+      "New"
+    ]
+  },
+  {
+    "id": "arcade-pong",
+    "name": "Pong",
+    "desc": "Classic paddle duel against the CPU. First to 7 wins.",
+    "genre": "Arcade",
+    "icon": "🏓",
+    "src": "./arcade/pong.html",
+    "tags": [
+      "New"
+    ]
+  },
+  {
+    "id": "arcade-tictactoe",
+    "name": "Tic-Tac-Toe",
+    "desc": "Beat the CPU or a friend at noughts and crosses.",
+    "genre": "Board",
+    "icon": "❌",
+    "src": "./arcade/tictactoe.html",
+    "tags": [
+      "New"
+    ]
+  },
+  {
+    "id": "arcade-memory",
+    "name": "Memory Match",
+    "desc": "Flip cards and find all eight pairs in as few moves as possible.",
+    "genre": "Puzzle",
+    "icon": "🧠",
+    "src": "./arcade/memory.html",
+    "tags": [
+      "New"
+    ]
+  },
+  {
+    "id": "arcade-minesweeper",
+    "name": "Minesweeper",
+    "desc": "Clear the board without detonating a hidden mine.",
+    "genre": "Puzzle",
+    "icon": "💣",
+    "src": "./arcade/minesweeper.html",
+    "tags": [
+      "New"
+    ]
+  },
+  {
+    "id": "arcade-connect4",
+    "name": "Connect Four",
+    "desc": "Drop discs and line up four in a row against the CPU.",
+    "genre": "Board",
+    "icon": "🔴",
+    "src": "./arcade/connect4.html",
+    "tags": [
+      "New"
+    ]
   }
 ]

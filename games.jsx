@@ -38,274 +38,32 @@ import {
 } from "lucide";
 import { h, Fragment } from "preact";
 import { useState, useEffect, useRef, useMemo } from "preact/hooks";
-import { full, external, I } from "./main";
-const originals = [
+import { full } from "./main";
+import { rewriteRelay, stealthBuild } from "./net.mjs";
+
+const additions = [
+  ["hextris", "Hextris", "Puzzle", "https://hextris.io/"],
+  ["astray", "Astray", "Arcade", "https://wwwtyro.github.io/Astray/"],
   [
-    "drive",
-    "Night Shift",
-    "Racing",
-    "Dodge traffic. Tap either side or use ← and → to steer.",
+    "clumsy-bird",
+    "Clumsy Bird",
+    "Arcade",
+    "https://ellisonleao.github.io/clumsy-bird/",
   ],
   [
-    "jump",
-    "Moonbound",
-    "Platformer",
-    "Leap over the spikes. Tap or press Space to jump.",
+    "radius-raid",
+    "Radius Raid",
+    "Action",
+    "https://jackrugile.github.io/radius-raid/",
   ],
-  [
-    "bat",
-    "Rebound",
-    "Sports",
-    "Return the ball. Touch to move or use ← and →.",
-  ],
-  [
-    "land",
-    "Soft Landing",
-    "Simulation",
-    "Hold Space or touch for thrust. Land below 35 px/s before fuel runs out.",
-  ],
-  [
-    "orbit-pairs",
-    "Orbit Pairs",
-    "Memory",
-    "Flip two tiles at a time. Match all six pairs in as few turns as possible.",
-  ],
-  [
-    "three",
-    "Eclipse",
-    "Two-player",
-    "Take turns placing moons. Make a row of three.",
-  ],
-].map(([id, name, genre, desc]) => ({ id, name, genre, desc }));
-function Pairs({ win }) {
-  const [deck] = useState(() => {
-    const cards = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6];
-    for (let i = cards.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [cards[i], cards[j]] = [cards[j], cards[i]];
-    }
-    return cards;
-  });
-  const [open, flip] = useState([]),
-    [found, match] = useState([]),
-    [turns, count] = useState(0);
-  useEffect(() => {
-    if (open.length !== 2) return;
-    const timer = setTimeout(() => flip([]), 750);
-    return () => clearTimeout(timer);
-  }, [open]);
-  function pick(i) {
-    if (open.length === 2) return;
-    if (!open.length) return flip([i]);
-    count(turns + 1);
-    if (deck[open[0]] !== deck[i]) return flip([...open, i]);
-    match([...found, ...open, i]);
-    flip([]);
-    if (found.length === 10) win(Math.max(1, 105 - turns));
-  }
-  return (
-    <>
-      <p role="status">
-        {found.length === 12
-          ? "All pairs matched!"
-          : "Pairs " + found.length / 2 + "/6"}{" "}
-        / Turns {turns}
-      </p>
-      <div class="pairs">
-        {deck.map((value, i) => {
-          const visible = found.includes(i) || open.includes(i);
-          return (
-            <button
-              aria-label={"Tile " + (i + 1) + (visible ? ", " + value : "")}
-              disabled={visible}
-              onClick={() => pick(i)}
-            >
-              {visible ? value : "?"}
-            </button>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-function Board({ win }) {
-  let [b, B] = useState(Array(9).fill("")),
-    move = b.filter(Boolean).length % 2 ? "○" : "●",
-    winner = ["012", "345", "678", "036", "147", "258", "048", "246"].find(
-      ([a, c, d]) => b[a] && b[a] === b[c] && b[a] === b[d],
-    );
-  return (
-    <>
-      <h3>
-        {winner
-          ? b[winner[0]] + " wins"
-          : b.every(Boolean)
-            ? "Draw"
-            : move + " to move"}
-      </h3>
-      <div class="board" style="grid-template-columns:repeat(3,1fr)">
-        {b.map((v, i) => (
-          <button
-            aria-label={"Cell " + i}
-            onClick={() => {
-              if (!winner && !v) {
-                let a = [...b];
-                a[i] = move;
-                B(a);
-              }
-            }}
-          >
-            {v}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-function Arcade({ id, win }) {
-  let ref = useRef();
-  useEffect(() => {
-    let c = ref.current,
-      g = c.getContext("2d"),
-      x = 200,
-      y = id === "land" ? 40 : 328,
-      v = 0,
-      z = 400,
-      a = 60,
-      b = 80,
-      vx = 2.6,
-      vy = 3,
-      down = {},
-      fuel = 100,
-      t = 0,
-      score = 0,
-      end = "",
-      frame,
-      last = 0;
-    function press(e) {
-      if (["ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
-        e.preventDefault();
-        down[e.code] = true;
-      }
-    }
-    function up(e) {
-      down[e.code] = false;
-    }
-    function touch(e) {
-      c.setPointerCapture(e.pointerId);
-      down.Space = true;
-      let left = e.offsetX < c.clientWidth / 2;
-      down.ArrowLeft = left;
-      down.ArrowRight = !left;
-    }
-    c.onpointerdown = touch;
-    c.onpointerup = c.onpointercancel = () => (down = {});
-    addEventListener("keydown", press);
-    addEventListener("keyup", up);
-    function rect(x, y, w, h, color = "white") {
-      g.fillStyle = color;
-      g.fillRect(x, y, w, h);
-    }
-    function draw(now) {
-      if (now - last < 15) {
-        frame = requestAnimationFrame(draw);
-        return;
-      }
-      last = now;
-      t++;
-      rect(0, 0, 400, 400, "#090909");
-      for (let i = 1; i < 70; i++)
-        rect((i * 173) % 400, (i * 37) % 400, 1, 1, "#888");
-      x = Math.min(
-        364,
-        Math.max(36, x + (+!!down.ArrowRight - +!!down.ArrowLeft) * 5),
-      );
-      if (id === "drive") {
-        for (let i = -1; i < 9; i++)
-          rect(199, i * 50 + ((t * 4) % 50), 3, 25, "#555");
-        rect(x - 15, 320, 30, 48);
-        rect(x - 11, 329, 22, 12, "#333");
-        b += 3 + score * 0.18;
-        rect(a - 17, b, 34, 44, "#aaa");
-        if (b > 400) {
-          a = 20 + Math.random() * 360;
-          b = -50;
-          score++;
-        }
-        if (b > 276 && b < 368 && Math.abs(a - x) < 32) end = "Collision";
-      } else if (id === "jump") {
-        if (down.Space && y >= 328) v = -11;
-        v += 0.52;
-        y = Math.min(328, y + v);
-        z -= 4 + score * 0.15;
-        rect(0, 350, 400, 2);
-        rect(60, y, 22, 22);
-        for (let j = 0; j < 30; j++) rect(z + j / 2, 350 - j, 30 - j, 1);
-        if (z < -30) {
-          score++;
-          z = 400 + Math.random() * 130;
-        }
-        if (z < 80 && z > 34 && y > 302) end = "Fell";
-      } else if (id === "bat") {
-        a += vx;
-        b += vy;
-        if (a < 6 || a > 394) vx = -vx;
-        if (b < 6) vy = Math.abs(vy);
-        if (b >= 340 && b < 353 && Math.abs(a - x) < 44 && vy > 0) {
-          vy = -vy - 0.1;
-          score++;
-        }
-        rect(a - 6, b - 6, 12, 12);
-        rect(x - 38, 350, 76, 9);
-        if (b > 400) end = "Missed";
-      } else {
-        v += 0.034;
-        if (down.Space && fuel > 0) {
-          v -= 0.074;
-          fuel -= 0.5;
-          rect(195, y + 20, 10, 15, "#aaa");
-        }
-        y += v;
-        rect(188, y, 24, 20);
-        rect(0, 370, 400, 4);
-        if (y >= 350) {
-          end = v < 35 / 60 ? "Landed!" : "Crash";
-          score = end === "Landed!" ? Math.ceil(fuel) + 1 : 0;
-        }
-        if (y < 0) end = "Lost in orbit";
-      }
-      g.fillStyle = "white";
-      g.font = "16px monospace";
-      g.fillText(
-        id === "land"
-          ? "Fuel " + fuel + "   Speed " + Math.round(v * 60)
-          : "Score " + score,
-        16,
-        24,
-      );
-      if (end) {
-        g.font = "bold 30px sans-serif";
-        g.fillText(end, 90, 184);
-        win(score);
-      } else frame = requestAnimationFrame(draw);
-    }
-    frame = requestAnimationFrame(draw);
-    return () => {
-      cancelAnimationFrame(frame);
-      removeEventListener("keydown", press);
-      removeEventListener("keyup", up);
-    };
-  }, [id]);
-  return (
-    <canvas
-      class="pad"
-      ref={ref}
-      width="400"
-      height="400"
-      style="max-width:480px;display:block;margin:auto"
-    />
-  );
-}
+].map(([slug, name, genre, url]) => ({
+  id: "indie-" + slug,
+  name,
+  genre,
+  url,
+  tags: ["New"],
+}));
+
 const catalogs = new Map();
 function catalog(path) {
   if (!catalogs.has(path))
@@ -324,13 +82,13 @@ function catalog(path) {
   return catalogs.get(path);
 }
 export default function Games({ page, p, update, hidden }) {
-  let [local, L] = useState(originals),
+  let [local, L] = useState([]),
     [web, W] = useState([]),
     [icons, setIcons] = useState({}),
     [limit, more] = useState(36),
     [q, Q] = useState(""),
-    [sort, order] = useState("Featured"),
-    timer = useRef(),
+    [sort, order] = useState(p.gameSort || "Featured"),
+    [shelf, setShelf] = useState("Browse"),
     [genre, G] = useState("All"),
     [id, S] = useState(page === "Games" ? location.hash.slice(6) : ""),
     [play, P] = useState(0),
@@ -346,15 +104,15 @@ export default function Games({ page, p, update, hidden }) {
     catalog("./catalog.json")
       .then((rows) =>
         L([
-          ...originals,
           ...rows.map((x) => ({
             ...x,
             genre:
-              x.id === "undead"
+              x.genre ||
+              (x.id === "undead"
                 ? "Horror"
                 : ["net", "bridges", "tents"].includes(x.id)
                   ? "Strategy"
-                  : "Puzzle",
+                  : "Puzzle"),
           })),
         ]),
       )
@@ -364,21 +122,30 @@ export default function Games({ page, p, update, hidden }) {
         ),
       );
   }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
+
+  /* Built-in arcade games come first, then the puzzle library, then web
+     games — so the first thing you see is games that literally play inside
+     Lunar, offline. */
   const list = useMemo(
-    () => [...local, ...web].filter((x) => !hidden.includes(x.id)),
-    [local, web, hidden],
+    () =>
+      [
+        ...local.filter((x) => x.src),
+        ...local.filter((x) => !x.src),
+        ...web,
+        ...additions,
+      ].filter((x) => !hidden.includes(x.id)),
+    [local, web, additions, hidden],
   );
   const genres = useMemo(
     () => [
       ...new Set([
         "All",
         "On Lunar",
-        "External",
+        "Web",
         "Arcade",
         "Retro",
-        "Casual",
-        ...list.flatMap((x) => [x.genre, ...(x.tags || [])]),
+
+        ...list.flatMap((x) => [x.genre, ...(x.tags || [])]).sort(),
       ]),
     ],
     [list],
@@ -417,15 +184,11 @@ export default function Games({ page, p, update, hidden }) {
         keys.get(x).includes(term) &&
         (genre === "All" ||
           (genre === "On Lunar" && !x.url) ||
-          (genre === "External" && x.url) ||
+          (genre === "Web" && x.url) ||
           x.tags?.includes(genre) ||
-          x.genre === genre ||
-          {
-            Arcade: ["jump", "bat", "drive"],
-            Multiplayer: ["three"],
-            Retro: ["mines", "bat", "fifteen"],
-            Casual: ["flood", "samegame", "guess"],
-          }[genre]?.includes(x.id)),
+          x.genre === genre) &&
+        (shelf === "Browse" ||
+          (shelf === "Saved" ? fav.includes(x.id) : stats[x.id]?.time)),
     );
     if (sort === "Name") rows.sort((a, b) => a.name.localeCompare(b.name));
     if (sort === "Recently played")
@@ -439,7 +202,7 @@ export default function Games({ page, p, update, hidden }) {
         (a, b) => Number(fav.includes(b.id)) - Number(fav.includes(a.id)),
       );
     return rows;
-  }, [all, keys, term, genre, sort, stats, fav]);
+  }, [all, keys, term, genre, sort, stats, fav, shelf]);
   function stat(change) {
     update((old) => ({
       stats: { ...old.stats, [id]: { ...old.stats[id], ...change } },
@@ -451,18 +214,27 @@ export default function Games({ page, p, update, hidden }) {
     scrollTo(0, 0);
   }
   function card(x) {
+    let hue = [...x.id].reduce(
+      (a, c) => (a * 31 + c.charCodeAt(0)) >>> 0,
+      0,
+    ) % 360;
     return (
       <button key={x.id} class="game" onClick={() => choose(x.id)}>
         {x.url ? (
           <Cover game={x} icon={icons[x.id]} />
-        ) : originals.includes(x) ? (
-          <img alt="" loading="lazy" src={"./covers/" + x.id + ".svg"} />
+        ) : x.icon ? (
+          <div class="poster arcade-poster" style={{ "--h": hue + "deg" }}>
+            <strong>{x.icon}</strong>
+          </div>
         ) : (
           <img alt="" loading="lazy" src={"./covers/" + x.id + ".png"} />
         )}
-        <b>{x.name}</b>
+        <b>
+          {fav.includes(x.id) && <span aria-label="Saved" class="saved-mark" />}
+          {x.name}
+        </b>
         <small>
-          {x.genre} {x.url ? " · " + host(x) + " ↗" : " · Lunar"}
+          {x.genre} {x.url ? " · " + host(x) : " · Playable here"}
         </small>
       </button>
     );
@@ -478,6 +250,10 @@ export default function Games({ page, p, update, hidden }) {
     );
   }
   if (g) {
+    /* Every external game is routed through the rewrite relay — no direct
+       connection option. Local (on-Lunar) games stay same-origin. */
+    const relay = g.url ? rewriteRelay() : null;
+    const src = g.url ? (relay ? stealthBuild(relay, g.url) : "about:blank") : "";
     let s = stats[id] || {},
       url = location.href.split("#")[0] + "#game=" + id;
     return (
@@ -486,49 +262,19 @@ export default function Games({ page, p, update, hidden }) {
         <h3>
           {g.name} · {g.genre}
         </h3>
-        {g.url && (
-          <div class="webdetail">
-            <Cover game={g} icon={icons[g.id]} />
-            <div>
-              <strong>{g.author}</strong>
-              <p>{g.url}</p>
-              <p>
-                Opens on {host(g)} in a new tab through the active proxy. The
-                host provides controls and may show ads or request cookies.
-                Lunar records launches only.
-              </p>
-            </div>
-          </div>
-        )}
-        <p>{g.desc}</p>
-        <p>
-          {g.url
-            ? host(g)
-            : originals.includes(g)
-              ? "LUNAR"
-              : "Simon Tatham & contributors · Mouse or touch · Instructions below board"}{" "}
-          · {s.count || 0} local plays
-          {originals.includes(g) && id !== "three"
-            ? " · Best " + (s.best || 0)
-            : ""}
-        </p>
-        <div ref={box} style="background:#0d0d0d;overflow:auto">
+        {!play && g.desc && <p>{g.desc}</p>}
+        <div ref={box} class="lunar-player">
           <div class="row wrap">
             <button
               class="primary"
-              title={
-                g.url
-                  ? "Opens in a new tab through the active proxy"
-                  : "Play inside LUNAR"
-              }
               onClick={() => {
-                if (g.url) external(g.url, true);
-                else P(play + 1);
+                P(play + 1);
                 stat({ count: (s.count || 0) + 1, time: Date.now() });
               }}
             >
-              {g.url ? "Play on " + host(g) + " ↗" : play ? "Restart" : "Play"}
+              {play ? "Restart" : "Play"}
             </button>
+
             <button
               onClick={() =>
                 update({
@@ -550,10 +296,7 @@ export default function Games({ page, p, update, hidden }) {
                 <option>{x} ★</option>
               ))}
             </select>
-            {!g.url && (
-              <button onClick={() => full(box.current)}>Fullscreen</button>
-            )}
-            <button onClick={() => external(url, true)}>New tab ↗</button>
+            <button onClick={() => full(box.current)}>Fullscreen</button>
             <button
               onClick={async () => {
                 await navigator.clipboard.writeText(url);
@@ -582,23 +325,42 @@ export default function Games({ page, p, update, hidden }) {
           {qr?.id === id && <img alt="Game QR code" src={qr.image} />}
           {!!play && (
             <div key={play}>
-              {id === "three" ? (
-                <Board />
-              ) : id === "orbit-pairs" ? (
-                <Pairs
-                  win={(score) => stat({ best: Math.max(score, s.best || 0) })}
-                />
-              ) : originals.includes(g) ? (
-                <Arcade
-                  id={id}
-                  win={(score) => stat({ best: Math.max(score, s.best || 0) })}
+              {g.url ? (
+                <iframe
+                  key={src}
+                  class="web-play"
+                  title={g.name}
+                  src={src}
+                  sandbox={
+                    "allow-scripts allow-forms allow-pointer-lock" +
+                    (new URL(src, location.href).origin !== location.origin
+                      ? " allow-same-origin"
+                      : "")
+                  }
+                  allow="fullscreen; autoplay; gamepad"
                 />
               ) : (
-                <iframe title={g.name} src={"./play/" + id + ".html"} />
+                <iframe
+                  title={g.name}
+                  class="play-frame"
+                  src={g.src || "./play/" + id + ".html"}
+                  referrerpolicy="no-referrer"
+                  allow="fullscreen; autoplay; gamepad"
+                />
               )}
             </div>
           )}
         </div>
+        <p>
+          {g.url
+            ? host(g) +
+              (relay ? " via " + relay.name + " (proxied)" : " · relay unavailable") +
+              " · Some hosts restrict embedded play."
+            : g.src
+              ? "Built into Lunar · plays offline"
+              : "Simon Tatham & contributors"}{" "}
+          · {s.count || 0} plays
+        </p>
         {rail(
           "Related",
           list
@@ -629,84 +391,134 @@ export default function Games({ page, p, update, hidden }) {
           </p>
         </>
       )}
-      <h3>
-        {page === "Games" ? "All games" : "Favorite games"} · {matches.length}
-      </h3>
-      <div class="row wrap">
-        <input
-          aria-label="Find game"
-          placeholder="Title, genre or tag"
-          defaultValue={q}
-          onInput={(e) => {
-            more(36);
-            const value = e.target.value;
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => Q(value), 100);
-          }}
-        />
-        <select
-          aria-label="Genre"
-          value={genre}
-          onChange={(e) => {
-            more(36);
-            G(e.target.value);
-          }}
-        >
-          {genres.map((x) => (
-            <option>{x}</option>
+      <section class="game-tools">
+        <div class="row wrap">
+          {(page === "Games"
+            ? ["Browse", "Saved", "Recent"]
+            : ["Browse", "Recent"]
+          ).map((label) => (
+            <button
+              aria-pressed={shelf === label}
+              onClick={() => {
+                setShelf(label);
+                more(36);
+              }}
+            >
+              {label}
+            </button>
           ))}
-        </select>
-        <select
-          aria-label="Sort games"
-          value={sort}
-          onChange={(e) => {
-            order(e.target.value);
-            more(36);
-          }}
-        >
+          <button
+            disabled={!matches.length}
+            onClick={() =>
+              choose(matches[Math.floor(Math.random() * matches.length)].id)
+            }
+          >
+            Surprise me
+          </button>
+          <select
+            aria-label="Card size"
+            value={p.gameSize || "Standard"}
+            onChange={(e) => update({ gameSize: e.currentTarget.value })}
+          >
+            {["Compact", "Standard", "Large"].map((size) => (
+              <option>{size}</option>
+            ))}
+          </select>
+        </div>
+        <div class="row wrap">
+          <input
+            aria-label="Find game"
+            type="search"
+            placeholder="Search titles, genres or tags"
+            value={q}
+            onInput={(e) => {
+              more(36);
+              Q(e.currentTarget.value);
+            }}
+          />
+          <select
+            aria-label="Genre"
+            value={genre}
+            onChange={(e) => {
+              more(36);
+              G(e.target.value);
+            }}
+          >
+            {genres.map((x) => (
+              <option>{x}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Sort games"
+            value={sort}
+            onChange={(e) => {
+              order(e.target.value);
+              update({ gameSort: e.target.value });
+              more(36);
+            }}
+          >
+            {[
+              "Featured",
+              "Name",
+              "Recently played",
+              "Most played",
+              "Favorites first",
+            ].map((x) => (
+              <option>{x}</option>
+            ))}
+          </select>
+        </div>
+        <div class="genre-strip">
           {[
-            "Featured",
-            "Name",
-            "Recently played",
-            "Most played",
-            "Favorites first",
-          ].map((x) => (
-            <option>{x}</option>
+            "All",
+            "On Lunar",
+            "Two-player",
+            "Sports",
+            "Racing",
+            "Arcade",
+            "Puzzle",
+            "Action",
+            "New",
+          ].map((tag) => (
+            <button
+              aria-pressed={genre === tag}
+              onClick={() => {
+                G(tag);
+                more(36);
+              }}
+            >
+              {tag}
+            </button>
           ))}
-        </select>
-      </div>
-      {page === "Games" && !q && genre === "All" && sort === "Featured" && (
-        <>
-          {rail(
-            "Popular picks",
-            list.filter((x) => x.url),
+        </div>
+      </section>
+      <section class="game-library" data-size={p.gameSize || "Standard"}>
+        {/* Every game is shown straight away in the grid — no horizontal
+            rails pushing the grid below the fold. */}
+        <div class="row wrap">
+          <h3>
+            {page === "Favorites"
+              ? "Favorites"
+              : genre === "All"
+                ? "Games"
+                : genre}{" "}
+            · {matches.length}
+          </h3>
+          {(q || genre !== "All" || shelf !== "Browse") && (
+            <button
+              onClick={() => {
+                Q("");
+                G("All");
+                setShelf("Browse");
+                more(36);
+              }}
+            >
+              Clear filters
+            </button>
           )}
-          {rail("Play on Lunar", [
-            ...originals.filter((x) => list.includes(x)),
-            ...list.filter((x) => ["bridges", "net", "solo"].includes(x.id)),
-          ])}
-          {rail(
-            "New arrivals",
-            list
-              .filter((x) => x.tags?.includes("New"))
-              .slice(-6)
-              .reverse(),
-          )}
-          {rail("Recently played", recent)}
-          {rail(
-            "Trending on this device",
-            [...recent].sort((a, b) => stats[b.id].count - stats[a.id].count),
-          )}
-          {rail(
-            "Recommended",
-            list.filter(
-              (x) =>
-                recent.some((r) => r.genre === x.genre) && !recent.includes(x),
-            ),
-          )}
-        </>
-      )}
-      <div class="grid">{matches.slice(0, limit).map(card)}</div>
+        </div>
+        <div class="grid">{matches.slice(0, limit).map(card)}</div>
+      </section>
       {limit < matches.length && (
         <button class="load" onClick={() => more(limit + 36)}>
           Show more · {matches.length - limit} left
@@ -714,9 +526,11 @@ export default function Games({ page, p, update, hidden }) {
       )}
       {!matches.length && (
         <p>
-          {page === "Favorites" && !fav.length
+          {(page === "Favorites" || shelf === "Saved") && !fav.length
             ? "Open a game and choose Favorite to save it here."
-            : "No games match. Try another title or select All genres."}
+            : shelf === "Recent" && !recent.length
+              ? "Play a game to see it here."
+              : "No games match. Try another title or select All genres."}
         </p>
       )}
       <p>
@@ -786,7 +600,7 @@ function Cover({ game: x, icon }) {
           src={icon}
           onError={() => setBroken(true)}
         />
-        <span>↗</span>
+        <span>▶</span>
       </div>
     );
   return (
@@ -824,7 +638,7 @@ function Cover({ game: x, icon }) {
           {glyph.map(([tag, props]) => h(tag, props))}
         </svg>
       )}
-      <span>↗</span>
+      <span>▶</span>
     </div>
   );
 }

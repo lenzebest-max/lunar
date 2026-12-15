@@ -47,11 +47,7 @@ The Proxy Forge in Settings generates relay variants, tests them one at a time
 with a progress bar, saves the working pool and ranks it by latency and success
 history. In Proxy Forge, **Generate** probes the built-in relays until one
 answers, shows its link in the proxy bar, activates it for Ghost mode, and
-rotates to the next verified proxy on each press. External game launches are
-always forced through the active proxy and open directly in a new tab (with an
-anchor fallback if a popup blocker rejects `window.open`), so they do not land
-on `about:blank`. The Worker relay also allows same-origin scripts so modern
-sites render instead of opening blank. External game cards use real game
+rotates to the next verified proxy on each press. Web games open in a sandboxed player inside Lunar. When a rewriting relay is active, the player uses it by default. Connect directly switches the frame to the host and reloads the game. Some providers restrict embedding. External game cards use real game
 artwork downloaded from the source sites (1,511 games) with the genre glyph as
 a fallback.
 

@@ -5,7 +5,10 @@ import fs from "node:fs";
 let url = process.env.LIVE,
   server = url
     ? null
-    : await preview({ preview: { port: 4198, strictPort: true } });
+    : await preview({
+        configLoader: "native",
+        preview: { port: 4198, strictPort: true },
+      });
 url ||= "http://localhost:4198/";
 let browser = await chromium.launch({ channel: "chrome" }),
   p = await browser.newPage({ viewport: { width: 1366, height: 800 } }),
@@ -24,23 +27,46 @@ let click = (s) => p.getByText(s, { exact: true }).first().click(),
     await p.waitForTimeout(400);
     await p.screenshot({ path: "shots/" + n + ".jpg", quality: 86 });
   };
+async function enterSite() {
+  await p.locator(".hospital input").first().fill("0");
+  await p.locator(".hospital").waitFor({ state: "detached" });
+}
 try {
+  // Isolate browser tests from remote game hosts and relay availability.
+  if (!process.env.LIVE)
+    await p.route("https://**", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: "<html><title>Example Domain</title><body>Example Domain</body></html>",
+      }),
+    );
+  if (!process.env.LIVE)
+    await p.addInitScript(() => {
+      const original = window.fetch.bind(window);
+      window.fetch = (url, opts) =>
+        /^https:\/\/(one|two)\.example\.test\//.test(url)
+          ? Promise.resolve(new Response("<title>Example Domain</title>"))
+          : original(url, opts);
+    });
   await p.goto(url);
-  await p.locator(".hospital").waitFor();
+  await enterSite();
   await p.locator("nav").waitFor();
   await p.waitForTimeout(1300);
   await shot("home");
-  const ghost = p.getByLabel("Ghost mode", { exact: true });
-  assert.equal(await ghost.getAttribute("aria-pressed"), "true");
-  await ghost.click();
-  assert.equal(await ghost.getAttribute("aria-pressed"), "false");
-  await ghost.click();
-  assert.equal(await ghost.getAttribute("aria-pressed"), "true");
+  const mode = p.getByRole("switch", { name: "Desktop mode" });
+  await mode.click();
+  await p.locator(".desktop-icons").waitFor();
+  await mode.click();
+  assert.equal(
+    await p.getByLabel("Proxy routing always on").getAttribute("aria-pressed"),
+    "true",
+  );
   assert.equal(
     await p.evaluate(
-      () => JSON.parse(localStorage["lunar.proxy.v1"] || "{}").active,
+      () => JSON.parse(localStorage["lunar.proxy.v2"] || "{}").active,
     ),
-    "lunar-worker",
+    "lunar-worker-b64",
     "free built-in relay is active on first visit",
   );
   await p.setViewportSize({ width: 390, height: 844 });
@@ -58,6 +84,7 @@ try {
   await nav("Customize");
   await p.locator(".drawer select").first().selectOption("Off");
   await p.reload();
+  await enterSite();
   await p.waitForTimeout(1100);
   await p.getByRole("button", { name: "Lunar test" }).waitFor();
   assert.equal(
@@ -67,8 +94,7 @@ try {
   await p.setViewportSize({ width: 1366, height: 800 });
   await p.keyboard.press("Alt+H");
   await p.locator(".hospital").waitFor();
-  await p.keyboard.press("Escape");
-  await p.locator(".hospital").waitFor({ state: "detached" });
+  await enterSite();
   await p.evaluate(() => (window.open = (u) => (window.dest = u)));
   for (let [name, base] of Object.entries({
     DuckDuckGo: "https://duckduckgo.com/?q=",
@@ -92,6 +118,14 @@ try {
       let unwrapped = await p.evaluate((value) => {
         try {
           let url = new URL(value);
+          const encoded = url.searchParams.get("b64");
+          if (encoded)
+            return new TextDecoder().decode(
+              Uint8Array.from(
+                atob(encoded.replaceAll("-", "+").replaceAll("_", "/")),
+                (c) => c.charCodeAt(0),
+              ),
+            );
           if (url.pathname === "/api/proxy")
             return url.searchParams.get("url") || "";
         } catch {}
@@ -109,9 +143,13 @@ try {
   await p.getByLabel("Message #general").fill("hello from test");
   await p.getByLabel("Send message").click();
   await p.getByText("hello from test").waitFor();
-  await p.locator(".chat-channels button").filter({ hasText: "proxies" }).click();
+  await p
+    .locator(".chat-channels button")
+    .filter({ hasText: "proxies" })
+    .click();
   await p.locator(".chat-head b").filter({ hasText: "proxies" }).waitFor();
   await p.reload();
+  await enterSite();
   await p.waitForTimeout(1100);
   await nav("Chat");
   await p.getByText("hello from test").waitFor();
@@ -119,7 +157,6 @@ try {
   await p.locator("section .search input").waitFor();
   await nav("Games");
   await p.getByText("Bridges").first().waitFor();
-  await p.locator(".game .poster.art img.game-icon").first().waitFor();
   await shot("games");
   await click("Bridges");
   await click("♡ Favorite");
@@ -130,10 +167,13 @@ try {
   await click("Bridges");
   await click("← Library");
   await nav("Games");
-  await click("Eclipse");
+  const tabsBeforeGame = p.context().pages().length;
+  await p.getByLabel("Find game").fill("Basket Random");
+  await p.locator(".game .poster.art img.game-icon").first().waitFor();
+  await click("Basket Random");
   await click("Play");
-  for (let i of [0, 3, 1, 4, 2]) await p.getByLabel("Cell " + i).click();
-  await p.getByText("● wins").waitFor();
+  await p.locator("iframe.web-play").waitFor();
+  assert.equal(p.context().pages().length, tabsBeforeGame);
   await nav("Apps");
   await click("Notes");
   await p.locator("textarea").fill("hello");
@@ -141,20 +181,27 @@ try {
   await nav("Apps");
   await click("Notes");
   assert.equal(await p.locator("textarea").inputValue(), "hello");
-  await nav("Settings");
-  await click("Proxy Forge");
+  await nav("Proxy");
   await p.getByText("No API key", { exact: true }).waitFor();
   await p
     .getByRole("progressbar", { name: "Proxy generation progress" })
     .waitFor();
+  if (!process.env.LIVE) {
+    await p.locator(".forge-advanced summary").click();
+    const field = p.getByLabel("Relay bases");
+    await field.fill(
+      "https://one.example.test/?url={url}\nhttps://two.example.test/?url={url}\n" +
+        (await field.inputValue()),
+    );
+    await p.locator(".forge-advanced summary").click();
+  }
   await p.getByLabel("Target URL").fill("https://example.com/");
   await p.getByRole("button", { name: "Generate", exact: true }).click();
   await p.locator(".proxy-result").waitFor({ timeout: 25000 });
   let link1 = await p.getByLabel("Generated proxy link").inputValue();
-  assert.match(
-    link1,
-    /lunar-relay\.wisp-server-workers\.workers\.dev\/api\/proxy/,
-  );
+  const bases = await p.getByLabel("Relay bases").inputValue();
+  assert(bases.includes(new URL(link1).origin), "uses a configured relay");
+  assert.notEqual(new URL(link1).hostname, "example.com");
   await p.getByRole("button", { name: "Generate", exact: true }).click();
   await p.waitForFunction(
     (old) => {
@@ -182,9 +229,9 @@ try {
     await p.getByLabel("Relay bases").inputValue(),
     /lunar-relay\.wisp-server-workers\.workers\.dev/,
   );
-  await nav("Settings");
-  await click("Start private session");
-  await click("Exit private");
+  await nav("Home");
+  await click("Feature requests");
+  await p.getByLabel("Feature name").waitFor();
   assert.deepEqual(errors, []);
   console.log("Passed", url);
 } finally {

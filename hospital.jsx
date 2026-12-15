@@ -1,223 +1,361 @@
 import { h } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-const patients = [
-  ["Alvarez, R.", "MRN 448201", "4W-12", "Stable", "98.4°F", "72", "118/76", "98%"],
-  ["Chen, M.", "MRN 391774", "4W-14", "Watch", "100.9°F", "88", "104/68", "94%"],
-  ["Okafor, D.", "MRN 502318", "4W-16", "Stable", "98.1°F", "64", "126/80", "99%"],
-  ["Patel, S.", "MRN 477902", "4W-18", "Discharge", "98.7°F", "70", "112/72", "98%"],
-  ["Whitfield, J.", "MRN 515640", "4W-20", "Stable", "99.0°F", "76", "130/84", "97%"],
-  ["Kowalski, A.", "MRN 362115", "4W-22", "Watch", "101.2°F", "92", "108/66", "93%"],
+/* Realistic geography revision site shown at startup (and on the panic key)
+   instead of Lunar. Looks like a normal study site to anyone glancing at the
+   screen. Typing 0 in the search bar dismisses it and loads the real app. */
+
+const topics = [
+  {
+    title: "Continents & Oceans",
+    icon: "🌍",
+    tags: "world continents oceans latitude longitude hemispheres",
+    blurb:
+      "Locate the seven continents and five oceans, and learn the key lines of latitude and longitude.",
+    meta: "14 guides · 6 quizzes",
+  },
+  {
+    title: "Capital Cities",
+    icon: "🏛️",
+    tags: "capitals countries europe asia africa americas oceania",
+    blurb:
+      "Test yourself on capital cities across Europe, Asia, Africa, the Americas and Oceania.",
+    meta: "42 country guides · 8 quizzes",
+  },
+  {
+    title: "Rivers & Lakes",
+    icon: "🏞️",
+    tags: "rivers lakes drainage basin nile amazon thames great lakes",
+    blurb:
+      "Longest rivers, major lakes and drainage basins, from the Nile and Amazon to the Great Lakes.",
+    meta: "11 guides · 5 quizzes",
+  },
+  {
+    title: "Climate Zones",
+    icon: "🌦️",
+    tags: "climate weather tropical arid temperate polar mediterranean graphs",
+    blurb:
+      "Tropical, arid, temperate, polar and Mediterranean climates, with climate graphs and examples.",
+    meta: "9 guides · 4 quizzes",
+  },
+  {
+    title: "Tectonic Hazards",
+    icon: "🌋",
+    tags: "tectonics plate boundaries volcanoes earthquakes haiti tohoku case studies",
+    blurb:
+      "Plate boundaries, volcanoes and earthquakes, with case studies of the Haiti and Tohoku events.",
+    meta: "12 guides · 6 quizzes",
+  },
+  {
+    title: "Map Skills",
+    icon: "🧭",
+    tags: "maps grid references scale contours symbols compass directions skills",
+    blurb:
+      "Grid references, scale, contours, map symbols and compass directions for map exams.",
+    meta: "8 guides · 7 quizzes",
+  },
+  {
+    title: "Coasts & Landforms",
+    icon: "🌊",
+    tags: "coasts waves erosion deposition spits caves arches stacks uk",
+    blurb:
+      "Waves, erosion, deposition, spits, caves, arches and stacks with UK case studies.",
+    meta: "10 guides · 4 quizzes",
+  },
+  {
+    title: "Population & Migration",
+    icon: "👥",
+    tags: "population pyramids demographic transition migration push pull urbanisation",
+    blurb:
+      "Population pyramids, the demographic transition model and push-pull migration factors.",
+    meta: "9 guides · 3 quizzes",
+  },
+  {
+    title: "Ecosystems",
+    icon: "🌴",
+    tags: "ecosystems rainforests deserts tundra soil vegetation adaptations biomes",
+    blurb:
+      "Rainforests, deserts and tundra: climate, soil, vegetation and animal adaptations.",
+    meta: "10 guides · 5 quizzes",
+  },
+  {
+    title: "Economic Geography",
+    icon: "📈",
+    tags: "economy development indicators globalisation tourism uk economy industry",
+    blurb:
+      "Development indicators, globalisation, tourism and the changing UK economy.",
+    meta: "8 guides · 3 quizzes",
+  },
+  {
+    title: "Urban Issues",
+    icon: "🏙️",
+    tags: "urban cities megacities sustainable traffic management challenges",
+    blurb:
+      "Urbanisation, megacities, sustainable cities and traffic management strategies.",
+    meta: "9 guides · 4 quizzes",
+  },
+  {
+    title: "Fieldwork & Skills",
+    icon: "📋",
+    tags: "fieldwork sampling data presentation gis evaluation skills",
+    blurb:
+      "Sampling methods, data presentation, GIS and evaluating geographical fieldwork.",
+    meta: "7 guides · 2 quizzes",
+  },
 ];
 
-const tasks = [
-  ["08:00", "Morning med pass · 4 West", "Complete"],
-  ["08:45", "Dressing change · Alvarez, R.", "Due"],
-  ["09:15", "Discharge paperwork · Patel, S.", "Due"],
-  ["10:00", "Care conference · Room 4W-16", "Scheduled"],
+const chips = [
+  "Continents",
+  "Capitals",
+  "Rivers",
+  "Climate",
+  "Tectonics",
+  "Map skills",
 ];
 
-function Clock() {
-  let [now, setNow] = useState(new Date());
-  useEffect(() => {
-    let timer = setInterval(() => setNow(new Date()), 15000);
-    return () => clearInterval(timer);
-  }, []);
-  return (
-    <span>
-      {now.toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-      })}
-    </span>
-  );
-}
-
-export default function Hospital({
-  ms = 800,
-  onDone,
-  panic = false,
-  auto = true,
-}) {
+export default function Hospital({ onDone }) {
   let [closing, setClosing] = useState(false),
+    [query, setQuery] = useState(""),
+    [submitted, setSubmitted] = useState(""),
     doneRef = useRef(onDone),
-    closeRef = useRef(() => setClosing(true));
+    finishRef = useRef(null),
+    inputRef = useRef();
   useEffect(() => {
     doneRef.current = onDone;
   }, [onDone]);
+
   useLayoutEffect(() => {
     let previousTitle = document.title,
       icon = document.querySelector('link[rel="icon"]'),
-      previousIcon = icon?.getAttribute("href") || "",
-      timer = null,
-      finish = null;
-    document.title = "EpicCare Link | Mercy General Hospital";
-    if (icon) icon.setAttribute("href", "./hospital.svg");
-    let close = () => {
-      setClosing(true);
-      if (!finish)
-        finish = setTimeout(() => {
-          finish = null;
-          doneRef.current?.();
-        }, 240);
-    };
-    closeRef.current = close;
-    if (auto) timer = setTimeout(close, Math.max(0, ms));
-    let keys = (event) => {
-      if (["Escape", "Enter", " "].includes(event.key)) close();
-    };
-    addEventListener("keydown", keys);
+      previousIcon = icon?.getAttribute("href") || "";
+    document.title = "Geography Notes | Study Guides, Quizzes & Map Skills";
+    if (icon) icon.setAttribute("href", "./geo.svg");
+    if (inputRef.current) inputRef.current.focus();
     return () => {
-      clearTimeout(timer);
-      clearTimeout(finish);
-      removeEventListener("keydown", keys);
+      clearTimeout(finishRef.current);
       document.title = previousTitle;
       if (icon) icon.setAttribute("href", previousIcon);
     };
-  }, [ms, auto]);
+  }, []);
+
+  function unlock() {
+    if (finishRef.current !== null) return;
+    setClosing(true);
+    finishRef.current = setTimeout(() => {
+      finishRef.current = null;
+      doneRef.current?.();
+    }, 180);
+  }
+
+  function onInput(event) {
+    let value = event.currentTarget.value;
+    setQuery(value);
+    if (value.trim() === "0") unlock();
+  }
+
+  function onSubmit(event) {
+    event.preventDefault();
+    if (query.trim() === "0") return unlock();
+    setSubmitted(query.trim());
+  }
+
+  function chip(text) {
+    setQuery(text);
+    setSubmitted(text);
+  }
+
+  function showAll() {
+    setQuery("");
+    setSubmitted("");
+  }
+
+  let term = submitted.toLowerCase(),
+    results = term
+      ? topics.filter((topic) =>
+          [topic.title, topic.tags, topic.blurb]
+            .join(" ")
+            .toLowerCase()
+            .includes(term),
+        )
+      : topics;
+
   return (
     <div
-      class={
-        "hospital" +
-        (auto ? " auto" : "") +
-        (closing ? " closing" : "")
-      }
+      class={"hospital geo" + (closing ? " closing" : "")}
       role="dialog"
       aria-modal="true"
-      aria-label="Clinical portal"
-      onClick={() => closeRef.current()}
+      aria-label="Geography Notes"
     >
-      <header class="hosp-top">
-        <div class="hosp-brand">
-          <svg viewBox="0 0 48 48" aria-hidden="true">
-            <rect x="4" y="4" width="40" height="40" rx="9" fill="#b4232c" />
-            <path d="M20 12h8v8h8v8h-8v8h-8v-8h-8v-8h8z" fill="#fff" />
-          </svg>
+      <header class="geo-top">
+        <div class="geo-brand">
+          <span class="geo-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M2.5 12h19M12 2.5c2.8 2.7 4.2 6 4.2 9.5s-1.4 6.8-4.2 9.5c-2.8-2.7-4.2-6-4.2-9.5S9.2 5.2 12 2.5z" />
+            </svg>
+          </span>
           <div>
-            <b>Mercy General Hospital</b>
-            <small>EpicCare Link · Clinical Portal</small>
+            <b>Geography Notes</b>
+            <small>Revision guides, quizzes &amp; map skills</small>
           </div>
         </div>
-        <div class="hosp-user">
-          <span class="hosp-live">● Secure session</span>
-          <span>L. MORGAN, RN</span>
-          <span>MED/SURG · 4 WEST</span>
-          <Clock />
+        <div class="geo-nav" role="navigation" aria-label="Sections">
+          <button type="button" class="on" onClick={showAll}>
+            Topics
+          </button>
+          <button type="button" onClick={() => chip("quiz")}>
+            Quizzes
+          </button>
+          <button type="button" onClick={() => chip("map")}>
+            Maps
+          </button>
+          <button type="button" onClick={() => chip("case")}>
+            Case studies
+          </button>
+          <button type="button" onClick={() => chip("climate")}>
+            Exam tips
+          </button>
         </div>
+        <button type="button" class="geo-signin" onClick={() => chip("")}>
+          Sign in
+        </button>
       </header>
-      <div class="hosp-body">
-        <aside class="hosp-side">
-          {[
-            ["Patient List", true],
-            ["Chart"],
-            ["Orders"],
-            ["Results"],
-            ["In Basket", false, "3"],
-            ["Reports"],
-            ["Schedule"],
-            ["References"],
-          ].map(([label, selected, badge]) => (
-            <div class={"hosp-nav" + (selected ? " selected" : "")}>
-              <span>{label}</span>
-              {badge && <i>{badge}</i>}
-            </div>
-          ))}
-          <div class="hosp-side-foot">
-            <b>4 WEST</b>
-            <small>12 patients · 1 high acuity</small>
-          </div>
-        </aside>
-        <main class="hosp-main">
-          <div class="hosp-crumb">
-            Patient List <span>/</span> My Patients
-          </div>
-          <div class="hosp-heading">
-            <h1>
-              My Patients <i>12</i>
-            </h1>
-            <div class="hosp-actions">
-              <button type="button">Refresh</button>
-              <button type="button">Filters</button>
-              <button type="button" class="hosp-primary">
-                Rounding list
+
+      <main class="geo-main">
+        <section class="geo-hero">
+          <span class="geo-kicker">Free geography revision · KS3, GCSE &amp; A-Level</span>
+          <h1>Geography notes, quizzes and map skills in one place.</h1>
+          <p>
+            Clear study guides, printable revision notes and quick quizzes
+            covering physical and human geography. Built by teachers, free for
+            students.
+          </p>
+          <form class="geo-search" role="search" onSubmit={onSubmit}>
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.6-3.6" />
+            </svg>
+            <input
+              ref={inputRef}
+              type="text"
+              aria-label="Search geography topics"
+              placeholder="Search topics, capitals, rivers, case studies..."
+              value={query}
+              onInput={onInput}
+              autocomplete="off"
+              spellcheck={false}
+            />
+            <button type="submit">Search</button>
+          </form>
+          <div class="geo-chips">
+            <span>Popular:</span>
+            {chips.map((text) => (
+              <button type="button" onClick={() => chip(text)}>
+                {text}
               </button>
-            </div>
-          </div>
-          <div class="hosp-stats">
-            {[
-              ["Census", "12"],
-              ["Admissions", "3"],
-              ["Discharges", "2"],
-              ["High acuity", "1"],
-              ["Pending orders", "5"],
-            ].map(([label, value]) => (
-              <div>
-                <small>{label}</small>
-                <b>{value}</b>
-              </div>
             ))}
           </div>
-          <div class="hosp-table-wrap">
-            <table class="hosp-table">
-              <thead>
-                <tr>
-                  <th>Patient</th>
-                  <th>MRN</th>
-                  <th>Room</th>
-                  <th>Status</th>
-                  <th>Temp</th>
-                  <th>HR</th>
-                  <th>BP</th>
-                  <th>SpO₂</th>
-                </tr>
-              </thead>
-              <tbody>
-                {patients.map((row) => (
-                  <tr>
-                    {row.map((cell, index) => (
-                      <td class={index === 3 ? "hosp-chip " + cell.toLowerCase() : ""}>
-                        {cell}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        </section>
+
+        <section class="geo-stats" aria-label="Site statistics">
+          <div>
+            <b>140+</b>
+            <small>Study guides</small>
           </div>
-          <div class="hosp-cards">
-            <section>
-              <h2>Handoff summary</h2>
-              <p>
-                Night shift reports two pending blood draws and one fall
-                precaution. Verify armband and allergy band before the 08:00
-                med pass.
-              </p>
-              <small>Updated 06:52 · L. Morgan, RN</small>
-            </section>
-            <section>
-              <h2>Today's tasks</h2>
-              {tasks.map(([time, label, state]) => (
-                <div class="hosp-task">
-                  <b>{time}</b>
-                  <span>{label}</span>
-                  <i class={state.toLowerCase()}>{state}</i>
-                </div>
-              ))}
-            </section>
+          <div>
+            <b>56</b>
+            <small>Topic quizzes</small>
           </div>
-          <div class="hosp-note">
-            <b>{panic ? "Emergency session" : "Loading clinical workspace"}</b>
-            <span class="hosp-progress">
-              <i style={{ animationDuration: Math.max(ms, 200) + "ms" }} />
+          <div>
+            <b>9</b>
+            <small>Case study packs</small>
+          </div>
+          <div>
+            <b>Updated</b>
+            <small>New notes weekly</small>
+          </div>
+        </section>
+
+        <section class="geo-section">
+          <div class="geo-sec-head">
+            <h2>
+              {term ? "Search results for \u201C" + submitted + "\u201D" : "Popular study topics"}
+            </h2>
+            <span>
+              {results.length} of {topics.length} topics
             </span>
-            <small>Encrypted connection · Auto-lock in 15 minutes</small>
           </div>
-        </main>
-      </div>
-      <footer class="hosp-foot">
-        <span>Mercy General Health System · HIPAA</span>
-        <span>Authorized access only. Activity is monitored.</span>
-        <span>v8.4.2 · build 20261214</span>
+          {results.length ? (
+            <div class="geo-grid">
+              {results.map((topic) => (
+                <article class="geo-card">
+                  <div class="geo-cover" aria-hidden="true">
+                    <span>{topic.icon}</span>
+                  </div>
+                  <div class="geo-card-body">
+                    <h3>{topic.title}</h3>
+                    <p>{topic.blurb}</p>
+                    <div class="geo-card-foot">
+                      <small>{topic.meta}</small>
+                      <span class="geo-open">Open notes →</span>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div class="geo-empty">
+              <b>No notes matched “{submitted}”.</b>
+              <p>
+                Try a broader term such as “rivers”, “capitals” or “climate”, or
+                browse every topic.
+              </p>
+              <button type="button" onClick={showAll}>
+                Show all topics
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section class="geo-extra">
+          <div class="geo-panel geo-quiz">
+            <small>Weekly quiz</small>
+            <h3>Can you name all seven continents?</h3>
+            <p>
+              Ten quick questions on continents, oceans and lines of latitude.
+              Instant answers with explanations.
+            </p>
+            <div class="geo-quiz-actions">
+              <button type="button" onClick={() => chip("Continents")}>
+                Start quiz
+              </button>
+              <span>10 questions · 5 min</span>
+            </div>
+          </div>
+          <div class="geo-panel">
+            <small>Revision tip</small>
+            <h3>Use the “look, cover, write, check” method</h3>
+            <p>
+              Read a section of your notes, cover it, write down everything you
+              remember, then check what you missed. Best for case-study facts
+              and definitions.
+            </p>
+          </div>
+        </section>
+      </main>
+
+      <footer class="geo-foot">
+        <span>© 2026 Geography Notes · Free revision resources for students and teachers</span>
+        <span>Privacy · Terms · Accessibility · Contact</span>
       </footer>
     </div>
   );

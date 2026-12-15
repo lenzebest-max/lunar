@@ -1,3 +1,4 @@
+import {Mirror,Links,Requests} from "./workspace-tools";
 import { h, render, Fragment } from "preact";
 import { useState, useEffect, useRef, useLayoutEffect } from "preact/hooks";
 import { lazy, Suspense } from "preact/compat";
@@ -65,7 +66,6 @@ import {
 const Profiles = lazy(() => import("./profiles")),
   Apps = lazy(() => import("./app-menu")),
   Games = lazy(() => import("./games")),
-  Account = lazy(() => import("./account")),
   Browser = lazy(() => import("./browser")),
   Forge = lazy(() => import("./forge")),
   Chat = lazy(() => import("./chat"));
@@ -158,6 +158,7 @@ const defaults = {
       folder: "",
     }),
   ),
+  desktop: false,
   dock: [
     "Home",
     "Search",
@@ -166,7 +167,6 @@ const defaults = {
     "Chat",
     "Favorites",
     "Customize",
-    "Settings",
     "Proxy",
   ],
   history: [],
@@ -197,6 +197,11 @@ const defaults = {
   splash: true,
   splashMs: 800,
 };
+const extras = [
+  {page:"Screen mirror",icon:"Maximize",title:"Screen mirror",description:"Preview a screen, window or tab locally"},
+  {page:"Site links",icon:"Link",title:"Site links",description:"Copy Lunar addresses"},
+  {page:"Feature requests",icon:"Discord",title:"Feature requests",description:"Suggest an idea or review public issues"},
+];
 const destinations = [
   {
     page: "Home",
@@ -253,18 +258,13 @@ const destinations = [
     description: "Themes, wallpaper, layout and clock",
   },
   {
-    page: "Settings",
-    icon: "Settings",
-    title: "Settings",
-    description: "Private mode, network, privacy and account",
-  },
-  {
     page: "Music",
     icon: "Music",
     title: "Music",
     description: "Play a local file or SomaFM radio",
   },
 ];
+destinations.push(...extras);
 const key = "lunar.v1",
   repo = "https://github.com/lenzebest-max/lunar";
 export function download(data, name) {
@@ -377,6 +377,7 @@ function Customize({ p, update }) {
   return (
     <div class="grid">
       <div class="themes row wrap">
+        <button onClick={()=>update({season:"Christmas",lights:true,accent:"#a7f3ce",background:"#081d20",scene:"Winter",effect:"Snow"})}>Christmas</button>
         {[
           ["Polar", "#bceaff", "#071521", "Winter", "Stars"],
           ["Ember", "#ffd7ad", "#211009", "Solstice", "Particles"],
@@ -515,17 +516,12 @@ function Main() {
     data.history = data.history.filter(
       (x) => Date.now() - x.time < data.days * 86400000,
     );
+    data.dock = (data.dock || defaults.dock).filter((x) => x !== "Settings");
     return data;
   });
   let [account, login] = useState(null),
     prior = useRef(),
-    [splash, setSplash] = useState(
-      p.splash !== false &&
-        !(
-          typeof matchMedia === "function" &&
-          matchMedia("(prefers-reduced-motion: reduce)").matches
-        ),
-    ),
+    [splash, setSplash] = useState(true),
     [panic, setPanic] = useState(false),
     [net, setNet] = useState(() => netStatus());
   function enter(a, data) {
@@ -601,15 +597,41 @@ function Main() {
   useEffect(() => {
     let off = onNetChange(setNet);
     initNet().then(() => {
-      setGhost(p.ghost !== false);
+      setGhost(true);
       setNet(netStatus());
     });
     return off;
   }, []);
+  /* Camouflage: while the tab is hidden the tab title + icon read as a normal
+     geography revision site. Coming back to the tab shows the geography site
+     again — type 0 in its search bar to return to Lunar. */
+  useEffect(() => {
+    let icon = document.querySelector('link[rel="icon"]');
+    let mask = (on) => {
+      if (on) {
+        document.title = "Geography Notes | Study Guides, Quizzes & Map Skills";
+        if (icon) icon.setAttribute("href", "./geo.svg");
+      } else {
+        document.title = "LUNAR";
+        if (icon) icon.setAttribute("href", "./moon.svg");
+      }
+    };
+    let onVisible = () => {
+      if (document.hidden) mask(true);
+      else {
+        mask(false);
+        setPanic(false);
+        setSplash(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+  /* Proxy routing is always on: every page, game and external link goes
+     through the relay pool. There is no direct fallback switch. */
   function toggleGhost() {
-    let next = !p.ghost;
-    update({ ghost: next });
-    setGhost(next);
+    update({ ghost: true });
+    setGhost(true);
   }
   let [global, setGlobal] = useState("");
   function toggle() {
@@ -649,7 +671,11 @@ function Main() {
     }
   }
   const [recheck, setRecheck] = useState(false);
+  const [minimized,minimize]=useState(false),[expanded,expand]=useState(false);
   function nav(n, check = false) {
+    minimize(false);
+    if(n===page && minimized) {window.scrollTo(0,0);return;}
+    expand(false);
     setRecheck(check === true);
     setMenuOpen(false);
     setMenuQuery("");
@@ -702,6 +728,11 @@ function Main() {
         setPanic(true);
         setSplash(true);
       }
+      if (e.altKey && e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        setPanic(false);
+        setSplash(true);
+      }
       if (e.altKey && e.key.toLowerCase() === "b") nav("Browser");
       if (e.altKey && e.key.toLowerCase() === "p") nav("Proxy");
     }
@@ -746,7 +777,7 @@ function Main() {
           value={p.engine}
           onChange={(e) => {
             if (e.target.value === "Custom" && !p.custom) {
-              nav("Settings");
+              nav("Customize");
               return;
             }
             update({ engine: e.target.value });
@@ -826,7 +857,7 @@ function Main() {
   }
   return (
     <div
-      class={"shell " + p.scene}
+      class={"shell " + p.scene + (p.desktop?" desktop-mode":" website-mode")}
       style={{
         "--r": p.radius + "px",
         "--panel": "rgba(20,20,20," + p.opacity / 100 + ")",
@@ -843,8 +874,6 @@ function Main() {
       {splash && (
         <Hospital
           key={panic ? "panic" : "boot"}
-          ms={panic ? 3600000 : p.splashMs}
-          auto={!panic}
           panic={panic}
           onDone={() => {
             setSplash(false);
@@ -853,6 +882,11 @@ function Main() {
         />
       )}
       <header>
+        <button class="mode-switch" role="switch" aria-label="Desktop mode" aria-checked={!!p.desktop}
+          title={p.desktop?"Switch to website":"Switch to desktop OS"}
+          onClick={()=>{minimize(false);expand(false);update({desktop:!p.desktop})}}>
+          <span>Site</span><span>OS</span>
+        </button>
         <button class="brand" onClick={() => nav("Home")}>
           <img alt="" src="./moon.svg" width="27" />
           LUNAR
@@ -879,15 +913,10 @@ function Main() {
           </button>
         )}
         <button
-          class={"ghostbtn" + (p.ghost ? " on" : "")}
-          aria-label="Ghost mode"
-          aria-pressed={p.ghost}
-          title={
-            p.ghost
-              ? "Ghost mode on · external links use the active relay"
-              : "Ghost mode off · external links open directly"
-          }
-          onClick={toggleGhost}
+          class="ghostbtn on"
+          aria-label="Proxy routing always on"
+          aria-pressed="true"
+          title="Proxy routing always on — all pages and games load through the relay"
         >
           <I n="Shield" size={17} />
         </button>
@@ -904,17 +933,16 @@ function Main() {
         <button title="Fullscreen" onClick={() => full()}>
           <I n="Maximize" size={17} />
         </button>
-        <button
-          aria-label="Settings"
-          title="Settings"
-          onClick={() => nav("Settings")}
-        >
-          <I n="Settings" />
-        </button>
       </header>
       {announcement && <center>{announcement}</center>}
-      {home && (
+      {(home || minimized) && (
         <main style={{ zoom: p.scale / 100 }}>
+          {p.desktop && <div class="desktop-icons">
+            {["Games","Browser","Apps","Chat","Music","Screen mirror","Site links","Feature requests","Customize"].map(n=>{
+              const item=destinations.find(d=>d.page===n);
+              return <button key={n} onClick={()=>nav(n)}><I n={item.icon} size={25}/>{n}</button>
+            })}
+          </div>}
           <div class="identity" style={{ width: p.size }}>
             {p.logo ? (
               <img alt="Logo" width="100%" src={p.logo} />
@@ -955,11 +983,14 @@ function Main() {
               </button>
             </div>
           )}
+          {!p.desktop && <div class="site-features">{extras.map(item=>
+            <button key={item.page} onClick={()=>nav(item.page)}><I n={item.icon} size={19}/><b>{item.title}</b><small>{item.description}</small></button>)}</div>}
         </main>
       )}
       {page !== "Home" && (
-        <section
+        <section hidden={minimized}
           class={
+            (expanded?"wide-window ":"") +
             (page === "Customize" ? "drawer " : "") +
             (page === "Chat" ? "chat-section" : "")
           }
@@ -967,10 +998,17 @@ function Main() {
         >
           <div class="row">
             <h2>{page === "Proxy" ? "Proxy Forge" : page}</h2>
+            {p.desktop && page!=="Customize" && <>
+              {page!=="Screen mirror" && <button title="Minimize" onClick={()=>minimize(true)}>−</button>}
+              <button title={expanded?"Restore window":"Maximize window"} onClick={()=>expand(!expanded)}><I n="Maximize" size={16}/></button>
+            </>}
             <button title="Close" onClick={() => nav("Home")}>
               <I n="X" />
             </button>
           </div>
+          {page==="Screen mirror" && !splash && <Mirror/>}
+          {page==="Site links" && <Links/>}
+          {page==="Feature requests" && <Requests repo={repo}/>}
           {page === "Customize" && <Customize {...{ p, update }} />}
           {page === "Search" && (
             <>
@@ -987,8 +1025,8 @@ function Main() {
                 <button class="primary" onClick={() => nav("Proxy")}>
                   Generate proxy
                 </button>
-                <button class={p.ghost ? "primary" : ""} onClick={toggleGhost}>
-                  Ghost mode {p.ghost ? "on" : "off"}
+                <button class="primary" onClick={toggleGhost}>
+                  Proxy routing: always on
                 </button>
               </div>
               <div class="row wrap">
@@ -1142,152 +1180,9 @@ function Main() {
             {page === "Browser" && <Browser go={nav} />}
             {page === "Proxy" && <Forge go={nav} recheck={recheck} />}
             {page === "Chat" && <Chat />}
-            {page === "Settings" && (
-              <>
-                <div class="grid">
-                  <button onClick={toggle}>
-                    {priv ? "End" : "Start"} private session
-                  </button>
-                  <button
-                    onClick={() => {
-                      T([]);
-                      C([]);
-                      update({ history: [] });
-                    }}
-                  >
-                    Clear history
-                  </button>
-                  <label>
-                    History retention in days
-                    <input
-                      type="number"
-                      min="0"
-                      max="365"
-                      value={p.days}
-                      onChange={(e) =>
-                        update({
-                          days: Math.max(0, Math.min(365, +e.target.value)),
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Custom search URL with %s
-                    <input
-                      value={p.custom}
-                      placeholder="https://example.com/?q=%s"
-                      onChange={(e) =>
-                        safe(e.target.value) &&
-                        update({ custom: e.target.value, engine: "Custom" })
-                      }
-                    />
-                  </label>
-                  <button
-                    onClick={() => download(JSON.stringify(p), "lunar.json")}
-                  >
-                    Export data
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (confirm("Delete all local Lunar data?")) {
-                        for (let k of Object.keys(localStorage))
-                          if (k.startsWith("lunar."))
-                            localStorage.removeItem(k);
-                        location.replace(location.pathname);
-                        location.reload();
-                      }
-                    }}
-                  >
-                    Erase local data
-                  </button>
-                  <button onClick={() => nav("Browser")}>
-                    Proxied browser
-                  </button>
-                  <button onClick={() => nav("Proxy")}>Proxy Forge</button>
-                  <button
-                    onClick={() => {
-                      let target = new URL("proxies/", location.href).href;
-                      if (!window.open(target, "_blank")) location.href = target;
-                    }}
-                  >
-                    Proxies &amp; mirrors
-                  </button>
-                  <button class="primary" onClick={() => nav("Proxy")}>
-                    Generate proxy
-                  </button>
-                  <button
-                    class={p.ghost ? "primary" : ""}
-                    onClick={toggleGhost}
-                  >
-                    Ghost mode {p.ghost ? "on" : "off"}
-                  </button>
-                  <button
-                    onClick={() => {
-                      setPanic(false);
-                      setSplash(true);
-                    }}
-                  >
-                    Replay start screen
-                  </button>
-                  <button onClick={() => update({ splash: !p.splash })}>
-                    Start screen {p.splash ? "on" : "off"}
-                  </button>
-                </div>
-                <h3>Network</h3>
-                <div class="summary row wrap">
-                  <b>
-                    {net.ghost && net.active
-                      ? "Relay routing"
-                      : "Direct routing"}
-                  </b>
-                  {net.relays.length} saved
-                  <button
-                    disabled={!net.relays.length}
-                    onClick={() => nav("Proxy", true)}
-                  >
-                    Recheck saved pool
-                  </button>
-                </div>
-                {net.relays.length > 0 && (
-                  <details>
-                    <summary>Relay diagnostics</summary>
-                    {net.relays.map((r) => (
-                      <p>
-                        {r.name} / Score {Math.round(r.score)} /{" "}
-                        {!r.avgMs ? "Latency unknown" : r.avgMs + " ms"}
-                      </p>
-                    ))}
-                  </details>
-                )}
-                <p>
-                  {net?.active
-                    ? "Active relay: " + net.active.name + ". "
-                    : "No relay selected. External links open directly. "}
-                  Ghost mode keeps relay links on the relay origin instead of
-                  sending this tab to the destination. A relay changes the
-                  request path, not the device policy: browser extensions,
-                  endpoint agents and DNS filters on this computer still apply.
-                </p>
-                <h3>Privacy</h3>
-                <p>
-                  Data saved on this device shares browser storage with other
-                  projects at this hostname. Do not store passwords or secrets.
-                </p>
-                <p>
-                  No Lunar cookies, tracking scripts or analytics. Private mode
-                  uses temporary settings and discards changes on exit. Hosting
-                  providers, external sites, browser history and device
-                  monitoring still apply. Apps contact their named providers
-                  when used. Suggestions come from local history and bookmarks.
-                </p>
-                <p>/ Search · Esc Home · Alt T Restore · Alt F Fullscreen</p>
-                {!priv && <Account {...{ p, update, file }} />}
-              </>
-            )}
           </Suspense>
           {[
             "Preview",
-            "Settings",
             "Favorites",
             "Games",
             "Browser",
@@ -1305,12 +1200,13 @@ function Main() {
         </section>
       )}
       <nav class={p.position + (p.autoHide ? " auto" : "")}>
-        {p.dock.map((n, i) => (
+        {minimized && !p.dock.includes(page) && <button title={"Resume "+page} aria-label={"Resume "+page} onClick={()=>minimize(false)}><I n="Maximize"/></button>}
+        {(p.desktop?p.dock:["Home","Games","Browser","Apps","Chat","Favorites","Customize","Proxy","Search"]).map((n, i) => (
           <button
             aria-label={n}
             data-label={n}
             class={page === n ? "selected" : ""}
-            {...draggable(p.dock, i, (dock) => update({ dock }))}
+            {...(p.desktop?draggable(p.dock, i, (dock) => update({ dock })): {})}
             onClick={() => nav(n)}
           >
             <I n={n} size={22} />

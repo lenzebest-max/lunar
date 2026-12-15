@@ -8,12 +8,58 @@
 
 import { rewriteHtml } from "./proxy-fetch.mjs";
 
-const STORE = "lunar.proxy.v1";
+const STORE = "lunar.proxy.v2";
+
+/* Hosts that answer the relay on /api/proxy with url/u/q/b64/hex encodings.
+   Requests to these hosts are always sent with an obfuscated target (base64url
+   or hex, chosen at random) so the destination never appears in plaintext in
+   the address bar, history or a URL log. */
+const RELAY_HOSTS = new Set([
+  "lunar-relay.wisp-server-workers.workers.dev",
+  "suxlkhwjwyiv.wisp-server-workers.workers.dev",
+  "rkdwsnnavuop.wisp-server-workers.workers.dev",
+]);
 
 // Only relays verified to respond are built in. Every entry is free and
 // keyless. Re-run `npm run probe:relays` when the web moves; services die and
 // come back, and the probe prints fresh base lines for Proxy Forge.
 export const PUBLIC_RELAYS = [
+  {
+    id: "lunar-worker-b64",
+    name: "Lunar Cloudflare · Shield",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "lunar-worker-hex",
+    name: "Lunar Cloudflare · Hex",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?hex={hex}",
+    kind: "rewrite",
+  },
+  {
+    id: "suxlkhwjwyiv-b64",
+    name: "Cloud Relay 2 · Shield",
+    base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "suxlkhwjwyiv-hex",
+    name: "Cloud Relay 2 · Hex",
+    base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/api/proxy?hex={hex}",
+    kind: "rewrite",
+  },
+  {
+    id: "rkdwsnnavuop-b64",
+    name: "Cloud Relay 3 · Shield",
+    base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "rkdwsnnavuop-hex",
+    name: "Cloud Relay 3 · Hex",
+    base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/api/proxy?hex={hex}",
+    kind: "rewrite",
+  },
   {
     id: "lunar-worker",
     name: "Lunar Cloudflare",
@@ -429,6 +475,23 @@ export function build(relay, target) {
   return buildVariant(relay, target, variant);
 }
 
+/* Build a relay URL with the destination obfuscated whenever the relay host
+   supports it (own relays and any template already using {b64}/{hex}). */
+export function stealthBuild(relay, target) {
+  if (!relay) return target;
+  let base = String(relay.base || ""),
+    variant = Math.random() < 0.5 ? "b64" : "hex";
+  if ((/\{(b64|hex)\}/.test(base) || /\{(raw|url)\}/.test(base)) && RELAY_HOSTS.has(relayHost(relay))) {
+    let next = base
+      .replace(/\?(?:url|u|q)=\{(?:url|raw)\}/, "?" + variant + "={" + variant + "}")
+      .replace(/\{(?:url|raw)\}/g, "{" + variant + "}");
+    if (!/\{(b64|hex)\}/.test(next))
+      next = joinQuery(next, variant + "={" + variant + "}");
+    return build({ ...relay, base: next }, target);
+  }
+  return build(relay, target);
+}
+
 export function candidateTemplates(relay) {
   let base = relay.base;
   if (/\{(url|raw|b64|hex)\}/.test(base)) return [base];
@@ -643,7 +706,9 @@ export async function initNet() {
   if (initialized) return active;
   initialized = true;
   let saved = readStore();
-  ghost = saved.ghost !== false;
+  /* Proxy routing is permanently on — all pages, games and external links go
+     through the relay pool. A stored "ghost: false" is ignored. */
+  ghost = true;
   savedRelays = Array.isArray(saved.relays)
     ? saved.relays
         .filter(
@@ -684,7 +749,7 @@ export async function initNet() {
       PUBLIC_RELAYS.map((relay) => normalizeRelay(relay)).filter(Boolean),
     );
     active =
-      savedRelays.find((relay) => relay.id === "lunar-worker") ||
+      savedRelays.find((relay) => relay.id === "lunar-worker-b64") ||
       savedRelays[0] ||
       null;
     persist();
@@ -693,10 +758,10 @@ export async function initNet() {
   return active;
 }
 
-export function setGhost(on) {
-  ghost = !!on;
+export function setGhost() {
+  ghost = true;
   let saved = readStore();
-  writeStore({ ...saved, ghost, relays: savedRelays, active: active?.id });
+  writeStore({ ...saved, ghost: true, relays: savedRelays, active: active?.id });
   notify();
 }
 
@@ -706,6 +771,24 @@ export function ghostOn() {
 
 export function activeRelay() {
   return active;
+}
+
+/* Best rewriting relay for framing full pages (games, proxied browser).
+   Always returns one when any built-in or saved rewrite relay exists, even if
+   the active pool entry is a raw CORS/reader relay. */
+export function rewriteRelay() {
+  let ranked = rankRelays(
+    savedRelays.filter((relay) => relay && relay.kind === "rewrite"),
+  );
+  if (active && active.kind === "rewrite" && !recentFailure(active)) {
+    let chosen = ranked.find((relay) => relay.id === active.id);
+    if (chosen) return chosen;
+  }
+  return (
+    ranked[0] ||
+    (active && active.kind === "rewrite" ? active : null) ||
+    normalizeRelay(PUBLIC_RELAYS[0])
+  );
 }
 
 export function setPool(relays, activeId) {
@@ -790,6 +873,9 @@ export function open(url, forceProxy = false) {
   // Google Translate are fallbacks only; raw CORS relays cannot render a page
   // once the tab leaves LUNAR.
   let chosen = active && active.kind === "rewrite" ? active : null;
+  // Migrate older saved pools from plaintext ?url= to obfuscated variants.
+  if (chosen && /[?&](?:url|u|q)=\{url\}/.test(chosen.base))
+    chosen = normalizeRelay(PUBLIC_RELAYS[0]);
   if (chosen && recentFailure(chosen) && rewrite[0] && rewrite[0].score > chosen.score)
     chosen = rewrite[0];
   if (!chosen)
@@ -798,7 +884,10 @@ export function open(url, forceProxy = false) {
       (active && active.kind !== "cors" ? active : null) ||
       fallback[0] ||
       null;
-  let destination = (ghost || forceProxy) && chosen ? build(chosen, target) : target;
+  /* Never open a destination directly: fall back to the built-in rewrite
+     relay if the saved pool is empty. */
+  if (!chosen) chosen = normalizeRelay(PUBLIC_RELAYS[0]);
+  let destination = stealthBuild(chosen, target);
   // Open the destination directly in a new tab. Avoid the noopener window.open
   // path that can leave an about:blank tab in some embedded browsers, and fall
   // back to a real anchor click if a popup blocker rejects window.open.
@@ -867,7 +956,7 @@ export async function proxiedPage(url) {
       continue;
     }
     let candidate = {
-      url: build(relay, target),
+      url: stealthBuild(relay, target),
       target,
       relay: relay.name,
       relayId: relay.id,
@@ -886,7 +975,18 @@ export async function proxiedPage(url) {
     }
     if (result.error) deadHosts.add(relayHost(relay));
   }
-  return { mode: "url", url: target, relay: null, direct: true, fellBack: true };
+  /* Every relay failed. Stay proxied: show an in-frame notice instead of
+     leaking the destination with a direct request. */
+  return {
+    mode: "srcdoc",
+    html:
+      '<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0b0d10;color:#d7dee6;font:15px system-ui,sans-serif">' +
+      '<div style="max-width:420px;padding:24px;text-align:center"><h3 style="margin:0 0 8px">Could not load this page through the relay</h3>' +
+      "<p style=\"margin:0;color:#8b98a8;line-height:1.5\">All relays in the pool failed or timed out. Try again in a moment, or generate a fresh relay in Proxy Forge.</p></div></body>",
+    relay: null,
+    target,
+    failed: true,
+  };
 }
 
 export async function fetchJson(url, options = {}) {

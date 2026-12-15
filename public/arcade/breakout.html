@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Breakout · Lunar Arcade</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(circle at 50% 0%, #1a1726, #0b0c10 62%);
+    color: #e8ecf2; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 14px; gap: 10px; user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  .hud { width: min(520px, 94vw); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .hud b { font-size: 18px; }
+  .stat { display: flex; gap: 16px; color: #9aa7b7; font-size: 13px; }
+  .stat b { color: #e8ecf2; font-size: 16px; font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .wrap { position: relative; width: min(520px, 94vw); aspect-ratio: 4 / 5; max-height: 74vh; }
+  canvas { width: 100%; height: 100%; display: block; border-radius: 16px; background: #0e1118;
+    border: 1px solid #ffffff1c; box-shadow: 0 18px 50px #0008; cursor: none; }
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 8px; text-align: center; padding: 20px; border-radius: 16px; background: #0b0c10d0;
+    backdrop-filter: blur(4px); }
+  .overlay.hide { display: none; }
+  .overlay h2 { margin: 0; font-size: 26px; }
+  .overlay p { margin: 0; color: #9aa7b7; max-width: 320px; }
+  button { font: inherit; font-weight: 600; color: #1c1006; background: #ffb86b; border: 0; border-radius: 10px;
+    padding: 10px 20px; cursor: pointer; transition: transform .12s, background .15s; }
+  button:hover { background: #ffc98d; }
+  button:active { transform: scale(.96); }
+  .hint { color: #7e8b9c; font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="hud">
+    <b>🧱 Breakout</b>
+    <div class="stat"><span>Score<b id="score">0</b></span><span>Lives<b id="lives">3</b></span></div>
+  </div>
+  <div class="wrap">
+    <canvas id="c" width="520" height="650"></canvas>
+    <div id="overlay" class="overlay">
+      <h2 id="otitle">Breakout</h2>
+      <p id="otext">Bounce the ball with the paddle and clear every brick. Move with the mouse, touch or ← →.</p>
+      <button id="start">Play</button>
+    </div>
+  </div>
+  <div class="hint">Mouse / touch / ← → to move · clear all bricks to win</div>
+<script>
+(() => {
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const scoreEl = document.getElementById('score'), livesEl = document.getElementById('lives');
+  const overlay = document.getElementById('overlay'), otitle = document.getElementById('otitle'), otext = document.getElementById('otext'), startBtn = document.getElementById('start');
+  const cols = ['#ff8fa3', '#ffb86b', '#ffe66d', '#8ce0c8', '#8fb8ff', '#c59cff'];
+  const rows = 5, colsN = 8, brickW = (W - 60) / colsN, brickH = 22, top = 70;
+  let bricks = [], paddle, ball, score, lives, running, raf, keys = {};
+  function setup() {
+    bricks = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < colsN; c++)
+      bricks.push({x: 30 + c * brickW, y: top + r * (brickH + 8), w: brickW - 6, h: brickH, color: cols[r % cols.length], alive: true});
+    paddle = {x: W / 2 - 52, y: H - 44, w: 104, h: 13, speed: 7};
+    score = 0; lives = 3; scoreEl.textContent = 0; livesEl.textContent = 3;
+    resetBall();
+  }
+  function resetBall() {
+    ball = {x: W / 2, y: H - 72, r: 8, vx: (Math.random() < .5 ? -1 : 1) * 4.3, vy: -4.7};
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // gradient glow line at top
+    ctx.fillStyle = 'rgba(255,255,255,.04)';
+    for (let i = 0; i < 5; i++) ctx.fillRect(24, top - 18 - i * 3, W - 48, 1);
+    for (const b of bricks) {
+      if (!b.alive) continue;
+      ctx.fillStyle = b.color;
+      roundRect(b.x, b.y, b.w, b.h, 6); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(b.x + 5, b.y + 3, b.w - 10, 3);
+    }
+    ctx.fillStyle = '#e6ecf5'; roundRect(paddle.x, paddle.y, paddle.w, paddle.h, 7); ctx.fill();
+    ctx.fillStyle = '#8ce0c8'; ctx.shadowColor = '#8ce0c8'; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function step() {
+    if (!running) return;
+    if (keys.left) paddle.x -= paddle.speed;
+    if (keys.right) paddle.x += paddle.speed;
+    paddle.x = Math.max(8, Math.min(W - paddle.w - 8, paddle.x));
+    ball.x += ball.vx; ball.y += ball.vy;
+    if (ball.x < ball.r + 8) { ball.x = ball.r + 8; ball.vx = Math.abs(ball.vx); }
+    if (ball.x > W - ball.r - 8) { ball.x = W - ball.r - 8; ball.vx = -Math.abs(ball.vx); }
+    if (ball.y < ball.r + 8) { ball.y = ball.r + 8; ball.vy = Math.abs(ball.vy); }
+    // paddle bounce
+    if (ball.vy > 0 && ball.y + ball.r >= paddle.y && ball.y - ball.r <= paddle.y + paddle.h &&
+        ball.x >= paddle.x - 4 && ball.x <= paddle.x + paddle.w + 4) {
+      const hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+      const speed = Math.hypot(ball.vx, ball.vy);
+      const angle = hit * 1.05;
+      ball.vx = speed * Math.sin(angle);
+      ball.vy = -Math.abs(speed * Math.cos(angle));
+      ball.y = paddle.y - ball.r - 1;
+    }
+    // bricks
+    for (const b of bricks) {
+      if (!b.alive) continue;
+      if (ball.x + ball.r > b.x && ball.x - ball.r < b.x + b.w && ball.y + ball.r > b.y && ball.y - ball.r < b.y + b.h) {
+        b.alive = false; score += 10; scoreEl.textContent = score;
+        const ox = Math.min(ball.x + ball.r - b.x, b.x + b.w - (ball.x - ball.r));
+        const oy = Math.min(ball.y + ball.r - b.y, b.y + b.h - (ball.y - ball.r));
+        if (ox < oy) ball.vx = -ball.vx; else ball.vy = -ball.vy;
+        break;
+      }
+    }
+    if (ball.y - ball.r > H) {
+      lives--; livesEl.textContent = lives;
+      if (lives <= 0) return end('Game over', 'Score ' + score, 'Play again');
+      resetBall();
+    }
+    if (bricks.every(b => !b.alive)) return end('You cleared it!', 'Score ' + score + ' — nice rally.', 'Play again');
+    draw();
+    raf = requestAnimationFrame(step);
+  }
+  function end(title, text, btn) {
+    running = false; cancelAnimationFrame(raf);
+    otitle.textContent = title; otext.textContent = text; startBtn.textContent = btn;
+    overlay.classList.remove('hide');
+  }
+  function start() {
+    setup(); overlay.classList.add('hide'); running = true; cancelAnimationFrame(raf); step();
+  }
+  startBtn.addEventListener('click', start);
+  cv.addEventListener('mousemove', e => {
+    if (!running) return;
+    const r = cv.getBoundingClientRect();
+    paddle.x = (e.clientX - r.left) * (W / r.width) - paddle.w / 2;
+  });
+  cv.addEventListener('touchmove', e => {
+    if (!running) return;
+    const r = cv.getBoundingClientRect();
+    paddle.x = (e.touches[0].clientX - r.left) * (W / r.width) - paddle.w / 2;
+    e.preventDefault();
+  }, {passive: false});
+  addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') { keys.left = true; e.preventDefault(); }
+    if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') { keys.right = true; e.preventDefault(); }
+    if (e.key === ' ' && !running && overlay.classList.contains('hide')) start();
+  });
+  addEventListener('keyup', e => {
+    if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') keys.left = false;
+    if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') keys.right = false;
+  });
+  setup(); draw();
+})();
+</script>
+</body>
+</html>

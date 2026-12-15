@@ -207,7 +207,7 @@ export default function Forge({ go, recheck }) {
       "Proxy ready · " +
         candidate.relay +
         (probed.ms ? " · " + probed.ms + " ms" : "") +
-        " · active for Ghost mode.",
+        " · active for all proxying.",
     );
     setGenerating(false);
     busy.current = false;
@@ -314,7 +314,7 @@ export default function Forge({ go, recheck }) {
     <div class="forge forge-simple">
       <div class="summary">
         {net.relays.length} saved / {net.active?.name || "No relay selected"} /
-        Ghost {net.ghost ? "on" : "off"}
+        Proxy always on
       </div>
       <div class="row wrap forge-badges" aria-label="Proxy Forge features">
         <span class="badge strong">100% free</span>
@@ -398,8 +398,8 @@ export default function Forge({ go, recheck }) {
             />
           </div>
           <small class="proxy-target-note">
-            Opens {result.target} through {result.name}. Ghost mode now uses this
-            one proxy for every link.
+            Opens {result.target} through {result.name}. Every link, game and
+            page now routes through this proxy.
           </small>
           <div class="row wrap">
             <button

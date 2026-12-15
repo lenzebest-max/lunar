@@ -164,10 +164,11 @@ export default function Profiles({
     >
       <p>
         {create
-          ? "Create a separate encrypted profile"
-          : "Sign in to an encrypted profile"}{" "}
-        on this device. Clearing site data deletes profiles. There is no
-        password recovery or cross-device sync.
+          ? "Create an encrypted profile with just a username and password"
+          : "Sign in with your username and password"}{" "}
+        — no email, no verification, no internet needed. Profiles stay on this
+        device. Clearing site data deletes profiles. There is no password
+        recovery.
       </p>
       <label>
         Username
@@ -175,8 +176,9 @@ export default function Profiles({
           required
           autoComplete="username"
           name="username"
-          pattern="[A-Za-z0-9_]{3,24}"
-          title="3 to 24 letters, digits or underscores"
+          pattern="[A-Za-z0-9_]{2,24}"
+          title="2 to 24 letters, digits or underscores"
+          placeholder="Username"
         />
       </label>
       <label>
@@ -185,9 +187,9 @@ export default function Profiles({
           required
           type="password"
           name="password"
-          minLength={10}
+          minLength={3}
           autoComplete={create ? "new-password" : "current-password"}
-          placeholder="At least 10 characters"
+          placeholder="Password"
         />
       </label>
       <button class="primary" disabled={busy}>
@@ -200,7 +202,7 @@ export default function Profiles({
           M("");
         }}
       >
-        {create ? "Already have a profile?" : "Create account"}
+        {create ? "Already have a profile? Sign in" : "Create account"}
       </button>
       <p role="alert">{message}</p>
     </form>

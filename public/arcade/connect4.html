@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect Four · Lunar Arcade</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(circle at 50% 0%, #1a2030, #0b0c10 62%);
+    color: #e8ecf2; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 16px; gap: 12px; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  .hud { width: min(480px, 94vw); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .hud b { font-size: 19px; }
+  .status { min-height: 22px; font-weight: 600; color: #a5f3d9; text-align: center; font-size: 14px; }
+  .wrap { width: min(480px, 94vw); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; width: 100%; padding: 10px; border-radius: 16px;
+    background: #1b2b4b; border: 1px solid #ffffff1f; box-shadow: 0 18px 50px #0008; }
+  .col { display: flex; flex-direction: column; gap: 6px; background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: 10px; }
+  .col:hover .slot:not(.r):not(.y) { background: #ffffff1f; }
+  .slot { aspect-ratio: 1; border-radius: 50%; background: #0d1424; box-shadow: inset 0 2px 6px #0008; transition: background .2s, transform .2s; }
+  .slot.r { background: radial-gradient(circle at 35% 30%, #ff9fb0, #e5485a 55%, #a51f2f); box-shadow: inset 0 -3px 6px #0005, 0 0 12px #e5485a44; }
+  .slot.y { background: radial-gradient(circle at 35% 30%, #ffe59a, #f2b53a 55%, #b67612); box-shadow: inset 0 -3px 6px #0005, 0 0 12px #f2b53a44; }
+  .slot.win { animation: pulse .7s ease infinite alternate; }
+  @keyframes pulse { to { transform: scale(1.08); box-shadow: 0 0 0 3px #fff8, 0 0 20px #fff6; } }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  button.btn { font: inherit; font-weight: 600; color: #0a1020; background: #a9b8ff; border: 0; border-radius: 10px;
+    padding: 9px 16px; cursor: pointer; }
+  button.btn.alt { background: #1c2433; color: #dbe4f4; border: 1px solid #ffffff1c; }
+  button.btn:hover { filter: brightness(1.08); }
+  .hint { color: #7e8b9c; font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="hud"><b>🔴 Connect Four</b><span class="status" id="status">Your turn — drop a red disc</span></div>
+  <div class="wrap">
+    <div class="grid" id="grid"></div>
+    <div class="row">
+      <button class="btn" id="restart">New game</button>
+      <button class="btn alt" id="mode">Mode: vs CPU</button>
+    </div>
+    <div class="hint">Get four in a row — horizontal, vertical or diagonal.</div>
+  </div>
+<script>
+(() => {
+  const ROWS = 6, COLS = 7;
+  const gridEl = document.getElementById('grid'), statusEl = document.getElementById('status'), restartBtn = document.getElementById('restart'), modeBtn = document.getElementById('mode');
+  let board = [], cols = [], turn = 'r', over = false, vsCpu = true, locked = false, wins = {r: 0, y: 0};
+  function build() {
+    gridEl.innerHTML = ''; cols = [];
+    for (let c = 0; c < COLS; c++) {
+      const col = document.createElement('div'); col.className = 'col'; col.dataset.col = c;
+      const slots = [];
+      for (let r = 0; r < ROWS; r++) {
+        const slot = document.createElement('div'); slot.className = 'slot'; slot.dataset.r = r; slot.dataset.c = c;
+        col.appendChild(slot); slots.push(slot);
+      }
+      col.addEventListener('click', () => drop(c));
+      gridEl.appendChild(col); cols.push({col, slots});
+    }
+  }
+  function reset() {
+    board = Array.from({length: ROWS}, () => new Array(COLS).fill(''));
+    turn = 'r'; over = false; locked = false; statusEl.textContent = vsCpu ? 'Your turn — drop a red disc' : "Red's turn";
+    build();
+  }
+  function drop(c) {
+    if (over || locked) return false;
+    let r = -1;
+    for (let i = ROWS - 1; i >= 0; i--) if (!board[i][c]) { r = i; break; }
+    if (r < 0) return false;
+    board[r][c] = turn;
+    cols[c].slots[r].classList.add(turn);
+    const win = findWin(turn, r, c);
+    if (win) return finish(turn, win);
+    if (board[0].every(v => v)) return finish('draw', []);
+    turn = turn === 'r' ? 'y' : 'r';
+    if (vsCpu && turn === 'y') {
+      locked = true; statusEl.textContent = 'CPU thinking…';
+      setTimeout(() => {
+        locked = false;
+        const move = chooseCpu();
+        if (move >= 0) drop(move);
+      }, 320);
+    } else {
+      statusEl.textContent = turn === 'r' ? "Red's turn" : "Yellow's turn";
+    }
+    return true;
+  }
+  function findWin(who, r, c) {
+    const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+    for (const [dr, dc] of dirs) {
+      const line = [[r, c]];
+      for (const sign of [1, -1]) {
+        let nr = r + dr * sign, nc = c + dc * sign;
+        while (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && board[nr][nc] === who) {
+          line.push([nr, nc]); nr += dr * sign; nc += dc * sign;
+        }
+      }
+      if (line.length >= 4) return line;
+    }
+    return null;
+  }
+  function chooseCpu() {
+    // win if possible, block player, else prefer centre-weighted random
+    for (const who of ['y', 'r']) {
+      for (let c = 0; c < COLS; c++) {
+        const r = dropRow(c);
+        if (r < 0) continue;
+        board[r][c] = who;
+        const w = findWin(who, r, c);
+        board[r][c] = '';
+        if (w) return c;
+      }
+    }
+    const weights = [1, 2, 4, 6, 4, 2, 1], pool = [];
+    for (let c = 0; c < COLS; c++) if (dropRow(c) >= 0) for (let k = 0; k < weights[c]; k++) pool.push(c);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  function dropRow(c) {
+    for (let i = ROWS - 1; i >= 0; i--) if (!board[i][c]) return i;
+    return -1;
+  }
+  function finish(who, line) {
+    over = true;
+    for (const [r, c] of line) cols[c].slots[r].classList.add('win');
+    if (who === 'draw') statusEl.textContent = "It's a draw.";
+    else {
+      wins[who]++;
+      statusEl.textContent = who === 'r' ? 'Red wins! 🎉' : 'Yellow wins!';
+    }
+  }
+  restartBtn.addEventListener('click', reset);
+  modeBtn.addEventListener('click', () => {
+    vsCpu = !vsCpu; modeBtn.textContent = 'Mode: ' + (vsCpu ? 'vs CPU' : '2 players'); wins = {r: 0, y: 0}; reset();
+  });
+  reset();
+})();
+</script>
+</body>
+</html>
