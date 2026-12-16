@@ -319,13 +319,9 @@ try {
     await p.getByLabel("Relay bases").inputValue(),
     /lunar-relay\.wisp-server-workers\.workers\.dev/,
   );
-  await nav("Home");
-  await p.keyboard.press("Control+k");
-  await p.getByLabel("Find a page").fill("Feature requests");
-  const featureItem = p.locator(".nav-item").filter({ hasText: "Feature requests" }).first();
-  await featureItem.waitFor();
-  await featureItem.evaluate((el) => el.click());
-  await p.getByLabel("Feature name").waitFor();
+  await nav("Credits");
+  await p.locator(".credits-page").waitFor();
+  assert.match(await p.locator(".credits-page").innerText(), /Made by Tommy/i);
   if (!process.env.LIVE) assert.deepEqual(errors, []);
   else if (errors.length) console.log("LIVE console notes:", errors.length);
   console.log("Passed", url);
