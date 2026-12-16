@@ -69,13 +69,7 @@ export default function Forge({ go, recheck }) {
     [random, setRandom] = useState(!!saved.random),
     [mirrorBases, setMirrorBases] = useState(
       () =>
-        saved.mirrorBases ||
-        [
-          "https://lenzebest-max.github.io/lunar/",
-          currentRoot(),
-        ]
-          .filter((value, index, all) => all.indexOf(value) === index)
-          .join("\n"),
+        saved.mirrorBases || currentRoot(),
     ),
     [mirrorProfile, setMirrorProfile] = useState(saved.mirrorProfile || "study"),
     [mirrorBucket, setMirrorBucket] = useState(saved.mirrorBucket || ""),
@@ -818,7 +812,7 @@ export default function Forge({ go, recheck }) {
               onInput={(event) => setMirrorBases(event.target.value)}
               spellcheck={false}
               placeholder={
-                "https://lenzebest-max.github.io/lunar/\nhttps://mirror.example.com/"
+                "https://study-portal.example.com/\nhttps://mirror.example.com/"
               }
             />
           </label>

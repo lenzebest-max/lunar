@@ -2,14 +2,9 @@
   "site": "https://geography-notes.top/",
   "mirrors": [
     "https://geography-notes.top/",
-    "https://www.geography-notes.top/",
-    "https://lunar.geography-notes.top/",
-    "https://app.geography-notes.top/",
-    "https://play.geography-notes.top/",
-    "https://games.geography-notes.top/",
-    "https://lenzebest-max.github.io/lunar/"
+    "https://www.geography-notes.top/"
   ],
-  "relay": "https://lunar-relay.wisp-server-workers.workers.dev",
+  "relay": "https://relay.geography-notes.top",
   "repo": "lenzebest-max/lunar",
   "ref": "main",
   "buckets": [],

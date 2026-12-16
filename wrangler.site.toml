@@ -1,4 +1,5 @@
 name = "lunar-site"
+main = "./site-worker.mjs"
 compatibility_date = "2026-12-14"
 
 # Static LUNAR site, served by Cloudflare Workers static assets.
@@ -11,5 +12,7 @@ compatibility_date = "2026-12-14"
 # builds dist/ and uploads a new version of the lunar-site Worker.
 [assets]
 directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
 html_handling = "auto-trailing-slash"
 not_found_handling = "single-page-application"
