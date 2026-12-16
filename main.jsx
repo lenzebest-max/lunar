@@ -56,10 +56,11 @@ import {
   KeyRound,
 } from "lucide";
 import { testerFromUrl, verifyTesterKey } from "./tester-keys.mjs";
+import { applyAddons, buildWidgetDoc, loadAddons } from "./addons.mjs";
 import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
-import {Desk, Frame, BrowserTabs, useDesk, tools, glyph} from "./desktop";
+import {Desk, Frame, useDesk, tools, glyph} from "./desktop";
 import { Moon, Sky } from "./sky";
 import {
   initNet,
@@ -175,7 +176,6 @@ const defaults = {
   ),
   desktop: true,
   dock: [
-    "Browser",
     "Home",
     "Search",
     "Games",
@@ -254,12 +254,6 @@ const destinations = [
     icon: "Chat",
     title: "Chat",
     description: "Discord-style channels, saved locally",
-  },
-  {
-    page: "Browser",
-    icon: "Browser",
-    title: "Proxied browser",
-    description: "Browse sites through a free relay",
   },
   {
     page: "Proxy",
@@ -553,12 +547,30 @@ function Main() {
     data.history = data.history.filter(
       (x) => Date.now() - x.time < data.days * 86400000,
     );
-    data.dock = (data.dock || defaults.dock).filter((x) => x !== "Settings");
+    data.dock = (data.dock || defaults.dock).filter((x) => x !== "Settings" && x !== "Browser");
     return data;
   });
   let [account, login] = useState(null),
     prior = useRef(),
+    [addons, setAddons] = useState(loadAddons),
     [net, setNet] = useState(() => netStatus());
+  useEffect(() => {
+    applyAddons(addons);
+    const onChange = (event) => setAddons(Array.isArray(event.detail) ? event.detail : loadAddons());
+    const onStorage = (event) => {
+      if (event.key === "lunar.addons.v1") {
+        const next = loadAddons();
+        applyAddons(next);
+        setAddons(next);
+      }
+    };
+    addEventListener("lunar-addons-change", onChange);
+    addEventListener("storage", onStorage);
+    return () => {
+      removeEventListener("lunar-addons-change", onChange);
+      removeEventListener("storage", onStorage);
+    };
+  }, []);
   function enter(a, data) {
     login(a);
     set(data);
@@ -777,6 +789,7 @@ function Main() {
     };
   }, []);
   function nav(n, check = false) {
+    if (n === "Browser") n = "Home";
     setRecheck(check === true);
     setMenuOpen(false);
     setMenuQuery("");
@@ -826,7 +839,7 @@ function Main() {
       }
       if (e.altKey && e.key === "t") restore();
       if (e.altKey && e.key === "f") full();
-      if (e.altKey && e.key.toLowerCase() === "b") nav("Browser");
+      if (e.altKey && e.key.toLowerCase() === "b") nav("Home");
       if (e.altKey && e.key.toLowerCase() === "p") nav("Proxy");
     }
     addEventListener("keydown", keys);
@@ -974,7 +987,7 @@ function Main() {
         </button>
         <div class="side-section">Browse</div>
         <div class="side-nav">
-          {["Home", "Games", "Movies & Music", "Apps", "Chat", "Browser"].map((name) => {
+          {["Home", "Games", "Movies & Music", "Apps", "Chat"].map((name) => {
             const item = destinations.find((d) => d.page === name);
             return (
               <button
@@ -1065,14 +1078,6 @@ function Main() {
         >
           <I n="Shield" size={17} />
         </button>
-        <button
-          class="netbtn"
-          aria-label="Proxied browser"
-          title="Proxied browser"
-          onClick={() => nav("Browser")}
-        >
-          <I n="Globe" size={17} />
-        </button>
         <ClockView p={p} update={update} />
         <div style={{ marginLeft: p.clockAt ? "auto" : "0" }} />
         <button title="Fullscreen" onClick={() => full()}>
@@ -1151,6 +1156,24 @@ function Main() {
           )}
           {!p.desktop && <div class="site-features">{extras.map(item=>
             <button key={item.page} onClick={()=>nav(item.page)}><I n={item.icon} size={19}/><b>{item.title}</b><small>{item.description}</small></button>)}</div>}
+          {!p.desktop && addons.some((a) => a.enabled && a.type !== "cosmetic") && (
+            <div class="home-addon-widgets">
+              <b>Your add-ons</b>
+              <div class="home-addon-grid">
+                {addons.filter((a) => a.enabled && a.type !== "cosmetic").map((addon) => (
+                  <div class="home-addon-card" key={addon.id}>
+                    <small>{addon.name}</small>
+                    <iframe
+                      class="home-addon-frame"
+                      title={addon.name}
+                      sandbox="allow-scripts allow-forms allow-modals allow-popups"
+                      srcDoc={buildWidgetDoc(addon)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </main>
       )}
       {(p.desktop?desk.windows:page==="Home"?[]:[{name:page}]).map(win=>{
@@ -1173,7 +1196,7 @@ function Main() {
                 healthy relay it falls back to the direct address.
               </p>
               <div class="row wrap">
-                <button onClick={() => nav("Browser")}>Proxied browser</button>
+                <button onClick={() => nav("Home")}>Open browser home</button>
                 <button onClick={() => nav("Proxy")}>Proxy Forge</button>
                 <button class="primary" onClick={() => nav("Proxy")}>
                   Generate proxy
@@ -1332,7 +1355,6 @@ function Main() {
                 {...{ account, enter, leave, defaults, p, update, file }}
               />
             )}
-            {page === "Browser" && (p.desktop?<BrowserTabs {...{Browser,nav,I}}/>:<Browser go={nav} />)}
             {page === "Proxy" && <Forge go={nav} recheck={recheck} />}
             {page === "Chat" && <Chat />}
             {page === "Bypass" && <Bypass {...{ p, update, go: nav }} />}
@@ -1361,7 +1383,7 @@ function Main() {
       })}
       {toast && <div class="egg-toast" role="status">{toast}</div>}
       <nav class={p.position + (p.autoHide ? " auto" : "")}>
-        {(p.desktop?[...new Set([...p.dock,...desk.windows.map(w=>w.name)])]:["Home","Games","Browser","Apps","Chat","Favorites","Customize","Proxy","Search"]).map((n, i) => (
+        {(p.desktop?[...new Set([...p.dock,...desk.windows.map(w=>w.name)].filter(n=>n!=="Browser"))]:["Home","Games","Apps","Chat","Favorites","Customize","Proxy","Search"]).map((n, i) => (
           <button
             aria-label={n}
             data-label={n}

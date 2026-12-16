@@ -162,7 +162,7 @@ function FiltersTab({ go }) {
               Open through relay
             </button>
             <button onClick={() => go("Proxy")}>Proxy Forge</button>
-            <button onClick={() => go("Browser")}>Proxied browser</button>
+            <button onClick={() => go("Home")}>Browser home</button>
           </div>
           <small>Relay routing is always on. The active relay hides the destination from the tab address.</small>
         </div>

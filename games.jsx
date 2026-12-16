@@ -39,7 +39,7 @@ import {
 import { h, Fragment } from "preact";
 import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import { full } from "./main";
-import { launchGameDirect, resolveWorkingGameUrl } from "./game-launch";
+import { launchGameDirect, resolveWorkingGameHtml, resolveWorkingGameUrl } from "./game-launch";
 
 const additions = [
   ["hextris", "Hextris", "Puzzle", "https://hextris.io/"],
@@ -63,6 +63,14 @@ const additions = [
   url,
   tags: ["New"],
 }));
+additions.unshift({
+  id: "minecraft-26-3",
+  name: "Minecraft 26.3",
+  genre: "Sandbox",
+  url: "https://eaglercraft.com/play?version=26.3",
+  tags: ["New", "Sandbox", "Multiplayer"],
+  desc: "Minecraft 26.3 (Eaglercraft) — block building, survival and servers, streamed straight into the browser as pure game HTML.",
+});
 
 const catalogs = new Map();
 function catalog(path) {
@@ -96,10 +104,12 @@ export default function Games({ page, p, update, hidden }) {
     [direct, setDirect] = useState({}),
     [launchMsg, setLaunchMsg] = useState(""),
     [embedUrl, setEmbedUrl] = useState(""),
+    [embedHtml, setEmbedHtml] = useState(""),
     [embedLoading, setEmbedLoading] = useState(false),
     box = useRef();
   useEffect(() => {
     setEmbedUrl("");
+    setEmbedHtml("");
     setLaunchMsg("");
     setEmbedLoading(false);
   }, [id]);
@@ -277,13 +287,24 @@ export default function Games({ page, p, update, hidden }) {
                   P(play + 1);
                   return;
                 }
-                setLaunchMsg("Finding the fastest working relay for " + g.name + "…");
+                setLaunchMsg("Loading " + g.name + " HTML through the relay…");
                 setEmbedLoading(true);
+                setEmbedHtml("");
+                setEmbedUrl("");
                 try {
-                  const result = await resolveWorkingGameUrl(g, directInfo);
+                  let result;
+                  try {
+                    result = await resolveWorkingGameHtml(g, directInfo);
+                  } catch {
+                    const fallback = await resolveWorkingGameUrl(g, directInfo);
+                    result = { html: "", url: fallback.url };
+                  }
                   setEmbedUrl(result.url);
+                  setEmbedHtml(result.html || "");
                   setLaunchMsg(
-                    "Playing " + g.name + " embedded through " + new URL(result.url).hostname + ".",
+                    result.html
+                      ? "Playing " + g.name + " inline (game HTML injected inside LUNAR) via " + new URL(result.url).hostname + "."
+                      : "Playing " + g.name + " embedded via " + new URL(result.url).hostname + ".",
                   );
                 } catch (error) {
                   setLaunchMsg("Could not embed " + g.name + ": " + (error?.message || error));
@@ -381,8 +402,8 @@ export default function Games({ page, p, update, hidden }) {
             </button>
           </div>
           {qr?.id === id && <img alt="Game QR code" src={qr.image} />}
-          {(g.url ? embedUrl : !!play) && (
-            <div class="embedded-game" key={g.url ? embedUrl : play}>
+          {(g.url ? embedUrl || embedHtml : !!play) && (
+            <div class="embedded-game" key={g.url ? embedUrl + ":" + embedHtml.length : play}>
               <div class="embedded-game-bar">
                 <span class="badge">Cloaked relay · no host website</span>
                 <button
@@ -413,6 +434,7 @@ export default function Games({ page, p, update, hidden }) {
                     type="button"
                     onClick={() => {
                       setEmbedUrl("");
+                      setEmbedHtml("");
                       setLaunchMsg("");
                     }}
                   >
@@ -423,7 +445,8 @@ export default function Games({ page, p, update, hidden }) {
               <iframe
                 title={g.name}
                 class={g.url ? "web-play embedded-frame" : "play-frame"}
-                src={g.url ? embedUrl : g.src || "./play/" + id + ".html"}
+                src={g.url ? (embedHtml ? undefined : embedUrl) : g.src || "./play/" + id + ".html"}
+                srcdoc={g.url && embedHtml ? embedHtml : undefined}
                 sandbox={
                   g.url
                     ? "allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation"

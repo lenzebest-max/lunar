@@ -206,7 +206,11 @@ try {
   await firstPopup.waitForFunction(
     () => {
       const frame = document.querySelector("iframe");
-      return frame && /geography-notes\.top/.test(frame.src);
+      return (
+        frame &&
+        (/geography-notes\.top/.test(frame.src || "") ||
+          (frame.srcdoc && frame.srcdoc.length > 20))
+      );
     },
     null,
     { timeout: 25000 },

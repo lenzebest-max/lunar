@@ -1,5 +1,6 @@
-// Launches a game's playable build directly in its own tab through the relay
-// pool, without the game-host website or an inline LUNAR player frame.
+// Launches a game's playable build directly — either as inline game HTML
+// (srcdoc) inside LUNAR / an about:blank tab, or in a direct tab — through the
+// relay pool, never showing the game-host website.
 import config from "./mirror.config.json";
 import { PUBLIC_RELAYS, stealthBuild } from "./net.mjs";
 
@@ -30,6 +31,8 @@ const GAME_RELAY_ORDER = [
   "lunar-worker-b64",
   "lunar-worker-hex",
 ];
+
+export const EAGLER_GAME_ID = "minecraft-26-3";
 
 function b64url(text) {
   const bytes = new TextEncoder().encode(text);
@@ -94,6 +97,27 @@ export async function resolveGameTarget(entry, fallbackUrl) {
   return entry.url;
 }
 
+// Eaglercraft 26.3 is a single streamed HTML build served by the Worker so the
+// browser never has to reach cdn.eaglercraft.net directly.
+async function resolveEaglerUrl() {
+  for (const base of API_BASES) {
+    try {
+      const response = await fetchWithTimeout(
+        base + "/api/eagler/26.3",
+        { headers: { Range: "bytes=0-1023" } },
+        9000,
+      );
+      if (response.ok || response.status === 206) {
+        try {
+          await response.body?.cancel?.();
+        } catch {}
+        return base + "/api/eagler/26.3";
+      }
+    } catch {}
+  }
+  return API_BASES[0] + "/api/eagler/26.3";
+}
+
 async function probeRelayUrl(url, timeout = 9000) {
   try {
     const response = await fetchWithTimeout(url, { headers: { accept: "text/html,application/xhtml+xml,*/*" } }, timeout);
@@ -108,44 +132,14 @@ async function probeRelayUrl(url, timeout = 9000) {
   }
 }
 
-function mountBlankGameTab(tab, game, url) {
-  const title = game?.name || "Game";
-  const doc = tab.document;
-  doc.title = title;
-  const meta = doc.createElement("meta");
-  meta.setAttribute("name", "referrer");
-  meta.setAttribute("content", "no-referrer");
-  (doc.head || doc.documentElement).appendChild(meta);
-  const icon = doc.createElement("link");
-  icon.rel = "icon";
-  icon.href =
-    "data:image/svg+xml," +
-    encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#7c3aed"/><text x="32" y="44" font-family="Arial,sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="#fff">${encodeURIComponent(
-        title.slice(0, 1).toUpperCase(),
-      )}</text></svg>`,
-    );
-  (doc.head || doc.documentElement).appendChild(icon);
-  doc.documentElement.style.height = "100%";
-  doc.body.style.cssText = "margin:0;height:100%;background:#07070b;overflow:hidden";
-  doc.body.textContent = "";
-  const frame = doc.createElement("iframe");
-  frame.title = title;
-  frame.src = url;
-  frame.setAttribute("allow", "fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone");
-  frame.setAttribute("allowfullscreen", "");
-  frame.setAttribute("referrerpolicy", "no-referrer");
-  frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#000";
-  doc.body.appendChild(frame);
-  try {
-    tab.opener = null;
-  } catch {}
-}
-
 // Resolves the playable build and returns the first relay URL that actually
 // answers, rotating through encoded stealth links on the geography-notes.top
-// fronts. Used by both the embedded player and the about:blank/direct tabs.
+// fronts. Used by embedded HTML, about:blank and direct-tab launches.
 export async function resolveWorkingGameUrl(game, entry) {
+  if (game?.id === EAGLER_GAME_ID) {
+    const url = await resolveEaglerUrl();
+    return { url, target: game.url, candidates: [url], srcOnly: true };
+  }
   const target = await resolveGameTarget(entry, game?.url);
   const candidates = [];
   for (const relay of gameRelays()) {
@@ -167,10 +161,97 @@ export async function resolveWorkingGameUrl(game, entry) {
   return { url: chosen, target, candidates };
 }
 
+function makeInlineHtml(html, relayUrl) {
+  let origin;
+  try {
+    origin = new URL(relayUrl).origin;
+  } catch {
+    return html;
+  }
+  let out = String(html);
+  // The relay shim uses P as its proxy prefix. Point it (and every rewritten
+  // root-relative asset reference) at the absolute relay front so the same
+  // HTML works inside an srcdoc frame, where document origin is LUNAR itself.
+  out = out.replace(/(var P\s*=\s*["'])\/api\/proxy(["'])/g, `$1${origin}/api/proxy$2`);
+  out = out.replace(/(["'(=\s])\/api\/proxy(?=[/?#])/g, `$1${origin}/api/proxy`);
+  out = out.replace(/(["'(=\s])\/assets\//g, `$1${origin}/assets/`);
+  out = out.replace(/(["'(=\s])\/__lunar\//g, `$1${origin}/__lunar/`);
+  return out;
+}
+
+// Fetches the relayed game document and turns it into self-contained inline
+// HTML (with absolute relay URLs) that can be injected with srcdoc.
+export async function resolveWorkingGameHtml(game, entry) {
+  if (game?.id === EAGLER_GAME_ID) {
+    const url = await resolveEaglerUrl();
+    return { html: "", url, target: game.url, origin: new URL(url).origin, srcOnly: true };
+  }
+  const resolved = await resolveWorkingGameUrl(game, entry);
+  const response = await fetchWithTimeout(
+    resolved.url,
+    { headers: { accept: "text/html,application/xhtml+xml,*/*" } },
+    15000,
+  );
+  if (!response.ok) throw new Error("Relay answered HTTP " + response.status);
+  const raw = await response.text();
+  if (!/<html|<!doctype|<script|<canvas/i.test(raw)) throw new Error("Relay did not return game HTML.");
+  return {
+    html: makeInlineHtml(raw, resolved.url),
+    url: resolved.url,
+    target: resolved.target,
+    origin: new URL(resolved.url).origin,
+    srcOnly: false,
+  };
+}
+
+function mountBlankGameTab(tab, game, url, html) {
+  const title = game?.name || "Game";
+  const doc = tab.document;
+  doc.title = title;
+  try {
+    const meta = doc.createElement("meta");
+    meta.setAttribute("name", "referrer");
+    meta.setAttribute("content", "no-referrer");
+    (doc.head || doc.documentElement).appendChild(meta);
+    const icon = doc.createElement("link");
+    icon.rel = "icon";
+    icon.href =
+      "data:image/svg+xml," +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#7c3aed"/><text x="32" y="44" font-family="Arial,sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="#fff">${title
+          .slice(0, 1)
+          .toUpperCase()}</text></svg>`,
+      );
+    (doc.head || doc.documentElement).appendChild(icon);
+  } catch {}
+  doc.documentElement.style.height = "100%";
+  doc.body.style.cssText = "margin:0;height:100%;background:#07070b;overflow:hidden";
+  doc.body.textContent = "";
+  const frame = doc.createElement("iframe");
+  frame.title = title;
+  if (html) {
+    frame.setAttribute(
+      "sandbox",
+      "allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation",
+    );
+    frame.srcdoc = html;
+  } else {
+    frame.src = url;
+  }
+  frame.setAttribute("allow", "fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone");
+  frame.setAttribute("allowfullscreen", "");
+  frame.setAttribute("referrerpolicy", "no-referrer");
+  frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#000";
+  doc.body.appendChild(frame);
+  try {
+    tab.opener = null;
+  } catch {}
+}
+
 // Opens a blank tab synchronously (so popup blockers allow it), resolves the
-// true playable build, probes relays until one answers, then either mounts
-// ONLY the game inside that about:blank tab (mode "blank") or navigates the
-// tab directly to the working relayed build (mode "tab").
+// playable build as inline HTML, then either mounts ONLY the game inside that
+// about:blank tab (mode "blank") or navigates the tab to the relayed build
+// (mode "tab").
 export async function launchGameDirect(game, entry, options = {}) {
   const mode = options.mode === "tab" ? "tab" : "blank";
   let tab = null;
@@ -186,12 +267,19 @@ export async function launchGameDirect(game, entry, options = {}) {
     } catch {}
   }
 
-  const { url: chosen, target } = await resolveWorkingGameUrl(game, entry);
+  let resolved;
+  try {
+    resolved = await resolveWorkingGameHtml(game, entry);
+  } catch {
+    const fallback = await resolveWorkingGameUrl(game, entry);
+    resolved = { html: "", url: fallback.url, target: fallback.target, srcOnly: true };
+  }
+  const { url: chosen, target, html } = resolved;
 
   if (tab && !tab.closed) {
     if (mode === "blank") {
       try {
-        mountBlankGameTab(tab, game, chosen);
+        mountBlankGameTab(tab, game, chosen, html);
       } catch {
         try {
           tab.location.replace(chosen);
@@ -207,8 +295,7 @@ export async function launchGameDirect(game, entry, options = {}) {
       }
     }
   } else {
-    // Popup blocked: navigate this tab directly to the working game build.
     window.location.href = chosen;
   }
-  return { url: chosen, target, mode };
+  return { url: chosen, target, mode, inline: !!html };
 }

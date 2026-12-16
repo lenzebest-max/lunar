@@ -334,10 +334,60 @@ async function handleKahootSocket(request) {
   }
 }
 
+/* ---------- Streamed Eaglercraft 26.3 build (/api/eagler/26.3) ---------- */
+
+const EAGLER_BUILDS = {
+  "26.3": {
+    upstream: "https://cdn.eaglercraft.net/objects/dl/26.3/eaglercraft-26.3.html",
+    referer: "https://eaglercraft.com/",
+  },
+};
+
+async function handleEagler(request) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405);
+  const parts = new URL(request.url).pathname.split("/").filter(Boolean);
+  const version = parts[2] || new URL(request.url).searchParams.get("version") || "26.3";
+  const item = EAGLER_BUILDS[version];
+  if (!item) return json({ error: "Unknown Eaglercraft version." }, 404);
+  const headers = new Headers();
+  headers.set("User-Agent", CHROME_UA);
+  headers.set("Referer", item.referer);
+  headers.set("Accept", "text/html,application/xhtml+xml,*/*");
+  const range = request.headers.get("Range");
+  if (range) headers.set("Range", range);
+  try {
+    const upstream = await fetch(item.upstream, {
+      method: request.method,
+      headers,
+      redirect: "follow",
+      cf: { cacheTtl: 3600, cacheEverything: true },
+    });
+    if (!upstream.ok && upstream.status !== 206)
+      return json({ error: "Eaglercraft build answered HTTP " + upstream.status }, 502);
+    const out = new Headers();
+    for (const name of ["content-length", "content-range", "accept-ranges", "etag", "last-modified"]) {
+      const value = upstream.headers.get(name);
+      if (value) out.set(name, value);
+    }
+    out.set("content-type", "text/html; charset=utf-8");
+    out.set("access-control-allow-origin", "*");
+    out.set("cache-control", "public, max-age=3600");
+    return new Response(request.method === "HEAD" ? null : upstream.body, {
+      status: upstream.status,
+      headers: out,
+    });
+  } catch (error) {
+    return json({ error: "Eaglercraft build failed: " + String(error?.message || error) }, 502);
+  }
+}
+
 export default {
   async fetch(request, env) {
     let url = new URL(request.url);
     if (url.pathname === "/__lunar/health") return healthResponse();
+    if (url.pathname === "/api/eagler" || url.pathname.startsWith("/api/eagler/"))
+      return handleEagler(request);
     if (url.pathname === "/api/servers" || url.pathname === "/api/servers/")
       return handleServers(request, env);
     if (url.pathname === "/api/game") return handleGame(request, env);

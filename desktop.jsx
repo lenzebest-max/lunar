@@ -22,6 +22,7 @@ export const tools = [
   "Cinema",
   "Word count",
   "JSON formatter",
+  "Add-on Studio",
 ];
 export function glyph(n, items = []) {
   return (
@@ -30,6 +31,7 @@ export function glyph(n, items = []) {
       Cinema: "Netflix",
       "JSON formatter": "FileText",
       "Word count": "Notes",
+      "Add-on Studio": "Puzzle",
     }[n] ||
     items.find((x) => x.page === n)?.icon ||
     n
@@ -68,7 +70,6 @@ export function useDesk(initial) {
   };
 }
 const shortcuts = [
-  "Browser",
   "Apps",
   "Games",
   "Notes",

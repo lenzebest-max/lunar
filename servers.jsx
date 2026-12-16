@@ -175,8 +175,8 @@ export default function Servers({ go, p }) {
         kind: server.relayKind || "rewrite",
       };
       activateRelay(relay);
-      setNotice(`Active relay: ${server.name}. Opening the proxied browser.`);
-      go("Browser");
+      setNotice(`Active relay: ${server.name}. Opening the browser home.`);
+      go("Home");
     } else {
       external(server.url);
     }

@@ -3172,3 +3172,29 @@ body:has(.desktop-mode){padding:0;overflow:hidden}
 .desk-tabs>.current{background:#354363}
 .desk-tabs button{background:transparent;padding:8px;border:0;max-width:170px;overflow:hidden;white-space:nowrap;font-size:13px}
 .desk-tabs button:hover{background:#ffffff20;color:white}
+
+/* ================= Add-on Studio + background/scroll fixes ================= */
+html { min-height:100%; background:#05070b; }
+body { min-height:100%; background:#05070b; }
+.shell { min-height:100lvh; }
+.sky { height:100lvh; }
+.sky canvas { width:100%; height:100%; display:block; }
+.addon-studio { display:flex; flex-direction:column; gap:14px; text-align:left; }
+.addon-grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:16px; align-items:start; }
+.addon-editor { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.addon-editor label { display:grid; gap:5px; font-size:12px; color:#b9c1cf; }
+.addon-code { font:12.5px/1.5 ui-monospace,Consolas,monospace; min-height:320px; white-space:pre; tab-size:2; }
+.addon-preview-wrap { display:flex; flex-direction:column; gap:8px; min-width:0; position:sticky; top:8px; }
+.addon-preview { width:100%; height:420px; border:1px solid #ffffff26; border-radius:14px; background:#080b12; }
+.addon-message { min-height:20px; color:#b9f5d0; margin:0; }
+.addon-list { display:grid; gap:10px; }
+.addon-card { display:flex; flex-direction:column; gap:8px; padding:14px; border-radius:14px; border:1px solid #ffffff1c; background:#ffffff08; }
+.addon-card.enabled { border-color:color-mix(in srgb,var(--accent) 55%,#ffffff22); }
+.addon-card-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.addon-card small { color:#9aa4b5; }
+.addon-widget-grid, .home-addon-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; }
+.addon-widget-card { display:flex; flex-direction:column; gap:6px; padding:10px; border-radius:14px; border:1px solid #ffffff1f; background:#ffffff08; text-align:left; }
+.addon-widget-frame { width:100%; height:240px; border:1px solid #ffffff1c; border-radius:10px; background:#0b1018; }
+.home-addon-widgets { width:min(1280px,100%); margin-top:16px; padding:16px; border-radius:18px; border:1px solid #ffffff1f; background:rgba(12,13,18,.9); display:flex; flex-direction:column; gap:10px; text-align:left; }
+.home-addon-frame { width:100%; height:230px; border:1px solid #ffffff1c; border-radius:10px; background:#0b1018; }
+@media (max-width:900px) { .addon-grid { grid-template-columns:1fr; } .addon-preview-wrap { position:static; } }

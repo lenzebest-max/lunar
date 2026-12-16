@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import { lazy } from "preact/compat";
 import { I } from "./main";
 const Tool = lazy(() => import("./apps"));
+const AddonStudio = lazy(() => import("./addons.jsx"));
 function TextLab({ app }) {
   const [text, setText] = useState("");
   let result;
@@ -44,7 +45,9 @@ export default function Apps(props) {
         <button onClick={() => A("")}>All apps</button>
         <b>{app}</b>
       </div>
-      {["Word count", "JSON formatter"].includes(app) ? (
+      {app === "Add-on Studio" ? (
+        <AddonStudio key={app} {...props} />
+      ) : ["Word count", "JSON formatter"].includes(app) ? (
         <TextLab key={app} app={app} />
       ) : (
         <Tool key={app} {...props} />
