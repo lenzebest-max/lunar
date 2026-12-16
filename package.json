@@ -4,7 +4,7 @@
   "description": "",
   "scripts": {
     "test": "node test.mjs",
-    "build": "vite build",
+    "build": "node build.mjs",
     "dev": "vite",
     "start": "node server.mjs",
     "relay": "node server.mjs",

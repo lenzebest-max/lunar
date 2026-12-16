@@ -1,0 +1,137 @@
+/* Compact browser home inside the website-mode start page. */
+.shell.website-mode > main.start-page.browser-home {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 10px;
+  padding: 14px 24px 12px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+main.start-page.browser-home .start-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+  width: min(1280px, 100%);
+  max-width: none;
+  margin: 0 auto;
+  padding: 0;
+}
+main.start-page.browser-home .start-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  flex-shrink: 0;
+  text-align: left;
+}
+main.start-page.browser-home .start-brand .identity {
+  width: 40px !important;
+  flex-shrink: 0;
+}
+main.start-page.browser-home .start-content .search {
+  flex: 1 1 240px;
+  width: auto;
+  max-width: none;
+  min-width: 180px;
+  height: 48px;
+  margin: 0;
+  order: 0 !important;
+}
+main.start-page.browser-home .start-content .quick {
+  display: flex;
+  flex-wrap: nowrap;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  gap: 4px;
+  flex-shrink: 0;
+  order: 0 !important;
+  grid-template-columns: none !important;
+}
+main.start-page.browser-home .start-content .quick button {
+  width: 34px;
+  height: 34px;
+  padding: 3px;
+  font-size: 0;
+  gap: 0;
+  justify-content: center;
+}
+main.start-page.browser-home .start-content .quick button > span {
+  width: 28px;
+  height: 28px;
+}
+main.start-page.browser-home .start-content .quick button:last-child {
+  width: auto;
+  padding: 3px 8px;
+  font-size: 11px;
+  gap: 4px;
+}
+main.start-page.browser-home .home-browser-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 auto;
+  width: min(1280px, 100%);
+  display: flex;
+  flex-direction: column;
+}
+main.start-page.browser-home .home-browser-panel .browser {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+main.start-page.browser-home .home-browser-panel .browser-frame {
+  flex: 1;
+  min-height: 0;
+}
+main.start-page.browser-home .home-addon-widgets {
+  flex-shrink: 0;
+}
+main.start-page.browser-home .provider-drawer-foot button {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 9px;
+  justify-content: center;
+}
+main.start-page.browser-home .provider-drawer-head b {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+@media (max-width: 1099px) {
+  .shell.website-mode > main.start-page.browser-home {
+    padding: 82px 12px 90px;
+    overflow: auto;
+  }
+  main.start-page.browser-home .start-content {
+    flex-wrap: wrap;
+  }
+  main.start-page.browser-home .home-browser-panel {
+    min-height: 58svh;
+    height: 58svh;
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 700px) {
+  .shell.website-mode > main.start-page.browser-home {
+    padding-top: 78px;
+  }
+  main.start-page.browser-home .start-content .search {
+    order: 3 !important;
+    flex-basis: 100%;
+  }
+  main.start-page.browser-home .home-browser-panel {
+    min-height: 62svh;
+    height: 62svh;
+  }
+}

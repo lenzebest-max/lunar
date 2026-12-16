@@ -136,8 +136,13 @@ function blockedHost(host) {
   );
 }
 
+// Camouflaged path-style prefix: looks like a static JS asset directory so
+// blocking filters do not key on words like "proxy" in relayed URLs.
+export const CLOAK_PREFIX = "/assets/app.js/g/";
+
 export function isRelayPath(pathname) {
-  return RELAY_PATH.test(String(pathname || ""));
+  const p = String(pathname || "");
+  return p.startsWith(CLOAK_PREFIX) || RELAY_PATH.test(p);
 }
 
 function normalizeTarget(raw) {
@@ -175,17 +180,43 @@ export function targetFromRequest(requestUrl) {
     }
   }
   if (!raw) {
-    let match = url.pathname.match(RELAY_PATH),
+    let path = url.pathname,
+      rest = path.startsWith(CLOAK_PREFIX)
+        ? "g/" + path.slice(CLOAK_PREFIX.length)
+        : "";
+    if (!rest) {
+      let match = path.match(RELAY_PATH);
       rest = match && match[1] ? match[1] : "";
+    }
     if (rest) {
-      let decoded = rest;
-      try {
-        decoded = decodeURIComponent(rest);
-      } catch {}
-      if (/^https?:\/\//i.test(decoded)) raw = decoded;
-      else if (decoded.startsWith("//")) raw = "https:" + decoded;
-      else if (/^[\w.-]+\.[a-z]{2,}(?:[/:?#]|$)/i.test(decoded))
-        raw = "https://" + decoded;
+      // Cloaked path form: /assets/app.js/g/<b64url(origin)>/<path> (and the
+      // legacy /api/proxy/g/ form). The upstream hostname never appears on the
+      // wire, while relative URLs still resolve against the real upstream
+      // directory. `?` and `#` in the target are carried as %3F / %23.
+      if (rest.startsWith("g/")) {
+        const slash = rest.indexOf("/", 2),
+          token = slash === -1 ? rest.slice(2) : rest.slice(2, slash),
+          tail = slash === -1 ? "/" : rest.slice(slash);
+        try {
+          const origin = decodeBase64Url(token).replace(/\/+$/, "");
+          let decodedTail = tail;
+          try {
+            decodedTail = decodeURIComponent(tail);
+          } catch {}
+          if (/^https?:\/\//i.test(origin))
+            raw = origin + (decodedTail.startsWith("/") ? decodedTail : "/" + decodedTail);
+        } catch {}
+      }
+      if (!raw) {
+        let decoded = rest;
+        try {
+          decoded = decodeURIComponent(rest);
+        } catch {}
+        if (/^https?:\/\//i.test(decoded)) raw = decoded;
+        else if (decoded.startsWith("//")) raw = "https:" + decoded;
+        else if (/^[\w.-]+\.[a-z]{2,}(?:[/:?#]|$)/i.test(decoded))
+          raw = "https://" + decoded;
+      }
     }
   }
   if (!raw) throw new RelayError("Missing destination URL.", 400);
@@ -330,18 +361,34 @@ function relayHelper(proxyPath, encoded = false) {
 function relayPathHelper(proxyPath) {
   return (
     "var P=" +
-    safeJson(String(proxyPath || "/api/proxy").replace(/\/$/, "")) +
+    safeJson(String(proxyPath || "/assets/app.js").replace(/\/$/, "")) +
     ";" +
-    "function out(h){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}" +
-    "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;var y=new URL(s,location.href);if(y.origin===location.origin&&y.pathname.indexOf(P+'/')===0)return s;if(s.indexOf(P+'/')===0)return s;var x=new URL(s,B);if(!/^https?:$/.test(x.protocol))return u;return out(x.href)}catch(e){return u}}"
+    "function e64(s){try{return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')}catch(x){return ''}}" +
+    "function out(h){try{var x=new URL(h);var t=x.pathname||'/';if(x.search)t+='%3F'+encodeURIComponent(x.search.slice(1));if(x.hash)t+='%23'+encodeURIComponent(x.hash.slice(1));return P+'/g/'+e64(x.origin)+t}catch(e){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}}" +
+    "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;var y;try{y=new URL(s,location.href)}catch(e){y=new URL(s,B)}if(y.origin===location.origin&&y.pathname.indexOf(P+'/')===0)return s;if(s.indexOf(P+'/')===0)return s;var x=new URL(s,B);if(x.origin===location.origin)x=new URL(y.pathname+y.search+y.hash,B);if(!/^https?:$/.test(x.protocol))return u;return out(x.href)}catch(e){return u}}"
   );
+}
+
+// Cloaked path-style URLs: /assets/app.js/g/<b64url(origin)>/<pathname>%3F<query>.
+// Relative URLs still resolve against the true upstream directory, while the
+// destination hostname never appears in the request path or logs.
+function cloakedPathFor(href, base) {
+  try {
+    const u = new URL(href);
+    let tail = u.pathname || "/";
+    if (u.search) tail += "%3F" + encodeURIComponent(u.search.slice(1));
+    if (u.hash) tail += "%23" + encodeURIComponent(u.hash.slice(1));
+    return base + "/g/" + encodeBase64Url(u.origin) + tail;
+  } catch {
+    return base + "/" + String(href).replace(/\?/g, "%3F").replace(/#/g, "%23");
+  }
 }
 
 function pathStyleProxier(proxyPath) {
   const base = String(
-    typeof proxyPath === "function" ? "/api/proxy" : proxyPath || "/api/proxy",
+    typeof proxyPath === "function" ? "/assets/app.js" : proxyPath || "/assets/app.js",
   ).replace(/\/$/, "");
-  return (href) => base + "/" + String(href).replace(/\?/g, "%3F").replace(/#/g, "%23");
+  return (href) => cloakedPathFor(href, base);
 }
 
 const POKI_GAME_STUB =
@@ -513,7 +560,7 @@ export function rewriteHtml(html, base, proxyPath = "/api/proxy", options = {}) 
         ? shimScript(
             base,
             relayPathHelper(
-              typeof proxyPath === "function" ? "/api/proxy" : String(proxyPath),
+              typeof proxyPath === "function" ? "/assets/app.js" : String(proxyPath),
             ),
           )
         : shimScript(

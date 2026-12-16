@@ -282,7 +282,10 @@ if (existsSync("dist/index.html")) {
     for (let i = 0; i < 100; i++) {
       let frame = page.frames().find((candidate) => /lunar-shell=1/.test(candidate.url()));
       if (frame) {
-        await frame.locator("header nav, nav").first().waitFor({ timeout: 20000 });
+        await frame
+          .locator(".shell:visible, .app-sidebar:visible, nav:visible")
+          .first()
+          .waitFor({ timeout: 20000 });
         return frame;
       }
       await page.waitForTimeout(200);

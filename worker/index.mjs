@@ -243,6 +243,18 @@ async function handleGame(request, env) {
   if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
   const params = new URL(request.url).searchParams;
   let embed = params.get("embed") || "";
+  if (!embed && params.get("e")) {
+    try {
+      let s = String(params.get("e")).replace(/-/g, "+").replace(/_/g, "/");
+      while (s.length % 4) s += "=";
+      const binary = atob(s);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      embed = new TextDecoder().decode(bytes);
+    } catch {
+      return json({ error: "Invalid encoded game reference." }, 400);
+    }
+  }
   try {
     if (!embed && params.get("slug")) {
       const slug = String(params.get("slug")).toLowerCase();
@@ -386,7 +398,12 @@ export default {
   async fetch(request, env) {
     let url = new URL(request.url);
     if (url.pathname === "/__lunar/health") return healthResponse();
-    if (url.pathname === "/api/eagler" || url.pathname.startsWith("/api/eagler/"))
+    if (
+      url.pathname === "/api/eagler" ||
+      url.pathname.startsWith("/api/eagler/") ||
+      url.pathname === "/assets/offline" ||
+      url.pathname.startsWith("/assets/offline/")
+    )
       return handleEagler(request);
     if (url.pathname === "/api/servers" || url.pathname === "/api/servers/")
       return handleServers(request, env);
@@ -395,7 +412,7 @@ export default {
     if (url.pathname === "/api/kahoot/ws") return handleKahootSocket(request);
     if (isRelayPath(url.pathname))
       return handleProxy(request, {
-        proxyPath: "/api/proxy",
+        proxyPath: "/assets/app.js",
         // The Worker runs on its own workers.dev origin, separate from the
         // LUNAR site, so same-origin lets proxied apps run without exposing
         // LUNAR's localStorage.

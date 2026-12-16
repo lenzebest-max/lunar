@@ -101,11 +101,12 @@ export default function Games({ page, p, update, hidden }) {
     [id, S] = useState(page === "Games" ? location.hash.slice(6) : ""),
     [play, P] = useState(0),
     [qr, QR] = useState(null),
-    [direct, setDirect] = useState({}),
+    [direct, setDirect] = useState(null),
     [launchMsg, setLaunchMsg] = useState(""),
     [embedUrl, setEmbedUrl] = useState(""),
     [embedHtml, setEmbedHtml] = useState(""),
     [embedLoading, setEmbedLoading] = useState(false),
+    autoEmbed = useRef(""),
     box = useRef();
   useEffect(() => {
     setEmbedUrl("");
@@ -137,7 +138,7 @@ export default function Games({ page, p, update, hidden }) {
       .catch(() => {});
     catalog("./direct-games.json")
       .then((data) => setDirect(data.games || {}))
-      .catch(() => {});
+      .catch(() => setDirect({}));
     catalog("./directory.json")
       .then(W)
       .catch(() => alert("External game directory unavailable."));
@@ -194,10 +195,50 @@ export default function Games({ page, p, update, hidden }) {
       ),
     [list],
   );
+
+  async function startEmbedded(game, entry) {
+    if (!game?.url) return;
+    setLaunchMsg("Loading " + game.name + " HTML through the relay…");
+    setEmbedLoading(true);
+    setEmbedHtml("");
+    setEmbedUrl("");
+    try {
+      let result;
+      try {
+        result = await resolveWorkingGameHtml(game, entry);
+      } catch {
+        const fallback = await resolveWorkingGameUrl(game, entry);
+        result = { html: "", url: fallback.url };
+      }
+      setEmbedUrl(result.url);
+      setEmbedHtml(result.html || "");
+      setLaunchMsg(
+        result.html
+          ? "Playing " + game.name + " inline (game HTML injected inside LUNAR) via " + new URL(result.url).hostname + "."
+          : "Playing " + game.name + " embedded via " + new URL(result.url).hostname + ".",
+      );
+    } catch (error) {
+      setLaunchMsg("Could not embed " + game.name + ": " + (error?.message || error));
+    } finally {
+      setEmbedLoading(false);
+    }
+  }
+
+  const g = list.find((x) => x.id === id);
+  // Auto-start the embedded player as soon as a game is opened — no extra
+  // click needed. Wait for direct-games.json so Poki builds resolve to the
+  // real game instead of the store page.
+  useEffect(() => {
+    if (!g || !g.url || direct === null) return;
+    if (autoEmbed.current === g.id) return;
+    autoEmbed.current = g.id;
+    stat({ count: ((p.stats || {})[g.id]?.count || 0) + 1, time: Date.now() });
+    startEmbedded(g, direct[g.id]);
+  }, [g?.id, direct]);
+
   const term = q.trim().toLowerCase();
   let fav = p.favorites,
     stats = p.stats,
-    g = list.find((x) => x.id === id),
     recent = useMemo(
       () =>
         list
@@ -287,7 +328,7 @@ export default function Games({ page, p, update, hidden }) {
        (on-Lunar) games stay same-origin. */
     let s = stats[id] || {},
       url = location.href.split("#")[0] + "#game=" + id;
-    const directInfo = direct[g.id];
+    const directInfo = direct?.[g.id];
     return (
       <>
         <button onClick={() => choose("")}>← Library</button>
@@ -299,39 +340,16 @@ export default function Games({ page, p, update, hidden }) {
           <div class="row wrap">
             <button
               class="primary"
-              onClick={async () => {
+              onClick={() => {
                 stat({ count: (s.count || 0) + 1, time: Date.now() });
                 if (!g.url) {
                   P(play + 1);
                   return;
                 }
-                setLaunchMsg("Loading " + g.name + " HTML through the relay…");
-                setEmbedLoading(true);
-                setEmbedHtml("");
-                setEmbedUrl("");
-                try {
-                  let result;
-                  try {
-                    result = await resolveWorkingGameHtml(g, directInfo);
-                  } catch {
-                    const fallback = await resolveWorkingGameUrl(g, directInfo);
-                    result = { html: "", url: fallback.url };
-                  }
-                  setEmbedUrl(result.url);
-                  setEmbedHtml(result.html || "");
-                  setLaunchMsg(
-                    result.html
-                      ? "Playing " + g.name + " inline (game HTML injected inside LUNAR) via " + new URL(result.url).hostname + "."
-                      : "Playing " + g.name + " embedded via " + new URL(result.url).hostname + ".",
-                  );
-                } catch (error) {
-                  setLaunchMsg("Could not embed " + g.name + ": " + (error?.message || error));
-                } finally {
-                  setEmbedLoading(false);
-                }
+                startEmbedded(g, directInfo);
               }}
             >
-              {g.url ? "Play embedded" : play ? "Restart" : "Play"}
+              {g.url ? "Reload embedded" : play ? "Restart" : "Play"}
             </button>
             <button
               class="primary"

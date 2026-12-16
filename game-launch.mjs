@@ -64,7 +64,7 @@ async function fetchWithTimeout(url, options = {}, timeout = 8000) {
 }
 
 async function resolveViaRelay(apiBase, embed, relay) {
-  const inner = apiBase + "/api/game?embed=" + encodeURIComponent(embed);
+  const inner = apiBase + "/api/game?e=" + b64url(embed);
   const url = relay.base.replace("{b64}", b64url(inner)).replace("{hex}", "");
   if (!url || url.includes("{")) return null;
   const response = await fetchWithTimeout(url, {}, 9000);
@@ -79,7 +79,7 @@ export async function resolveGameTarget(entry, fallbackUrl) {
   if (entry.type !== "poki") return fallbackUrl;
   for (const base of API_BASES) {
     try {
-      const response = await fetchWithTimeout(base + "/api/game?embed=" + encodeURIComponent(entry.url), {}, 9000);
+      const response = await fetchWithTimeout(base + "/api/game?e=" + b64url(entry.url), {}, 9000);
       if (!response.ok) continue;
       const data = await response.json();
       if (data?.direct && /^https:\/\//i.test(data.direct)) return data.direct;
@@ -103,7 +103,7 @@ async function resolveEaglerUrl() {
   for (const base of API_BASES) {
     try {
       const response = await fetchWithTimeout(
-        base + "/api/eagler/26.3",
+        base + "/assets/offline/26.3",
         { headers: { Range: "bytes=0-1023" } },
         9000,
       );
@@ -111,11 +111,11 @@ async function resolveEaglerUrl() {
         try {
           await response.body?.cancel?.();
         } catch {}
-        return base + "/api/eagler/26.3";
+        return base + "/assets/offline/26.3";
       }
     } catch {}
   }
-  return API_BASES[0] + "/api/eagler/26.3";
+  return API_BASES[0] + "/assets/offline/26.3";
 }
 
 async function probeRelayUrl(url, timeout = 9000) {
@@ -136,19 +136,21 @@ async function probeRelayUrl(url, timeout = 9000) {
 // answers, rotating through encoded stealth links on the geography-notes.top
 // fronts. Used by embedded HTML, about:blank and direct-tab launches.
 export function pathRelayEntry(relayOrOrigin, target) {
-  let origin;
+  let relayOrigin;
   try {
-    origin = String(relayOrOrigin).startsWith("http")
-      ? new URL(relayOrOrigin.replace(/\{[^}]+\}/g, "x")).origin
-      : new URL(String(relayOrOrigin)).origin;
+    relayOrigin = new URL(String(relayOrOrigin).replace(/\{[^}]+\}/g, "x")).origin;
   } catch {
     return "";
   }
-  return (
-    origin +
-    "/api/proxy/" +
-    String(target).replace(/\?/g, "%3F").replace(/#/g, "%23")
-  );
+  try {
+    const u = new URL(target);
+    let tail = u.pathname || "/";
+    if (u.search) tail += "%3F" + encodeURIComponent(u.search.slice(1));
+    if (u.hash) tail += "%23" + encodeURIComponent(u.hash.slice(1));
+    return relayOrigin + "/assets/app.js/g/" + b64url(u.origin) + tail;
+  } catch {
+    return "";
+  }
 }
 
 export async function resolveWorkingGameUrl(game, entry) {
@@ -194,6 +196,7 @@ function makeInlineHtml(html, relayUrl) {
   // The relay shim uses P as its proxy prefix. Point it (and every rewritten
   // root-relative asset reference) at the absolute relay front so the same
   // HTML works inside an srcdoc frame, where document origin is LUNAR itself.
+  out = out.replace(/(var P\s*=\s*["'])\/assets\/app\.js(["'])/g, `$1${origin}/assets/app.js$2`);
   out = out.replace(/(var P\s*=\s*["'])\/api\/proxy(["'])/g, `$1${origin}/api/proxy$2`);
   out = out.replace(/(["'(=\s])\/api\/proxy(?=[/?#])/g, `$1${origin}/api/proxy`);
   out = out.replace(/(["'(=\s])\/assets\//g, `$1${origin}/assets/`);

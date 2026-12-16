@@ -82,9 +82,9 @@ const shortcuts = [
   "Movies & Music",
   "Customize",
 ];
-export function Desk({ I, nav, destinations, explore }) {
+export function Desk({ p, I, nav, destinations, explore }) {
   return (
-    <div class="desk-surface">
+    <div class={"desk-surface"+(p.showApps?"":" focused")+(p.colorful?"":" muted")}>
       <div class="desk-grid">
         {shortcuts.map((n, i) => (
           <button key={n} onClick={() => nav(n)}>
@@ -102,15 +102,15 @@ export function Desk({ I, nav, destinations, explore }) {
         ))}
       </div>
       <div class="desk-center">
-        <img src="./moon.svg" width="84" alt="" />
-        <strong>LUNAR</strong>
-        <div>
+        <img src={p.logo || "./moon.svg"} width={p.size * .75} alt="" />
+        <strong class={p.greeting?"greeting":""}>{p.greeting || "LUNAR"}</strong>
+        {p.showDate && <div>
           {new Date().toLocaleDateString(undefined, {
             weekday: "long",
             month: "long",
             day: "numeric",
           })}
-        </div>
+        </div>}
         <button onClick={explore}>
           <I n="Search" />
           Find apps and pages <kbd>Ctrl K</kbd>
@@ -122,9 +122,9 @@ export function Desk({ I, nav, destinations, explore }) {
     </div>
   );
 }
-export function Frame({ win, desk, I, nav, p, children }) {
+export function Frame({ win, desk, I, nav, p, closePage, children }) {
   const n = win.name;
-  const [mode, setMode] = useState("");
+  const [mode, setMode] = useState("full");
   const [box, setBox] = useState({});
   const toggle = () => setMode(mode === "full" ? "" : "full");
   const focus = () => {
@@ -176,12 +176,14 @@ export function Frame({ win, desk, I, nav, p, children }) {
   if (!p.desktop)
     return (
       <section
-        class={n === "Customize" ? "drawer" : cls}
+        hidden={win.hidden}
+        data-page={n}
+        class={cls}
         style={{ zoom: p.scale / 100 }}
       >
         <div class="row">
           <h2>{n === "Proxy" ? "Proxy Forge" : n}</h2>
-          <button title="Close" onClick={() => nav("Home")}>
+          <button title="Close" onClick={() => closePage(n)}>
             <I n="X" />
           </button>
         </div>

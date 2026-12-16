@@ -38,7 +38,7 @@ export function Moon({ season }) {
   );
 }
 
-export function Sky({ effect, season, lights }) {
+export function Sky({ effect, season }) {
   const el = useRef();
   useEffect(() => {
     const canvas = el.current;
@@ -148,7 +148,6 @@ export function Sky({ effect, season, lights }) {
             }}
           />
         ))}
-      {lights && <div class="lights" />}
       {season === "Halloween" && <aside>🎃 👻 🦇</aside>}
       {(season === "Christmas" || season === "Winter" || effect === "Blizzard") && (
         <div class="winter-decor" aria-hidden="true">

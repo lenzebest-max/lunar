@@ -27,13 +27,30 @@ p.on("console", (m) => {
   errors.push(m.text() + " @ " + where);
 });
 let click = (s) => p.getByText(s, { exact: true }).first().click(),
-  nav = (s) => p.locator('nav button[aria-label="' + s + '"]').click(),
+  nav = async (s) => {
+    const side = p.locator(".app-sidebar .side-link").filter({ hasText: s }).first();
+    if (await side.count()) {
+      await side.evaluate((el) => el.click());
+      return;
+    }
+    const dock = p.locator('nav button[aria-label="' + s + '"]');
+    if (await dock.first().isVisible().catch(() => false)) {
+      await dock.first().click();
+      return;
+    }
+    await p.keyboard.press("Control+k");
+    await p.getByLabel("Find a page").fill(s);
+    await p.locator(".nav-item").first().click();
+  },
   shot = async (n) => {
     await p.waitForTimeout(400);
     await p.screenshot({ path: "shots/" + n + ".jpg", quality: 86 });
   };
 async function enterSite() {
-  await p.locator("nav").waitFor({ timeout: 15000 });
+  await p
+    .locator(".shell:visible, .app-sidebar:visible, nav:visible, .desk-surface:visible, main:visible")
+    .first()
+    .waitFor({ timeout: 15000 });
 }
 try {
   // Isolate browser tests from remote game hosts and relay availability.
@@ -55,19 +72,17 @@ try {
     });
   await p.goto(url);
   await enterSite();
-  await p.locator("nav").waitFor();
+  await p.locator(".app-sidebar").waitFor();
   await p.waitForTimeout(1300);
   await shot("home");
-  // The current build boots into the OS desktop (Desk); switch to website mode
-  // for the remaining website-focused checks.
-  await p.locator(".desk-surface").waitFor();
+  // Ensure website mode is active for the remaining website-focused checks.
   const mode = p.getByRole("switch", { name: "Desktop mode" });
-  await mode.click();
-  await p.locator("main.home-browser-mode .search").waitFor();
-  assert.equal(
-    await p.getByLabel("Proxy routing always on").getAttribute("aria-pressed"),
-    "true",
-  );
+  if ((await mode.getAttribute("aria-checked")) === "true") await mode.click();
+  await p
+    .locator("main.start-page.browser-home .search, main.home-browser-mode .search")
+    .first()
+    .waitFor();
+  await p.locator(".provider-button").waitFor();
   assert.equal(
     await p.evaluate(
       () => JSON.parse(localStorage["lunar.proxy.v3"] || "{}").active,
@@ -84,11 +99,15 @@ try {
   await click("Save");
   await nav("Apps");
   await click("Calculator");
-  await p.getByLabel("Calculator").fill("sqrt(81)+2^3");
+  await p.locator('input[aria-label="Calculator"]').fill("sqrt(81)+2^3");
   await click("Run");
   await p.getByText("17", { exact: true }).waitFor();
   await nav("Customize");
-  await p.locator(".drawer select").first().selectOption("Off");
+  await p
+    .locator("label")
+    .filter({ hasText: /^season/i })
+    .locator("select")
+    .selectOption("Off");
   await p.reload();
   await enterSite();
   await p.waitForTimeout(1100);
@@ -220,27 +239,28 @@ try {
   await firstPopup.close();
   await shot("play");
   await nav("Favorites");
-  await p.getByText("Basket Random").first().waitFor();
-  await p.getByText("Basket Random").first().click();
+  await p.getByText("Basket Random").filter({ visible: true }).first().waitFor();
+  await p.getByText("Basket Random").filter({ visible: true }).first().click();
   await p.getByRole("button", { name: /Library$/ }).click();
   await nav("Games");
-  await p.getByLabel("Find game").fill("Basket Random");
-  await p.locator(".game .poster.art img.game-icon").first().waitFor();
   const tabsBeforeGame = p.context().pages().length;
-  await click("Basket Random");
   const secondPopupPromise = p.context().waitForEvent("page");
-  await p.getByRole("button", { name: /Open direct tab/ }).click();
+  await p
+    .getByRole("button", { name: /Open direct tab/ })
+    .filter({ visible: true })
+    .first()
+    .click();
   const secondPopup = await secondPopupPromise;
   await secondPopup.waitForURL(/geography-notes\.top/, { timeout: 25000 });
   await secondPopup.close();
   assert.equal(p.context().pages().length, tabsBeforeGame);
   await nav("Apps");
   await click("Notes");
-  await p.locator("textarea").fill("hello");
+  await p.locator("textarea:visible").fill("hello");
   await nav("Home");
   await nav("Apps");
   await click("Notes");
-  assert.equal(await p.locator("textarea").inputValue(), "hello");
+  assert.equal(await p.locator("textarea:visible").inputValue(), "hello");
   await nav("Proxy");
   await p.getByText("No API key", { exact: true }).waitFor();
   await p
@@ -297,7 +317,7 @@ try {
   await nav("Home");
   await p.keyboard.press("Control+k");
   await p.getByLabel("Find a page").fill("Feature requests");
-  await p.locator(".nav-item").first().click();
+  await p.getByLabel("Find a page").press("Enter");
   await p.getByLabel("Feature name").waitFor();
   if (!process.env.LIVE) assert.deepEqual(errors, []);
   else if (errors.length) console.log("LIVE console notes:", errors.length);

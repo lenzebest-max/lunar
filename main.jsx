@@ -1,6 +1,6 @@
 import {Dashboard,Markets,Entertainment,Cast} from "./lunar-hub";
 import {Mirror,Links,Requests} from "./workspace-tools";
-import { h, render, Fragment } from "preact";
+import { h, render, Fragment, Component } from "preact";
 import { useState, useEffect, useRef, useLayoutEffect } from "preact/hooks";
 import { lazy, Suspense } from "preact/compat";
 import {
@@ -60,6 +60,8 @@ import { applyAddons, buildWidgetDoc, loadAddons } from "./addons.mjs";
 import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
+import "./mobile-content.css";
+import {appearanceDefaults,appearanceLabels,appearanceControls,CodeStudio,Garland,useThemeCSS} from "./appearance";
 import {Desk, Frame, useDesk, tools, glyph} from "./desktop";
 import { Moon, Sky } from "./sky";
 import {
@@ -72,7 +74,6 @@ import {
 const Profiles = lazy(() => import("./profiles")),
   Apps = lazy(() => import("./app-menu")),
   Games = lazy(() => import("./games")),
-  Browser = lazy(() => import("./browser")),
   Forge = lazy(() => import("./forge")),
   Chat = lazy(() => import("./chat")),
   Bypass = lazy(() => import("./bypass")),
@@ -165,6 +166,7 @@ const engines = {
   Bing: "https://www.bing.com/search?q=",
 };
 const defaults = {
+  ...appearanceDefaults,
   engine: "DuckDuckGo",
   custom: "",
   bookmarks: ["YouTube", "Discord", "GitHub", "Spotify", "Netflix"].map(
@@ -174,7 +176,7 @@ const defaults = {
       folder: "",
     }),
   ),
-  desktop: true,
+  desktop: false,
   dock: [
     "Home",
     "Search",
@@ -189,11 +191,13 @@ const defaults = {
   days: 30,
   favorites: [],
   stats: {},
-  season: "Auto",
-  effect: "Auto",
-  accent: "#ffffff",
+  season: "Off",
+  effect: "Stars",
+  accent: "#aecaff",
+  lights:false, showApps:true, colorful:false, showDate:false,
+  wallpaper:"", greeting:"", logo:"", autoHide:false, clockAt:null,
   scene: "Night",
-  background: "#050505",
+  background: "#090e19",
   font: "Geist Variable",
   scale: 100,
   radius: 22,
@@ -212,7 +216,6 @@ const defaults = {
   ghost: true,
 };
 const extras = [
-{page:"Movies & Music",title:"Movies & Music",icon:"Film",description:"Free movies, TV, music and live radio — no account"},
 {page:"Dashboard",title:"Dashboard",icon:"Calendar",description:"Weather, calendar, reminders and focus"},
 {page:"Entertainment",title:"Entertainment",icon:"Netflix",description:"Cloud gaming, streaming and web apps"},
 {page:"Markets",title:"Markets",icon:"Star",description:"Crypto prices and charts"},
@@ -395,15 +398,11 @@ function file(e, cb) {
   r.onload = () => cb(r.result);
   r.readAsDataURL(f);
 }
-function Customize({ p, update }) {
-  return (
-    <div class="grid">
-      <div class="themes row wrap">
-        <button onClick={()=>update({season:"Christmas",lights:true,accent:"#a7f3ce",background:"#081d20",scene:"Winter",effect:"Snow"})}>Christmas</button>
-        <button onClick={()=>update({season:"Winter",lights:true,accent:"#cfe9ff",background:"#071521",scene:"Winter",effect:"Blizzard"})}>Winter</button>
-        <button onClick={()=>update({season:"Christmas",lights:true,accent:"#ffd166",background:"#1a0f08",scene:"Winter",effect:"Snow",greeting:"Merry Christmas, LUNAR fam!"})}>Christmas Lights</button>
-        {[
-          ["Forest","#9affb3","#092619","Night","Particles"],
+
+const themes = [
+  ["Lunar", "#aecaff", "#090e19", "Night", "Stars"],
+  ["Ink", "#ffffff", "#090909", "Night", "Static"],
+            ["Forest","#9affb3","#092619","Night","Particles"],
 ["Aurora","#78ffe3","#052039","Winter","Aurora"],
 ["Sunset","#ffacc7","#431324","Solstice","Particles"],
 ["Cyberpunk","#e8aaff","#190851","Night","Stars"],
@@ -411,19 +410,14 @@ function Customize({ p, update }) {
 ["Polar", "#bceaff", "#071521", "Winter", "Stars"],
           ["Ember", "#ffd7ad", "#211009", "Solstice", "Particles"],
           ["Iris", "#d7caff", "#120f24", "Night", "Aurora"],
-        ].map(([name, accent, background, scene, effect]) => (
-          <button onClick={() => update({ accent, background, scene, effect })}>
-            <span style={{ background: accent }} />
-            {name}
-          </button>
-        ))}
-      </div>
-      <div class="row wrap">{["#ffffff","#ff8566","#ffde55","#82ff83","#70dcff","#dcacff","#ffadd0"].map(accent=><button aria-label={"Accent "+accent} onClick={()=>update({accent})} style={{background:accent,width:26,height:26,padding:0,borderRadius:"50%"}}/>)}</div>
-      <small>
-        Drag the clock to move it. Double-click to reset. Drag bookmarks and
-        dock icons to reorder them.
-      </small>
-      {Object.entries({
+
+  ["Christmas","#a7f3ce","#081d20","Winter","Snow","Christmas"],
+  ["Winter","#cfe9ff","#071521","Winter","Blizzard","Winter"],
+  ["Christmas Lights","#ffd166","#1a0f08","Winter","Snow","Christmas"],
+];
+const controls = {
+  ...appearanceControls,
+  showApps:true, colorful:true, showDate:true,
         season: ["Auto", "Off", "Christmas", "Winter", "Halloween", "New Year", "Summer"],
         effect: [
           "Auto",
@@ -460,9 +454,54 @@ function Customize({ p, update }) {
         autoHide: true,
         wallpaper: "file",
         logo: "file",
-      }).map(([k, v]) => (
-        <label>
+};
+const groups = {
+  Theme: "accent background wallpaper wallpaperDim wallpaperBlur scene effect season speed",
+  Lights: "lights lightColors lightMotion lightGlow lightSpacing lightDrop",
+  Home: "greeting logo size hideMark hideTitle homeWidth homeGap titleSpacing showApps colorful showDate clock date position autoHide layout shortcuts shape",
+  Style: "font scale sidebarWidth radius opacity blur contrast reduceMotion",
+  Code: "",
+};
+function Customize({ p, update }) {
+  const [draft, setDraft] = useState(null);
+  const [group, choose] = useState("Theme");
+  const [original] = useState(() => Object.fromEntries(
+    [...Object.keys(controls),"clockAt","cssEnabled","themeCSS"].map(k => [k,p[k]])
+  ));
+  return (
+    <div class="personalize">
+      <div class="appearance-tabs">
+        {Object.keys(groups).map(name =>
+          <button key={name} aria-pressed={group===name} onClick={()=>choose(name)}>{name}</button>
+        )}
+      </div>
+      {group==="Code" && <CodeStudio {...{p,update,download,draft,setDraft}}/>}
+      {group==="Lights" && <div class="light-sample"><Garland p={p}/><small>{p.lights?"Holiday lights on":"Preview - Turn on Holiday lights to show them on Home"}</small></div>}
+      {group==="Theme" && <>
+        <div class="palette">
+          {themes.map(([name,accent,background,scene,effect,season="Off"])=>{
+            const preset={accent,background,scene,effect,season,lights:season!=="Off"};
+            return <button key={name} style={{"--sample":accent,"--base":background}}
+              aria-pressed={Object.entries(preset).every(([k,v])=>p[k]===v)}
+              onClick={()=>update(preset)}>{name}</button>
+          })}
+        </div>
+        <div class="swatches">
+          {["#ffffff","#ff8566","#ffde55","#82ff83","#70dcff","#dcacff","#ffadd0"].map(accent=>
+            <button aria-label={"Accent "+accent} aria-pressed={p.accent===accent}
+              onClick={()=>update({accent})} style={{background:accent}}/>
+          )}
+        </div>
+      </>}
+      {group==="Home" && <small>Drag the clock to move it. Double-click to reset. Drag bookmarks and dock icons to reorder them.</small>}
+      <div class="appearance-fields">
+      {groups[group].split(" ").filter(Boolean).map(k => {
+        const v=controls[k];
+        return (
+        <label key={k}>
           {{
+            ...appearanceLabels, showApps:"Desktop shortcuts", colorful:"Colorful icons", showDate:"Desktop date",
+            speed:"Animation speed", scale:"Interface scale", shortcuts:"Bookmark count",
             blur:"Glass blur", opacity:"Window opacity",radius:"Corner radius",size: "Logo size",
             lights: "Holiday lights",
             shape: "Search shape",
@@ -514,30 +553,33 @@ function Customize({ p, update }) {
               onInput={(e) => update({ [k]: e.target.value })}
             />
           )}
+
         </label>
-      ))}
-      <button
-        onClick={() =>
-          update({
-            ...defaults,
-            history: p.history,
-            bookmarks: p.bookmarks,
-            stats: p.stats,
-            favorites: p.favorites,
-            wallpaper: "",
-            logo: "",
-            greeting: "",
-            lights: false,
-            autoHide: false,
-            clockAt: null,
-          })
-        }
-      >
-        Reset appearance
-      </button>
+        );
+      })}
+      </div>
+      <div class="row wrap">
+        <button onClick={()=>{update(original);setDraft(null);choose("Theme")}}>Undo session changes</button>
+        <button onClick={()=>{update(Object.fromEntries(Object.keys(original).map(k=>[k,defaults[k]])));setDraft(null);choose("Theme")}}>Reset appearance</button>
+      </div>
     </div>
   );
 }
+class PageBoundary extends Component {
+  componentDidCatch(error) {
+    console.error("Unable to open", this.props.name, error);
+    this.setState({ failed: true });
+  }
+  render({ children, name }, { failed }) {
+    if (!failed) return children;
+    return <div role="alert">
+      <h3>Couldn�t load {name}</h3>
+      <p>Other tabs are still available. Save any work before reloading Lunar.</p>
+      <button onClick={() => location.reload()}>Reload Lunar</button>
+    </div>;
+  }
+}
+
 function Main() {
   let [p, set] = useState(() => {
     let data = {
@@ -573,7 +615,7 @@ function Main() {
   }, []);
   function enter(a, data) {
     login(a);
-    set(data);
+    set({...appearanceDefaults,...data});
     T([]);
     C([]);
     query("");
@@ -600,7 +642,6 @@ function Main() {
     [edit, E] = useState(null),
     [qr, Q] = useState(""),
     [folder, F] = useState(""),
-    [app, A] = useState(""),
     [hidden, hide] = useState([]),
     [announcement, B] = useState(""),
     [menuOpen, setMenuOpen] = useState(false),
@@ -608,6 +649,7 @@ function Main() {
   let input = useRef(),
     menuInput = useRef(),
     drag = useRef();
+  useThemeCSS(p,update);
   function update(change) {
     set((old) => ({
       ...old,
@@ -691,7 +733,6 @@ function Main() {
   let [global, setGlobal] = useState("");
   function toggle() {
     F("");
-    A("");
     T([]);
     C([]);
     query("");
@@ -701,6 +742,7 @@ function Main() {
     set(priv ? prior.current : { ...defaults });
     desk.reset();
     privacy(!priv);
+    setOpenPages([]);
     go("Home");
   }
   function launch(url, name) {
@@ -788,16 +830,25 @@ function Main() {
       clearTimeout(toastTimer.current);
     };
   }, []);
+  const [openPages, setOpenPages] = useState(sitePage==="Home" ? [] : [sitePage]);
+  function closePage(name) {
+    if (p.desktop) return desk.close(name);
+    const remaining = openPages.filter(n=>n!==name);
+    setOpenPages(remaining);
+    if (name===sitePage) go(remaining.at(-1)||"Home");
+  }
   function nav(n, check = false) {
     if (n === "Browser") n = "Home";
+    if (n === "Settings") n = "Customize";
+    if (!destinations.some(d => d.page === n) && !tools.includes(n) &&
+        !["Profile", "Sign in", "Preview"].includes(n)) n = "Apps";
     setRecheck(check === true);
     setMenuOpen(false);
     setMenuQuery("");
     if (location.hash) history.replaceState({}, "", location.pathname);
     if(p.desktop){desk.open(n); E(null);return;}
-    if(n==="Pomodoro"){go("Apps");A("Pomodoro");return;}
+    if(n!=="Home") setOpenPages(old=>old.includes(n)?old:[...old,n]);
     go(n);
-    A(n === "Music" ? "Music" : "");
     E(null);
     Q("");
     window.scrollTo(0, 0);
@@ -930,10 +981,58 @@ function Main() {
       onDrop: () => cb(reorder(a, drag.current, i)),
     };
   }
-  const launcher = p.desktop ? [...destinations,...tools.filter(name=>!destinations.some(d=>d.page===name)).map(name=>({title:name,page:name,icon:glyph(name),description:"Desktop app"}))] : destinations;
+  const launcher = [
+    ...destinations,
+    ...tools.filter(name => !destinations.some(d => d.page === name))
+      .map(name => ({ title:name, page:name, icon:glyph(name), description:"App" })),
+  ];
   const term = menuQuery.trim().toLowerCase();
-  if (p.desktop && term) launcher.sort((a,b)=>Number(b.title.toLowerCase().startsWith(term))-Number(a.title.toLowerCase().startsWith(term)));
-  let home = page === "Home" || page === "Customize";
+  if (term) launcher.sort((a,b)=>Number(b.title.toLowerCase().startsWith(term))-Number(a.title.toLowerCase().startsWith(term)));
+  const controls = <div class="workspace-actions">
+    <button class="mode-switch" role="switch" aria-label="Desktop mode" aria-checked={!!p.desktop}
+          title={p.desktop?"Switch to website":"Switch to desktop OS"}
+          onClick={()=>{setMenuOpen(false);setOpenPages([]);desk.reset();go("Home");update({desktop:!p.desktop})}}>
+          <span>Site</span><span>OS</span>
+        </button>
+        {priv && <button onClick={toggle}>Exit private</button>}
+        {!priv && (
+          <button
+            class="signin"
+            onClick={() => nav(account ? "Profile" : "Sign in")}
+          >
+            {account?.name || "Sign in"}
+          </button>
+        )}
+        {p.tester && (
+          <span
+            class="badge tester-badge"
+            title={
+              "Tester access · " +
+              (p.tester.tierLabel || p.tester.tier) +
+              " · expires " +
+              new Date(p.tester.expiresAt).toLocaleDateString()
+            }
+          >
+            Tester · {p.tester.tierLabel || p.tester.tier}
+          </span>
+        )}
+        <button title="Fullscreen" onClick={() => full()}>
+          <I n="Maximize" size={17} />
+        </button>
+
+  </div>;
+  const openTabs = <div class="open-tabs" aria-label="Open tabs">
+    {(p.desktop?desk.windows.map(w=>w.name):openPages).map(name=>
+      <div key={name} class={page===name?"current":""}>
+        <button onClick={()=>nav(name)} aria-current={page===name?"page":undefined}>{name}</button>
+        <button aria-label={"Close "+name} onClick={()=>closePage(name)}><I n="X" size={14}/></button>
+      </div>
+    )}
+  </div>;
+  const exploreButton = <button class="navbtn" aria-label="Explore navigation" title="Explore (Ctrl+K)" onClick={()=>{setMenuOpen(true);setMenuQuery("")}}>
+    <I n="Menu" size={18}/><span>Explore</span><kbd>Ctrl K</kbd>
+  </button>;
+  let home = page === "Home";
   let link =
     edit?.url && safe(edit.url)
       ? location.href.split("#")[0] +
@@ -966,6 +1065,7 @@ function Main() {
   }
   return (
     <div
+      data-motion={p.reduceMotion?"reduced":"normal"} data-hide-mark={String(p.hideMark)} data-hide-title={String(p.hideTitle)}
       class={"shell " + p.scene + (p.desktop?" desktop-mode":" website-mode") + (party ? " party-mode" : "")}
       style={{
         "--r": p.radius + "px",
@@ -973,21 +1073,26 @@ function Main() {
         "--blur": p.blur + "px",
         "--speed": 100 / p.speed,
         "--accent": p.accent,
+        "--sidebar-w": p.sidebarWidth+"px", "--home-width":p.homeWidth+"px",
+        "--home-gap":p.homeGap+"px", "--tracking":p.titleSpacing/100+"em",
         fontFamily: p.font,
         backgroundColor: p.background,
         filter: p.contrast === 100 ? "none" : "contrast(" + p.contrast + "%)",
       }}
     >
-      {p.wallpaper && <img alt="" class="wall" src={p.wallpaper} />}
-      <Sky effect={effect} season={season} lights={p.lights} />
+      {p.wallpaper && <img alt="" class="wall" style={{opacity:1-p.wallpaperDim/100,filter:"blur("+p.wallpaperBlur+"px)"}} src={p.wallpaper} />}
+      <Sky effect={p.reduceMotion?"Static":effect} season={season} />
+      {p.lights && <Garland p={p}/>}
       <aside class="app-sidebar" aria-label="Sidebar">
         <button type="button" class="side-brand" onClick={() => nav("Home")}>
           <img alt="" src="./moon.svg" width="26" />
           <span>LUNAR</span>
         </button>
+        {exploreButton}
+        {openPages.length>0 && <><div class="side-section">Open tabs</div>{openTabs}</>}
         <div class="side-section">Browse</div>
         <div class="side-nav">
-          {["Home", "Games", "Movies & Music", "Apps", "Chat"].map((name) => {
+          {["Home", "Search", "Favorites", "Games", "Movies & Music", "Apps", "Chat"].map((name) => {
             const item = destinations.find((d) => d.page === name);
             return (
               <button
@@ -1019,78 +1124,16 @@ function Main() {
             );
           })}
         </div>
-        <div class="side-foot">
-          <button type="button" onClick={() => full()} title="Fullscreen">
-            <I n="Maximize" size={15} /> Fullscreen
-          </button>
-          <small>{net.active?.name || "Relay ready"}</small>
-        </div>
+        <div class="side-foot">{controls}<ClockView p={p} update={update}/></div>
       </aside>
-      <header>
-        <button class="mode-switch" role="switch" aria-label="Desktop mode" aria-checked={!!p.desktop}
-          title={p.desktop?"Switch to website":"Switch to desktop OS"}
-          onClick={()=>{desk.reset();go("Home");update({desktop:!p.desktop})}}>
-          <span>Site</span><span>OS</span>
-        </button>
-        <button class="brand" onClick={() => nav("Home")}>
-          <img alt="" src="./moon.svg" width="27" />
-          LUNAR
-        </button>
-        <button
-          class="navbtn"
-          aria-label="Explore navigation"
-          title="Navigate anywhere (Ctrl+K)"
-          onClick={() => {
-            setMenuOpen(true);
-            setMenuQuery("");
-          }}
-        >
-          <I n="Menu" size={18} />
-          <span class="navbtn-text">Explore</span>
-        </button>
-        {priv && <button onClick={toggle}>Exit private</button>}
-        {!priv && (
-          <button
-            class="signin"
-            onClick={() => nav(account ? "Profile" : "Sign in")}
-          >
-            {account?.name || "Sign in"}
-          </button>
-        )}
-        {p.tester && (
-          <span
-            class="badge tester-badge"
-            title={
-              "Tester access · " +
-              (p.tester.tierLabel || p.tester.tier) +
-              " · expires " +
-              new Date(p.tester.expiresAt).toLocaleDateString()
-            }
-          >
-            Tester · {p.tester.tierLabel || p.tester.tier}
-          </span>
-        )}
-        <button
-          class="ghostbtn on"
-          aria-label="Proxy routing always on"
-          aria-pressed="true"
-          title="Proxy routing always on — all pages and games load through the relay"
-        >
-          <I n="Shield" size={17} />
-        </button>
-        <ClockView p={p} update={update} />
-        <div style={{ marginLeft: p.clockAt ? "auto" : "0" }} />
-        <button title="Fullscreen" onClick={() => full()}>
-          <I n="Maximize" size={17} />
-        </button>
-      </header>
+
       {announcement && <center>{announcement}</center>}
-      {p.desktop && <Desk explore={()=>{setMenuQuery("");setMenuOpen(true)}} {...{I,nav,destinations}}/>}
+      {p.desktop && <Desk p={p} explore={()=>{setMenuQuery("");setMenuOpen(true)}} {...{I,nav,destinations}}/>}
       {!p.desktop && home && (
-        <main class="home-browser-mode" style={{ zoom: p.scale / 100 }}>
-          <div class="home-top">
+        <main class="start-page">
+          <div class="start-content" style={{ zoom: p.scale / 100 }}>
             <div
-              class="home-brand"
+              class="start-brand"
               title="Easter egg: click the moon a few times"
               onClick={() => {
                 moonClicks.current++;
@@ -1102,14 +1145,10 @@ function Main() {
                 }
               }}
             >
-              <div class="identity" style={{ width: 44 }}>
-                {p.logo ? (
-                  <img alt="Logo" width="100%" src={p.logo} />
-                ) : (
-                  <Moon season={season} />
-                )}
+              <div class="identity" style={{ "--logo-size": p.size+"px" }}>
+                {p.logo ? <img alt="Logo" width="100%" src={p.logo} /> : <Moon season={season} />}
               </div>
-              <span>LUNAR</span>
+              <span>{p.greeting || "LUNAR"}</span>
             </div>
             {search}
             {p.layout !== "Hidden" && (
@@ -1118,37 +1157,22 @@ function Main() {
                   <button
                     aria-label={b.name}
                     title={b.name}
-                    {...draggable(p.bookmarks, i, (bookmarks) =>
-                      update({ bookmarks }),
-                    )}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      E({ ...b, i });
-                    }}
+                    {...draggable(p.bookmarks, i, (bookmarks) => update({ bookmarks }))}
+                    onContextMenu={(e) => { e.preventDefault(); E({ ...b, i }); }}
                     onClick={() => launch(b.url, b.name)}
                   >
                     <span>
-                      <I
-                        n={Object.hasOwn(icons, b.name) ? b.name : "Globe"}
-                        size={18}
-                      />
+                      <I n={Object.hasOwn(icons, b.name) ? b.name : "Globe"} size={18} />
                     </span>
                     {b.name}
                   </button>
                 ))}
                 <button onClick={() => E({})}>
-                  <span>
-                    <I n="Plus" size={18} />
-                  </span>
+                  <span><I n="Plus" size={18} /></span>
                   Add
                 </button>
               </div>
             )}
-          </div>
-          <div class="home-browser-panel">
-            <Suspense fallback={<p class="skeleton">Loading browser…</p>}>
-              <Browser go={nav} />
-            </Suspense>
           </div>
           {addons.some((a) => a.enabled && a.type !== "cosmetic") && (
             <details class="home-addon-widgets">
@@ -1170,9 +1194,9 @@ function Main() {
           )}
         </main>
       )}
-      {(p.desktop?desk.windows:page==="Home"?[]:[{name:page}]).map(win=>{
+      {(p.desktop?desk.windows:openPages.map(name=>({name,hidden:name!==sitePage}))).map(win=>{
         const page=win.name;
-        return <Frame key={page} {...{win,desk,I,nav,p}}>
+        return <Frame key={page} {...{win,desk,I,nav,p,closePage}}><PageBoundary name={page}>
           {page==="Screen mirror" && <><Mirror/><Cast/></>}
           {page==="Dashboard" && <Dashboard {...{p,update,nav}}/>}
           {page==="Entertainment" && <Entertainment/>}
@@ -1190,7 +1214,7 @@ function Main() {
                 healthy relay it falls back to the direct address.
               </p>
               <div class="row wrap">
-                <button onClick={() => nav("Home")}>Open browser home</button>
+                <button onClick={() => nav("Home")}>Go home</button>
                 <button onClick={() => nav("Proxy")}>Proxy Forge</button>
                 <button class="primary" onClick={() => nav("Proxy")}>
                   Generate proxy
@@ -1336,10 +1360,8 @@ function Main() {
               </p>
             }
           >
-            {p.desktop && (page==="Apps" || tools.includes(page)) ? (
+            {(page === "Apps" || tools.includes(page)) && (
               <Apps {...{p,update,priv}} app={page==="Apps"?"":page} A={name=>nav(name||"Apps")}/>
-            ) : ["Apps", "Music"].includes(page) && (
-              <Apps {...{ p, update, app, A, priv }} />
             )}
             {["Games", "Favorites"].includes(page) && (
               <Games key={page} {...{ p, update, page, hidden }} />
@@ -1373,11 +1395,12 @@ function Main() {
               <a href="./status.html">Status & administration ↗</a>
             </footer>
           )}
-        </Frame>
+        </PageBoundary></Frame>
       })}
       {toast && <div class="egg-toast" role="status">{toast}</div>}
       <nav class={p.position + (p.autoHide ? " auto" : "")}>
-        {(p.desktop?[...new Set([...p.dock,...desk.windows.map(w=>w.name)].filter(n=>n!=="Browser"))]:["Home","Games","Apps","Chat","Favorites","Customize","Proxy","Search"]).map((n, i) => (
+        {exploreButton}
+        {(p.desktop?[...new Set([...p.dock,...desk.windows.map(w=>w.name)].filter(n=>n!=="Browser"))]:[...new Set(["Home",...openPages,"Games","Apps","Chat","Customize"])]).map((n, i) => (
           <button
             aria-label={n}
             data-label={n}
@@ -1402,7 +1425,7 @@ function Main() {
             if (event.target === event.currentTarget) setMenuOpen(false);
           }}
         >
-          <div class="nav-palette">
+          <div class="nav-palette">{controls}{openTabs}
             <form
               class="nav-search"
               onSubmit={(event) => {
@@ -1479,7 +1502,7 @@ function Main() {
                   .includes(menuQuery.trim().toLowerCase()),
               ) && (
                 <p class="nav-empty">
-                  No page matches “{menuQuery}”. Try games, apps, chat, browser
+                  No page matches “{menuQuery}”. Try games, apps, chat, search
                   or proxy.
                 </p>
               )}
@@ -1610,7 +1633,7 @@ function Main() {
           </form>
         </div>
       )}
-      <div class="intro">
+      <div class="intro" onAnimationEnd={e=>{if(e.target===e.currentTarget)e.currentTarget.style.display="none"}}>
         <Moon season={season} />
       </div>
     </div>

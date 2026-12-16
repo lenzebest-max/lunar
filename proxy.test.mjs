@@ -315,11 +315,11 @@ let upstream = async () =>
     { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
   );
 let request = new Request(
-  "https://relay.test/api/proxy?url=" +
+  "https://relay.test/assets/app.js?url=" +
     encodeURIComponent("https://example.com/page"),
 );
 let response = await handleProxy(request, {
-  proxyPath: "/api/proxy",
+  proxyPath: "/assets/app.js",
   fetchImpl: upstream,
 });
 let body = await response.text();
@@ -328,8 +328,8 @@ assert.equal(response.headers.get("access-control-allow-origin"), "*");
 assert(response.headers.get("content-security-policy").includes("sandbox"));
 assert(body.includes("data-lunar-relay"));
 assert(
-  body.includes("/api/proxy/https://example.com/next"),
-  "server relay rewrites pages path-style so modules and workers resolve relative URLs",
+  /\/assets\/app\.js\/g\/[A-Za-z0-9_-]+\/next/.test(body),
+  "server relay rewrites pages to camouflaged cloaked path-style URLs so modules and workers resolve relative URLs without exposing the host",
 );
 assert(!response.headers.get("content-security-policy").includes("allow-same-origin"));
 

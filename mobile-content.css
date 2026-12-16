@@ -1,0 +1,21 @@
+/* The composer, reply preview and keyboard hint each occupy a row. */
+.chat-shell .chat-form {
+  display: block;
+  flex: none;
+  margin: 0;
+  background: transparent;
+}
+.chat-shell .chat-composer textarea { min-width: 0; width: 0; }
+.chat-shell .chat-hint { line-height: 1.4; overflow-wrap: anywhere; }
+.widget:has(> .kv-table) { min-width: 0; overflow-x: auto; }
+
+@media (max-width: 700px) {
+  .chat-shell .chat-form { padding: 6px; }
+  .chat-shell .chat-composer { padding: 4px; gap: 2px; }
+  .chat-shell .chat-head { gap: 4px; padding-inline: 6px; }
+  .chat-shell .chat-head-text b { overflow: hidden; text-overflow: ellipsis; }
+  .chat-shell .chat-head select { max-width: 38%; }
+  .link-list .link-line { flex-wrap: wrap; }
+  .link-line > .row { flex-shrink: 0; flex-wrap: wrap; max-width: 100%; }
+  .link-line .clip { max-width: 100%; }
+}
