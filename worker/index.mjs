@@ -153,12 +153,196 @@ async function handleServers(request, env) {
   return json({ error: "Method not allowed." }, 405);
 }
 
+/* ---------- Direct game resolver (/api/game) ---------- */
+
+const CHROME_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+
+function pokiEmbedFromState(html) {
+  const match = html.match(/window\.INITIAL_STATE\s*=\s*JSON\.parse\("((?:\\.|[^"\\])*)"\)/);
+  if (!match) return null;
+  let state;
+  try {
+    state = JSON.parse(JSON.parse('"' + match[1] + '"'));
+  } catch {
+    return null;
+  }
+  const queries = state?.api?.queries || {};
+  for (const [key, value] of Object.entries(queries)) {
+    if (!key.startsWith("getGame({") || !value?.data) continue;
+    const data = value.data;
+    let content = data.file?.content || data.mobile_file?.content || data.content || "";
+    if (content.startsWith("//")) content = "https:" + content;
+    if (/^https?:\/\//.test(content)) return content;
+  }
+  return null;
+}
+
+function decodeGameUri(raw) {
+  let text = String(raw || "");
+  try {
+    text = JSON.parse('"' + text.replace(/"/g, '\\"') + '"');
+  } catch {
+    text = text.replace(/\\u0026/gi, "&").replace(/\\\//g, "/");
+  }
+  return text.replace(/\\u0026/gi, "&").replace(/\\\//g, "/");
+}
+
+async function resolveGameBuild(embedUrl, env) {
+  let embed;
+  try {
+    embed = new URL(embedUrl);
+  } catch {
+    throw new Error("Invalid embed URL.");
+  }
+  if (embed.protocol !== "https:" || embed.hostname !== "games.poki.com")
+    throw new Error("Unsupported game embed host.");
+  const cacheKey = "gamebuild:" + embed.href;
+  try {
+    const cached = await env?.LUNAR_SERVERS?.get(cacheKey, "json");
+    if (cached?.direct) return cached;
+  } catch {}
+  const response = await fetch(embed.href, {
+    headers: {
+      "User-Agent": CHROME_UA,
+      Referer: "https://poki.com/",
+      "Sec-Fetch-Dest": "iframe",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Site": "same-site",
+      Accept: "text/html,application/xhtml+xml,*/*",
+      "Accept-Language": "en-US,en;q=0.9",
+    },
+    redirect: "follow",
+    cf: { cacheTtl: 0, cacheEverything: false },
+  });
+  if (!response.ok) throw new Error("Game embed answered HTTP " + response.status);
+  const html = await response.text();
+  const match = html.match(/"gameUri"\s*:\s*"((?:\\.|[^"\\])+)"/);
+  if (!match) throw new Error("Game build URL was not found in the embed.");
+  const direct = decodeGameUri(match[1]);
+  let target;
+  try {
+    target = new URL(direct);
+  } catch {
+    throw new Error("Game build URL was invalid.");
+  }
+  if (
+    target.protocol !== "https:" ||
+    !(target.hostname.endsWith(".gdn.poki.com") || target.hostname.endsWith(".poki.com"))
+  )
+    throw new Error("Game build host is not allowed.");
+  const result = { direct: target.href, embed: embed.href, resolvedAt: Date.now() };
+  try {
+    await env?.LUNAR_SERVERS?.put(cacheKey, JSON.stringify(result), { expirationTtl: 86400 });
+  } catch {}
+  return result;
+}
+
+async function handleGame(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
+  const params = new URL(request.url).searchParams;
+  let embed = params.get("embed") || "";
+  try {
+    if (!embed && params.get("slug")) {
+      const slug = String(params.get("slug")).toLowerCase();
+      if (!/^[a-z0-9-]{1,80}$/.test(slug)) return json({ error: "Invalid game slug." }, 400);
+      const page = await fetch("https://poki.com/en/g/" + slug, {
+        headers: { "User-Agent": CHROME_UA, "Accept-Language": "en-US,en;q=0.9", Accept: "text/html,*/*" },
+        cf: { cacheTtl: 0, cacheEverything: false },
+      });
+      if (!page.ok) return json({ error: "Game page answered HTTP " + page.status }, 502);
+      embed = pokiEmbedFromState(await page.text()) || "";
+    }
+    if (!embed) return json({ error: "Missing embed or slug parameter." }, 400);
+    const resolved = await resolveGameBuild(embed, env);
+    return json({ type: "poki", direct: resolved.direct, embed: resolved.embed });
+  } catch (error) {
+    return json({ error: String(error?.message || error) }, 502);
+  }
+}
+
+/* ---------- Kahoot lobby bots (/api/kahoot/session + /api/kahoot/ws) ---------- */
+
+async function handleKahootSession(request) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
+  const pin = new URL(request.url).searchParams.get("pin") || "";
+  if (!/^\d{4,10}$/.test(pin)) return json({ error: "Enter a valid numeric Kahoot PIN." }, 400);
+  try {
+    const response = await fetch(`https://kahoot.it/reserve/session/${pin}/?${Date.now()}`, {
+      headers: {
+        "User-Agent": CHROME_UA,
+        Origin: "https://kahoot.it",
+        Referer: "https://kahoot.it/",
+        Accept: "*/*",
+        "Accept-Language": "en-US,en;q=0.8",
+      },
+      cf: { cacheTtl: 0, cacheEverything: false },
+    });
+    const headerToken = response.headers.get("x-kahoot-session-token");
+    if (!headerToken)
+      return json(
+        { error: "That PIN is not live right now (no session token). Check the PIN on the host screen." },
+        404,
+      );
+    const body = await response.json().catch(() => ({}));
+    if (!body.challenge) return json({ error: "Kahoot did not return a session challenge." }, 502);
+    return json({
+      pin,
+      headerToken,
+      challenge: body.challenge,
+      settings: body.game_options || {},
+    });
+  } catch (error) {
+    return json({ error: "Could not reach Kahoot: " + String(error?.message || error) }, 502);
+  }
+}
+
+async function handleKahootSocket(request) {
+  const url = new URL(request.url);
+  const pin = url.searchParams.get("pin") || "";
+  const token = url.searchParams.get("token") || "";
+  if (!/^\d{4,10}$/.test(pin) || !token || token.length > 800 || /[\u0000-\u001f]/.test(token))
+    return json({ error: "Invalid socket parameters." }, 400);
+  const upgrade = request.headers.get("Upgrade");
+  if (!upgrade || upgrade.toLowerCase() !== "websocket")
+    return json({ error: "Expected a WebSocket upgrade." }, 426);
+  const headers = new Headers();
+  for (const name of [
+    "upgrade",
+    "connection",
+    "sec-websocket-key",
+    "sec-websocket-version",
+    "sec-websocket-extensions",
+    "sec-websocket-protocol",
+  ]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  headers.set("Origin", "https://kahoot.it");
+  headers.set("Referer", "https://kahoot.it/");
+  headers.set("User-Agent", CHROME_UA);
+  try {
+    return await fetch(`https://kahoot.it/cometd/${pin}/${token}`, {
+      method: "GET",
+      headers,
+      redirect: "manual",
+    });
+  } catch (error) {
+    return json({ error: "Kahoot socket failed: " + String(error?.message || error) }, 502);
+  }
+}
+
 export default {
   async fetch(request, env) {
     let url = new URL(request.url);
     if (url.pathname === "/__lunar/health") return healthResponse();
     if (url.pathname === "/api/servers" || url.pathname === "/api/servers/")
       return handleServers(request, env);
+    if (url.pathname === "/api/game") return handleGame(request, env);
+    if (url.pathname === "/api/kahoot/session") return handleKahootSession(request);
+    if (url.pathname === "/api/kahoot/ws") return handleKahootSocket(request);
     if (isRelayPath(url.pathname))
       return handleProxy(request, {
         proxyPath: "/api/proxy",

@@ -1,6 +1,8 @@
 name = "lunar-relay"
 main = "worker/index.mjs"
 compatibility_date = "2026-12-14"
+# Keep the workers.dev hostname alongside the custom relay/api subdomains.
+workers_dev = true
 
 # Add a proxied DNS record for relay.example.com and *.relay.example.com,
 # then uncomment and replace the zone name.

@@ -10,8 +10,7 @@ try {
           .locator('nav button[aria-label="' + s + '"]')
           .evaluate((e) => e.click());
     await p.goto("http://localhost:4212/");
-    await p.waitForSelector(".hospital");
-    await p.keyboard.press("Escape");
+    await p.waitForSelector("nav");
     let data = await p.evaluate(() => [
       performance.getEntriesByType("navigation")[0].domContentLoadedEventEnd,
       performance

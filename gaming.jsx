@@ -1,6 +1,7 @@
 import { h, Fragment } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { I, external, download } from "./main";
+import { launchLobbyBots } from "./kahoot-browser.mjs";
 
 function CopyButton({ text, label = "Copy" }) {
   const [done, setDone] = useState(false);
@@ -39,7 +40,6 @@ function useScript(path) {
 }
 
 function KahootPanel() {
-  const source = useScript("./scripts/kahoot-lobby-bot.mjs");
   const [pin, setPin] = useState("");
   const [bots, setBots] = useState(5);
   const [prefix, setPrefix] = useState("StudyBot");
@@ -47,38 +47,82 @@ function KahootPanel() {
   const [delay, setDelay] = useState(900);
   const [jitter, setJitter] = useState(700);
   const [joinDelay, setJoinDelay] = useState(350);
+  const [running, setRunning] = useState(false);
+  const [joined, setJoined] = useState(0);
+  const [log, setLog] = useState([]);
+  const runRef = useRef(null);
+  const logRef = useRef(null);
 
-  const command = useMemo(() => {
-    const parts = ["node kahoot-lobby-bot.mjs"];
-    parts.push("--pin " + (pin.trim() || "<game-pin>"));
-    parts.push("--bots " + Math.max(1, Math.min(200, Number(bots) || 1)));
-    if (prefix.trim()) parts.push("--name " + JSON.stringify(prefix.trim()));
-    parts.push("--answer " + answer);
-    parts.push("--delay " + Math.max(0, Number(delay) || 0));
-    parts.push("--jitter " + Math.max(0, Number(jitter) || 0));
-    parts.push("--join-delay " + Math.max(0, Number(joinDelay) || 0));
-    return parts.join(" ");
-  }, [pin, bots, prefix, answer, delay, jitter, joinDelay]);
+  useEffect(
+    () => () => {
+      runRef.current?.stop();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [log]);
+
+  function start() {
+    const cleanPin = pin.trim();
+    if (!/^\d{4,10}$/.test(cleanPin)) {
+      setLog((prev) => [...prev.slice(-80), { kind: "error", name: "lobby", message: "Enter the numeric game PIN shown on the host screen." }]);
+      return;
+    }
+    runRef.current?.stop();
+    setJoined(0);
+    setLog([]);
+    setRunning(true);
+    const controller = launchLobbyBots({
+      pin: cleanPin,
+      count: Number(bots) || 1,
+      prefix: prefix.trim() || "StudyBot",
+      answer,
+      delay: Number(delay) || 0,
+      jitter: Number(jitter) || 0,
+      joinDelay: Number(joinDelay) || 0,
+      onEvent: (event) => {
+        setLog((prev) => [...prev.slice(-140), event]);
+        if (event.kind === "joined") setJoined((n) => n + 1);
+      },
+    });
+    runRef.current = controller;
+    controller.done.finally(() => {
+      if (runRef.current === controller) setRunning(false);
+    });
+  }
+
+  function stop() {
+    runRef.current?.stop();
+    runRef.current = null;
+    setRunning(false);
+    setLog((prev) => [...prev.slice(-140), { kind: "system", name: "lobby", message: "Stopped all bots." }]);
+  }
 
   return (
     <>
       <div class="tool-grid">
         <div class="widget">
-          <b>Lobby settings</b>
-          <label>
-            Game PIN
-            <input
-              inputMode="numeric"
-              placeholder="123456"
-              value={pin}
-              maxLength={10}
-              onInput={(e) => setPin(e.currentTarget.value.replace(/\D/g, ""))}
-            />
-          </label>
+          <b>Kahoot lobby bots — runs right here</b>
+          <p>
+            Type the PIN from the host screen and press Start. Every bot joins, answers each question automatically
+            and leaves when you press Stop. Nothing to install or run.
+          </p>
           <div class="row wrap">
             <label>
+              Game PIN
+              <input
+                inputMode="numeric"
+                placeholder="123456"
+                value={pin}
+                maxLength={10}
+                onInput={(e) => setPin(e.currentTarget.value.replace(/\D/g, ""))}
+              />
+            </label>
+            <label>
               Bots
-              <input type="number" min="1" max="200" value={bots} onInput={(e) => setBots(e.currentTarget.value)} />
+              <input type="number" min="1" max="100" value={bots} onInput={(e) => setBots(e.currentTarget.value)} />
             </label>
             <label>
               Name prefix
@@ -110,37 +154,29 @@ function KahootPanel() {
               <input type="number" min="0" max="10000" value={joinDelay} onInput={(e) => setJoinDelay(e.currentTarget.value)} />
             </label>
           </div>
-          <p>
-            Each bot fetches a live session token, solves the server challenge, opens its own CometD WebSocket and
-            answers every question after the configured delay.
-          </p>
-        </div>
-        <div class="widget">
-          <b>Run it</b>
-          <ol class="checklist">
-            <li>Install Node.js 22 or newer (built-in fetch + WebSocket, no dependencies).</li>
-            <li>Download <code>kahoot-lobby-bot.mjs</code> below into an empty folder.</li>
-            <li>Open a terminal in that folder and run the generated command.</li>
-            <li>Bots join one at a time; Ctrl+C makes them all leave.</li>
-          </ol>
-          <pre class="code-box" aria-label="Generated command">{command}</pre>
           <div class="row wrap">
-            <CopyButton text={command} label="Copy command" />
-            <button disabled={!source} onClick={() => download(source, "kahoot-lobby-bot.mjs")}>
-              Download script
+            <button class="primary" disabled={running} onClick={start}>
+              {running ? "Bots running…" : "Start lobby bots"}
             </button>
-            <CopyButton text={source} label="Copy script" />
+            <button disabled={!running} onClick={stop}>Stop bots</button>
+            <span class="badge">{joined} joined</span>
           </div>
-          <small>
-            Use this only in lobbies you own or have permission to test. Kahoot rate-limits lobbies and hosts can see
-            or kick bots.
-          </small>
+          <small>Use only in lobbies you own or have permission to test. Hosts can see and kick bots.</small>
+        </div>
+
+        <div class="widget kahoot-log-widget">
+          <b>Live activity</b>
+          <div class="bot-log" ref={logRef} role="log" aria-label="Kahoot bot activity">
+            {!log.length && <small>Bot activity will appear here.</small>}
+            {log.map((entry) => (
+              <div class={`bot-log-line ${entry.kind || "info"}`}>
+                <span>{entry.name || "lobby"}</span>
+                <span>{entry.message}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
-      <details class="code-details">
-        <summary>View kahoot-lobby-bot.mjs ({source ? source.split("\n").length : 0} lines)</summary>
-        <pre class="code-box">{source || "Loading…"}</pre>
-      </details>
     </>
   );
 }

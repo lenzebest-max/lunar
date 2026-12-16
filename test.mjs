@@ -33,8 +33,7 @@ let click = (s) => p.getByText(s, { exact: true }).first().click(),
     await p.screenshot({ path: "shots/" + n + ".jpg", quality: 86 });
   };
 async function enterSite() {
-  await p.locator(".hospital input").first().fill("0");
-  await p.locator(".hospital").waitFor({ state: "detached" });
+  await p.locator("nav").waitFor({ timeout: 15000 });
 }
 try {
   // Isolate browser tests from remote game hosts and relay availability.
@@ -97,9 +96,6 @@ try {
     "Off",
   );
   await p.setViewportSize({ width: 1366, height: 800 });
-  await p.keyboard.press("Alt+H");
-  await p.locator(".hospital").waitFor();
-  await enterSite();
   await p.evaluate(() => {
     window.dest = null;
     window.open = (u) => {
@@ -202,8 +198,12 @@ try {
   await p.locator(".game .poster.art img.game-icon").first().waitFor();
   await click("Basket Random");
   await p.getByRole("button", { name: /Favorite$/ }).click();
-  await click("Play");
-  await p.locator("iframe.web-play").waitFor();
+  const firstPopupPromise = p.context().waitForEvent("page");
+  await p.getByRole("button", { name: /Play directly/ }).click();
+  const firstPopup = await firstPopupPromise;
+  await firstPopup.waitForURL(/geography-notes\.top/, { timeout: 25000 });
+  assert.equal(await firstPopup.locator("iframe").count(), 0, "game tab is not a website wrapper");
+  await firstPopup.close();
   await shot("play");
   await nav("Favorites");
   await p.getByText("Basket Random").first().waitFor();
@@ -214,9 +214,11 @@ try {
   await p.locator(".game .poster.art img.game-icon").first().waitFor();
   const tabsBeforeGame = p.context().pages().length;
   await click("Basket Random");
-  await p.locator(".game-detail, iframe.web-play, button").first().waitFor();
-  await click("Play");
-  await p.locator("iframe.web-play").waitFor();
+  const secondPopupPromise = p.context().waitForEvent("page");
+  await p.getByRole("button", { name: /Play directly/ }).click();
+  const secondPopup = await secondPopupPromise;
+  await secondPopup.waitForURL(/geography-notes\.top/, { timeout: 25000 });
+  await secondPopup.close();
   assert.equal(p.context().pages().length, tabsBeforeGame);
   await nav("Apps");
   await click("Notes");

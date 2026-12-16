@@ -39,7 +39,7 @@ import {
 import { h, Fragment } from "preact";
 import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import { full } from "./main";
-import { openProxiedTab, rewriteRelay, stealthBuild } from "./net.mjs";
+import { launchGameDirect } from "./game-launch";
 
 const additions = [
   ["hextris", "Hextris", "Puzzle", "https://hextris.io/"],
@@ -93,10 +93,15 @@ export default function Games({ page, p, update, hidden }) {
     [id, S] = useState(page === "Games" ? location.hash.slice(6) : ""),
     [play, P] = useState(0),
     [qr, QR] = useState(null),
+    [direct, setDirect] = useState({}),
+    [launchMsg, setLaunchMsg] = useState(""),
     box = useRef();
   useEffect(() => {
     catalog("./game-icons.json")
       .then(setIcons)
+      .catch(() => {});
+    catalog("./direct-games.json")
+      .then((data) => setDirect(data.games || {}))
       .catch(() => {});
     catalog("./directory.json")
       .then(W)
@@ -242,12 +247,12 @@ export default function Games({ page, p, update, hidden }) {
     );
   }
   if (g) {
-    /* Every external game is routed through the rewrite relay — no direct
-       connection option. Local (on-Lunar) games stay same-origin. */
-    const relay = g.url ? rewriteRelay() : null;
-    const src = g.url ? (relay ? stealthBuild(relay, g.url) : "about:blank") : "";
+    /* External games launch their real playable build directly in a new tab
+       through the relay pool — no host website page inside LUNAR. Local
+       (on-Lunar) games stay same-origin. */
     let s = stats[id] || {},
       url = location.href.split("#")[0] + "#game=" + id;
+    const directInfo = direct[g.id];
     return (
       <>
         <button onClick={() => choose("")}>← Library</button>
@@ -259,18 +264,25 @@ export default function Games({ page, p, update, hidden }) {
           <div class="row wrap">
             <button
               class="primary"
-              onClick={() => {
-                P(play + 1);
+              onClick={async () => {
                 stat({ count: (s.count || 0) + 1, time: Date.now() });
+                if (!g.url) {
+                  P(play + 1);
+                  return;
+                }
+                setLaunchMsg("Opening " + g.name + " directly in a new tab…");
+                try {
+                  const result = await launchGameDirect(g, directInfo);
+                  setLaunchMsg(
+                    "Opened " + g.name + " directly through " + new URL(result.url).hostname + ".",
+                  );
+                } catch (error) {
+                  setLaunchMsg("Could not launch " + g.name + ": " + (error?.message || error));
+                }
               }}
             >
-              {play ? "Restart" : "Play"}
+              {g.url ? "Play directly ↗" : play ? "Restart" : "Play"}
             </button>
-            {g.url && (
-              <button onClick={() => openProxiedTab(g.url)}>
-                Open in new tab (proxied)
-              </button>
-            )}
 
             <button
               onClick={() =>
@@ -293,7 +305,6 @@ export default function Games({ page, p, update, hidden }) {
                 <option>{x} ★</option>
               ))}
             </select>
-            <button onClick={() => full(box.current)}>Fullscreen</button>
             <button
               onClick={async () => {
                 await navigator.clipboard.writeText(url);
@@ -320,39 +331,26 @@ export default function Games({ page, p, update, hidden }) {
             </button>
           </div>
           {qr?.id === id && <img alt="Game QR code" src={qr.image} />}
-          {!!play && (
+          {!!play && !g.url && (
             <div key={play}>
-              {g.url ? (
-                <iframe
-                  key={src}
-                  class="web-play"
-                  title={g.name}
-                  src={src}
-                  sandbox={
-                    "allow-scripts allow-forms allow-pointer-lock" +
-                    (new URL(src, location.href).origin !== location.origin
-                      ? " allow-same-origin"
-                      : "")
-                  }
-                  allow="fullscreen; autoplay; gamepad"
-                />
-              ) : (
-                <iframe
-                  title={g.name}
-                  class="play-frame"
-                  src={g.src || "./play/" + id + ".html"}
-                  referrerpolicy="no-referrer"
-                  allow="fullscreen; autoplay; gamepad"
-                />
-              )}
+              <iframe
+                title={g.name}
+                class="play-frame"
+                src={g.src || "./play/" + id + ".html"}
+                referrerpolicy="no-referrer"
+                allow="fullscreen; autoplay; gamepad"
+              />
             </div>
+          )}
+          {launchMsg && (
+            <p role="status" class="game-launch-status">
+              {launchMsg}
+            </p>
           )}
         </div>
         <p>
           {g.url
-            ? host(g) +
-              (relay ? " via " + relay.name + " (proxied)" : " · relay unavailable") +
-              " · Some hosts restrict embedded play."
+            ? "Opens the playable game directly in its own tab through the relay · " + host(g)
             : g.src
               ? "Built into Lunar · plays offline"
               : "Simon Tatham & contributors"}{" "}

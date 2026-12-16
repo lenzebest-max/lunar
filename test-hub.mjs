@@ -20,14 +20,10 @@ try {
   const click = (t) => p.getByText(t, { exact: true }).first().click(),
     mode = p.getByRole("switch", { name: "Desktop mode" });
   await p.goto("http://localhost:4221/");
-  await p.locator(".hospital input").first().fill("0");
   await click("Dashboard");
   await p.getByLabel("New reminder").fill("Practice");
   await click("Add reminder");
   await p.getByText("Practice").first().waitFor();
-  await p.getByTitle("Lock screen").click();
-  await p.locator(".lunar-lock").waitFor();await p.keyboard.press("Space");
-  await p.locator(".lunar-lock").waitFor({state:"detached"});
   await mode.click();
   await p.getByTitle("Float Music").click();
   await p.getByText(/Jingle Bells/).first().click();

@@ -1,4 +1,4 @@
-import {Lock,Dashboard,Markets,Entertainment,Cast} from "./lunar-hub";
+import {Dashboard,Markets,Entertainment,Cast} from "./lunar-hub";
 import {Mirror,Links,Requests} from "./workspace-tools";
 import { h, render, Fragment } from "preact";
 import { useState, useEffect, useRef, useLayoutEffect } from "preact/hooks";
@@ -60,7 +60,6 @@ import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { Moon, Sky } from "./sky";
-import Hospital from "./hospital";
 import {
   initNet,
   onChange as onNetChange,
@@ -206,8 +205,6 @@ const defaults = {
   clock: "12 hour",
   views: {},
   ghost: true,
-  splash: true,
-  splashMs: 800,
 };
 const extras = [
 {page:"Dashboard",title:"Dashboard",icon:"Calendar",description:"Weather, calendar, reminders and focus"},
@@ -546,8 +543,6 @@ function Main() {
   });
   let [account, login] = useState(null),
     prior = useRef(),
-    [splash, setSplash] = useState(true),
-    [panic, setPanic] = useState(false),
     [net, setNet] = useState(() => netStatus());
   function enter(a, data) {
     login(a);
@@ -585,9 +580,7 @@ function Main() {
     [menuQuery, setMenuQuery] = useState("");
   let input = useRef(),
     menuInput = useRef(),
-    drag = useRef(),
-    cloakRef = useRef(p);
-  cloakRef.current = p;
+    drag = useRef();
   function update(change) {
     set((old) => ({
       ...old,
@@ -628,34 +621,6 @@ function Main() {
       setNet(netStatus());
     });
     return off;
-  }, []);
-  /* Camouflage: while the tab is hidden the tab title + icon read as a normal
-     geography revision site. Coming back to the tab shows the geography site
-     again — type 0 in its search bar to return to Lunar. */
-  useEffect(() => {
-    let icon = document.querySelector('link[rel="icon"]');
-    let mask = (on) => {
-      if (on) {
-        document.title = "Geography Notes | Study Guides, Quizzes & Map Skills";
-        if (icon) icon.setAttribute("href", "./geo.svg");
-      } else if (cloakRef.current.tabCloakTitle) {
-        document.title = cloakRef.current.tabCloakTitle;
-        if (icon) icon.setAttribute("href", cloakRef.current.tabCloakIcon || "./geo.svg");
-      } else {
-        document.title = "LUNAR";
-        if (icon) icon.setAttribute("href", "./moon.svg");
-      }
-    };
-    let onVisible = () => {
-      if (document.hidden) mask(true);
-      else {
-        mask(false);
-        setPanic(false);
-        setSplash(true);
-      }
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
   useEffect(() => {
     if (document.hidden) return;
@@ -734,7 +699,7 @@ function Main() {
     }
   }
   const [recheck, setRecheck] = useState(false);
-  const [locked,lock]=useState(false),[floating,float]=useState("");
+  const [floating,float]=useState("");
   const [minimized,minimize]=useState(false),[expanded,expand]=useState(false);
   function nav(n, check = false) {
     minimize(false);
@@ -757,7 +722,6 @@ function Main() {
   }, [menuOpen]);
   useEffect(() => {
     function keys(e) {
-      if(locked){e.preventDefault();lock(false);return;}
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setMenuOpen((open) => !open);
@@ -789,16 +753,6 @@ function Main() {
       }
       if (e.altKey && e.key === "t") restore();
       if (e.altKey && e.key === "f") full();
-      if (e.altKey && e.key.toLowerCase() === "h") {
-        e.preventDefault();
-        setPanic(true);
-        setSplash(true);
-      }
-      if (e.altKey && e.key.toLowerCase() === "g") {
-        e.preventDefault();
-        setPanic(false);
-        setSplash(true);
-      }
       if (e.altKey && e.key.toLowerCase() === "b") nav("Browser");
       if (e.altKey && e.key.toLowerCase() === "p") nav("Proxy");
     }
@@ -937,17 +891,6 @@ function Main() {
     >
       {p.wallpaper && <img alt="" class="wall" src={p.wallpaper} />}
       <Sky effect={effect} season={season} lights={p.lights} />
-      {splash && (
-        <Hospital
-          key={panic ? "panic" : "boot"}
-          panic={panic}
-          onDone={() => {
-            setSplash(false);
-            setPanic(false);
-          }}
-        />
-      )}
-      {locked&&<Lock p={p} close={()=>lock(false)}/>}
       <header>
         <button class="mode-switch" role="switch" aria-label="Desktop mode" aria-checked={!!p.desktop}
           title={p.desktop?"Switch to website":"Switch to desktop OS"}
@@ -1008,7 +951,6 @@ function Main() {
         >
           <I n="Globe" size={17} />
         </button>
-        <button title="Lock screen" onClick={e=>{e.preventDefault();e.currentTarget.blur();lock(true)}}>Lock</button>
         <ClockView p={p} update={update} />
         <div style={{ marginLeft: p.clockAt ? "auto" : "0" }} />
         <button title="Fullscreen" onClick={() => full()}>
@@ -1089,7 +1031,7 @@ function Main() {
               <I n="X" />
             </button>
           </div>
-          {page==="Screen mirror" && !splash && <><Mirror/><Cast/></>}
+          {page==="Screen mirror" && <><Mirror/><Cast/></>}
           {page==="Dashboard" && <Dashboard {...{p,update,nav}}/>}
           {page==="Entertainment" && <Entertainment/>}
           {page==="Markets" && <Markets/>}

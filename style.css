@@ -2892,3 +2892,15 @@ div.widget{text-align:left}
 .gfn-native{display:grid;gap:10px}
 .gfn-native details{width:100%;text-align:left}
 @media (max-width:640px){.kv-table{min-width:520px}.tool-grid{grid-template-columns:1fr}}
+
+/* ---------- Kahoot browser bots and direct game launcher ---------- */
+.kahoot-log-widget { min-height: 220px; }
+.bot-log{display:flex;flex-direction:column;gap:4px;max-height:320px;overflow:auto;font:12px/1.45 ui-monospace,Consolas,monospace;text-align:left}
+.bot-log-line{display:grid;grid-template-columns:minmax(72px,auto) 1fr;gap:8px;padding:4px 6px;border-radius:6px;background:#ffffff08}
+.bot-log-line>span:first-child{color:#ff9be3}
+.bot-log-line.error>span:last-child{color:#ff9c9c}
+.bot-log-line.joined>span:last-child{color:#8ef0b5}
+.bot-log-line.answer>span:last-child{color:#a9d7ff}
+.bot-log-line.warn>span:last-child{color:#ffd58a}
+.bot-log-line.system>span:last-child{color:#fff}
+.game-launch-status{margin:10px 0 0;color:#b9f5d0}

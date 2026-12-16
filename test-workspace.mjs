@@ -20,7 +20,6 @@ try {
   const click = (t) => p.getByText(t, { exact: true }).first().click(),
     mode = p.getByRole("switch", { name: "Desktop mode" });
   await p.goto("http://localhost:4221/");
-  await p.locator(".hospital input").first().fill("0");
   await click("Feature requests");
   await p.getByLabel("Feature name").fill("Radio");
   await p.locator(".idea-form textarea").fill("Music");
@@ -40,7 +39,6 @@ try {
   await p.getByTitle("Close", { exact: true }).click();
   await p.waitForFunction(() => stream.getTracks()[0].readyState === "ended");
   await p.reload();
-  await p.locator(".hospital input").first().fill("0");
   await mode.waitFor();
   assert.equal(await mode.getAttribute("aria-checked"), "true");
   await p.locator(".desktop-icons").getByText("Games").click();

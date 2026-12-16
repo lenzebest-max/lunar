@@ -19,6 +19,12 @@ const RELAY_HOSTS = new Set([
   "notes-hub-4x.geography-notes.top",
   "study-desk-9k.geography-notes.top",
   "geo-library-2m.geography-notes.top",
+  "study-hub-7k.geography-notes.top",
+  "notes-desk-3x.geography-notes.top",
+  "geo-notes-8m.geography-notes.top",
+  "class-notes-5x.geography-notes.top",
+  "relay.geography-notes.top",
+  "api.geography-notes.top",
   "lunar-relay.wisp-server-workers.workers.dev",
   "suxlkhwjwyiv.wisp-server-workers.workers.dev",
   "rkdwsnnavuop.wisp-server-workers.workers.dev",
@@ -28,6 +34,10 @@ const CHAIN_HOSTS = new Set([
   "notes-hub-4x.geography-notes.top",
   "study-desk-9k.geography-notes.top",
   "geo-library-2m.geography-notes.top",
+  "study-hub-7k.geography-notes.top",
+  "notes-desk-3x.geography-notes.top",
+  "geo-notes-8m.geography-notes.top",
+  "class-notes-5x.geography-notes.top",
 ]);
 
 // Only relays verified to respond are built in. The first three are our
@@ -49,6 +59,48 @@ export const PUBLIC_RELAYS = [
     id: "front-geo",
     name: "Study CDN · Geo",
     base: "https://geo-library-2m.geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "front-study7k",
+    name: "Study CDN - Hub",
+    base: "https://study-hub-7k.geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "front-notes3x",
+    name: "Study CDN - Notes 3",
+    base: "https://notes-desk-3x.geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "front-geo8m",
+    name: "Study CDN - Geo 8",
+    base: "https://geo-notes-8m.geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "front-class5x",
+    name: "Study CDN - Class",
+    base: "https://class-notes-5x.geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "relay-geo",
+    name: "Study Relay - Primary",
+    base: "https://relay.geography-notes.top/api/proxy?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "relay-geo-hex",
+    name: "Study Relay - Hex",
+    base: "https://relay.geography-notes.top/api/proxy?hex={hex}",
+    kind: "rewrite",
+  },
+  {
+    id: "api-geo",
+    name: "Study Relay - API",
+    base: "https://api.geography-notes.top/api/proxy?b64={b64}",
     kind: "rewrite",
   },
   {
@@ -936,7 +988,7 @@ export function proxiedTabDocument(destination) {
   return (
     '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="referrer" content="no-referrer">' +
-    "<title>Geography Notes</title>" +
+    "<title>LUNAR</title>" +
     "<style>html,body{margin:0;height:100%;background:#0b0c10;overflow:hidden}" +
     "iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff}</style></head><body>" +
     '<iframe src="' + safe + '" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone" referrerpolicy="no-referrer"></iframe>' +
@@ -959,7 +1011,7 @@ export function openProxiedTab(url) {
       /* Use DOM APIs (not document.write) so the tab keeps its about:blank
          URL in the address bar. It only ever embeds the proxied destination. */
       const doc = opened.document;
-      doc.title = "Geography Notes";
+      doc.title = "LUNAR";
       doc.documentElement.style.height = "100%";
       doc.body.style.cssText = "margin:0;height:100%;background:#0b0c10;overflow:hidden";
       const frame = doc.createElement("iframe");

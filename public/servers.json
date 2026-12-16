@@ -2,6 +2,101 @@
   "updated": "2026-12-15",
   "servers": [
     {
+      "id": "official-api-geo",
+      "name": "Study Relay - API",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://api.geography-notes.top/api/proxy?b64={b64}",
+      "health": "https://api.geography-notes.top/__lunar/health",
+      "description": "Second hostname for the Lunar Worker relay.",
+      "tags": [
+        "official",
+        "cloudflare"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-relay-geo",
+      "name": "Study Relay - Primary",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://relay.geography-notes.top/api/proxy?b64={b64}",
+      "health": "https://relay.geography-notes.top/__lunar/health",
+      "description": "Lunar Worker relay on the geography-notes.top domain, with direct game builds and tracker termination.",
+      "tags": [
+        "official",
+        "cloudflare",
+        "direct-games"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-front-class",
+      "name": "Study CDN - Class",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://class-notes-5x.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://class-notes-5x.geography-notes.top/",
+      "description": "Additional study-themed relay front.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-front-geo8",
+      "name": "Study CDN - Geo 8",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://geo-notes-8m.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://geo-notes-8m.geography-notes.top/",
+      "description": "Additional study-themed relay front.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-front-notes3",
+      "name": "Study CDN - Notes 3",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://notes-desk-3x.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://notes-desk-3x.geography-notes.top/",
+      "description": "Additional study-themed relay front.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-front-hub",
+      "name": "Study CDN - Hub",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://study-hub-7k.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://study-hub-7k.geography-notes.top/",
+      "description": "New study-themed relay front for games and browsing.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
       "id": "official-lunar-relay",
       "name": "Lunar Relay · Primary",
       "kind": "relay",

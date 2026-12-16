@@ -323,6 +323,53 @@ function relayHelper(proxyPath, encoded = false) {
   );
 }
 
+// Path-style relay helper for game builds. Subresources live under
+// /api/proxy/https://host/path/file so engines that derive an asset directory
+// from their own script URL (Emscripten, Unity, Godot) keep resolving files
+// against the game's real directory.
+function relayPathHelper(proxyPath) {
+  return (
+    "var P=" +
+    safeJson(String(proxyPath || "/api/proxy").replace(/\/$/, "")) +
+    ";" +
+    "function out(h){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}" +
+    "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;var y=new URL(s,location.href);if(y.origin===location.origin&&y.pathname.indexOf(P+'/')===0)return s;if(s.indexOf(P+'/')===0)return s;var x=new URL(s,B);if(!/^https?:$/.test(x.protocol))return u;return out(x.href)}catch(e){return u}}"
+  );
+}
+
+function pathStyleProxier(proxyPath) {
+  const base = String(
+    typeof proxyPath === "function" ? "/api/proxy" : proxyPath || "/api/proxy",
+  ).replace(/\/$/, "");
+  return (href) => base + "/" + String(href).replace(/\?/g, "%3F").replace(/#/g, "%23");
+}
+
+const POKI_GAME_STUB =
+  "<script data-lunar-poki-stub>(" +
+  "function(){" +
+  // Some game builds decode Poki's embed allow-list and sitelock URL with
+  // atob(). Make the allow-list match the relay host and neutralise the
+  // sitelock target so the raw build runs directly outside poki.com.
+  "try{var A=window.atob.bind(window);window.atob=function(s){try{var d=A(s);if(d==='.poki.com'||d==='poki.com'){var h=location.hostname;return h.indexOf('.')>0?h.slice(h.indexOf('.')):h}if(/poki\\.com\\/sitelock/i.test(d))return 'about:blank';return d}catch(e){return A(s)}}}catch(e){}" +
+  "window.PokiSDK=window.PokiSDK||{" +
+  "init:function(){return Promise.resolve()}," +
+  "gameLoadingStart:function(){},gameLoadingFinished:function(){},gameLoadingStop:function(){},gameLoadingProgress:function(){}," +
+  "setVolume:function(){},getVolume:function(){return 1},share:function(){},openLink:function(){},requestAd:function(){return Promise.resolve()}," +
+  "gameplayStart:function(){},gameplayStop:function(){},gameplayStarted:function(){},gameplayStopped:function(){}," +
+  "commercialBreak:function(){return Promise.resolve()}," +
+  "rewardedBreak:function(){return Promise.resolve(true)}," +
+  "displayAd:function(a,b,c,d){if(d)d(true);if(c)c()}," +
+  "showLeaderboard:function(){},hideLeaderboard:function(){},submitScore:function(){}," +
+  "customEvent:function(){},setDebug:function(){},measure:function(){},getLanguage:function(){return 'en'}," +
+  "getURLParam:function(){return null},getUserToken:function(){return null}," +
+  "getGameMode:function(){return 'normal'},getIsMobile:function(){return false}," +
+  "getDeviceType:function(){return 'desktop'},getReferrer:function(){return ''}," +
+  "getSessionID:function(){return 'lunar'},sendGameEvent:function(){}," +
+  "sendGameEventToParent:function(){},withArguments:function(){return function(){}}," +
+  "withPromise:function(){return Promise.resolve()}," +
+  "handleAutoResolvePromise:function(){return Promise.resolve()}};" +
+  "})();</script>";
+
 // `relay` is { mode: "prefix"|"query", before, after, param }. Prefix relays
 // append the raw destination after `before`; query relays append the
 // percent-encoded destination to `before` (which ends with "url=" etc.).
@@ -357,8 +404,30 @@ function shimScript(base, helper, extra = "") {
 
 export function rewriteHtml(html, base, proxyPath = "/api/proxy", options = {}) {
   let encoded = !!options.encodeTargets,
-    proxier = proxierFor(proxyPath, encoded),
-    text = String(html);
+    text = String(html),
+    baseHost = "";
+  try {
+    baseHost = new URL(base).hostname.toLowerCase();
+  } catch {}
+  // Poki's raw game builds (on *.gdn.poki.com) are self-contained HTML games
+  // that refuse to boot outside poki.com because the injected SDK runs a
+  // sitelock. Relaying the raw build with a neutral SDK stub and path-relative
+  // assets lets the game run directly, without the Poki page or its ad wrapper.
+  const pokiBuild = /(^|\.)gdn\.poki\.com$/.test(baseHost);
+  const pathStyle = !!options.pathStyle || pokiBuild;
+  if (pokiBuild)
+    text = text.replace(
+      /<script\b[^>]*\bsrc\s*=\s*["'][^"']*poki-sdk[^"']*["'][^>]*>\s*<\/script>/gi,
+      "",
+    );
+  if (pokiBuild)
+    text = text.replace(
+      /<script\b[^>]*\bsrc\s*=\s*["'][^"']*poki-sdk[^"']*["'][^>]*>\s*<\/script>/gi,
+      "",
+    );
+  let proxier = pathStyle
+    ? pathStyleProxier(proxyPath)
+    : proxierFor(proxyPath, encoded);
   // Tracker termination: advertising, analytics and filter telemetry tags are
   // removed before URLs are rewritten so they never reach the visitor.
   if (options.blockTrackers !== false) {
@@ -440,13 +509,21 @@ export function rewriteHtml(html, base, proxyPath = "/api/proxy", options = {}) 
   let insert =
     options.client && options.relay
       ? shimScript(base, clientHelper(options.relay), CLIENT_NAV_SHIM)
-      : shimScript(
-          base,
-          relayHelper(
-            typeof proxyPath === "function" ? "/api/proxy" : String(proxyPath),
-            encoded,
-          ),
-        );
+      : pathStyle
+        ? shimScript(
+            base,
+            relayPathHelper(
+              typeof proxyPath === "function" ? "/api/proxy" : String(proxyPath),
+            ),
+          )
+        : shimScript(
+            base,
+            relayHelper(
+              typeof proxyPath === "function" ? "/api/proxy" : String(proxyPath),
+              encoded,
+            ),
+          );
+  if (pokiBuild) insert = POKI_GAME_STUB + insert;
   if (/<head\b[^>]*>/i.test(text))
     text = text.replace(/<head\b[^>]*>/i, (tag) => tag + insert);
   else text = insert + text;
@@ -545,6 +622,22 @@ function upstreamRequestHeaders(request, target) {
   );
   if (dest === "document" || dest === "iframe") headers.set("sec-fetch-user", "?1");
   else headers.set("referer", target.origin + "/");
+  // Game hosts check the parent page before serving the playable build:
+  // Poki's embed script only answers when the referrer is poki.com, and games
+  // on *.gdn.poki.com expect the same embed context.
+  const targetHost = target.hostname.toLowerCase();
+  if (
+    targetHost === "games.poki.com" ||
+    targetHost === "poki.com" ||
+    targetHost.endsWith(".poki.com") ||
+    targetHost.endsWith(".gdn.poki.com")
+  ) {
+    if (dest === "document" || dest === "iframe") {
+      headers.set("referer", "https://poki.com/");
+      headers.set("sec-fetch-site", "same-site");
+      if (targetHost === "games.poki.com") headers.set("sec-fetch-dest", "iframe");
+    }
+  }
   headers.delete("accept-encoding");
   return headers;
 }

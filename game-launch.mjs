@@ -1,0 +1,155 @@
+// Launches a game's playable build directly in its own tab through the relay
+// pool, without the game-host website or an inline LUNAR player frame.
+import config from "./mirror.config.json";
+import { PUBLIC_RELAYS, stealthBuild } from "./net.mjs";
+
+const CONFIG_RELAY = String(config.relay || "").replace(/\/+$/, "");
+
+export const API_BASES = [
+  "https://relay.geography-notes.top",
+  "https://api.geography-notes.top",
+  CONFIG_RELAY,
+].filter((value, index, list) => value && list.indexOf(value) === index);
+
+const GAME_RELAY_ORDER = [
+  "front-study7k",
+  "front-notes3x",
+  "front-geo8m",
+  "front-class5x",
+  "front-notes",
+  "front-study",
+  "front-geo",
+  "relay-geo",
+  "relay-geo-hex",
+  "api-geo",
+  "lunar-worker-b64",
+  "lunar-worker-hex",
+];
+
+function b64url(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export function gameRelays() {
+  const relays = [];
+  for (const id of GAME_RELAY_ORDER) {
+    const relay = PUBLIC_RELAYS.find((r) => r.id === id);
+    if (relay && relay.kind === "rewrite" && !relays.some((r) => r.base === relay.base)) relays.push(relay);
+  }
+  for (const relay of PUBLIC_RELAYS) {
+    if (relay.kind === "rewrite" && !relays.some((r) => r.base === relay.base)) relays.push(relay);
+  }
+  return relays;
+}
+
+async function fetchWithTimeout(url, options = {}, timeout = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    return await fetch(url, { cache: "no-store", ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveViaRelay(apiBase, embed, relay) {
+  const inner = apiBase + "/api/game?embed=" + encodeURIComponent(embed);
+  const url = relay.base.replace("{b64}", b64url(inner)).replace("{hex}", "");
+  if (!url || url.includes("{")) return null;
+  const response = await fetchWithTimeout(url, {}, 9000);
+  if (!response.ok) return null;
+  const data = await response.json().catch(() => null);
+  return data?.direct || null;
+}
+
+export async function resolveGameTarget(entry, fallbackUrl) {
+  if (!entry?.url) return fallbackUrl;
+  if (entry.type === "direct") return entry.url;
+  if (entry.type !== "poki") return fallbackUrl;
+  for (const base of API_BASES) {
+    try {
+      const response = await fetchWithTimeout(base + "/api/game?embed=" + encodeURIComponent(entry.url), {}, 9000);
+      if (!response.ok) continue;
+      const data = await response.json();
+      if (data?.direct && /^https:\/\//i.test(data.direct)) return data.direct;
+    } catch {}
+  }
+  // If the API host itself is filtered, ask the same API through a relay front.
+  for (const relay of gameRelays().slice(0, 3)) {
+    for (const base of API_BASES) {
+      try {
+        const direct = await resolveViaRelay(base, entry.url, relay);
+        if (direct && /^https:\/\//i.test(direct)) return direct;
+      } catch {}
+    }
+  }
+  return entry.url;
+}
+
+async function probeRelayUrl(url, timeout = 9000) {
+  try {
+    const response = await fetchWithTimeout(url, { headers: { accept: "text/html,application/xhtml+xml,*/*" } }, timeout);
+    if (!response.ok) return false;
+    if (response.headers.get("x-lunar-blocked") === "1") return false;
+    const text = await response.text();
+    if (text.length < 40) return false;
+    if (/Upstream blocked the relay|Remote site could not be loaded|Could not load this page/i.test(text)) return false;
+    return /<html|<!doctype|<script|<canvas/i.test(text);
+  } catch {
+    return false;
+  }
+}
+
+// Opens a blank tab synchronously (so popup blockers allow it), resolves the
+// true playable build, probes relays until one answers, and navigates the tab
+// straight to the working relayed game.
+export async function launchGameDirect(game, entry) {
+  let tab = null;
+  try {
+    tab = window.open("about:blank", "_blank");
+  } catch {}
+  if (tab && tab.document) {
+    try {
+      tab.document.title = "Loading " + (game?.name || "game") + "…";
+      tab.document.body.style.cssText =
+        "margin:0;height:100vh;display:grid;place-items:center;background:#07070b;color:#f2f2f7;font:15px system-ui,sans-serif";
+      tab.document.body.textContent = "Loading " + (game?.name || "game") + "…";
+    } catch {}
+  }
+
+  const target = await resolveGameTarget(entry, game?.url);
+  const candidates = [];
+  for (const relay of gameRelays()) {
+    try {
+      const url = stealthBuild(relay, target);
+      if (url && !candidates.includes(url)) candidates.push(url);
+    } catch {}
+  }
+  if (!candidates.length) candidates.push(target);
+
+  let chosen = "";
+  for (const url of candidates.slice(0, 6)) {
+    if (await probeRelayUrl(url)) {
+      chosen = url;
+      break;
+    }
+  }
+  if (!chosen) chosen = candidates[0];
+
+  if (tab && !tab.closed) {
+    try {
+      tab.location.replace(chosen);
+    } catch {
+      try {
+        tab.location.href = chosen;
+      } catch {}
+    }
+  } else {
+    // Popup blocked: navigate this tab directly to the working game build.
+    window.location.href = chosen;
+  }
+  return { url: chosen, target };
+}

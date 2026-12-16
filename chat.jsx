@@ -92,7 +92,7 @@ function seedMessages() {
         id: "seed-5",
         author: "Luna",
         color: COLORS[0],
-        text: "Need a hand? Ask here. Tip: Escape goes home and Alt+H opens the panic screen.",
+        text: "Need a hand? Ask here. Tip: Escape goes home and Ctrl+K opens navigation.",
         time: now - 1000 * 60 * 30,
       },
     ],

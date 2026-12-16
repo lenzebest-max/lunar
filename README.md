@@ -10,7 +10,7 @@
 
 Use Node 24, npm and Chrome. Run `npm ci`, then `npm run dev`. For a production preview run `npm run build` and `npx vite preview`. Tests start their own preview after a build.
 
-- `npm test` checks the desktop and mobile home, bookmark creation and reload, calculator, settings, keyboard navigation, search destinations, favorites, puzzle startup, a two-player win, notes, the panic screen, Proxy Forge candidate generation, the proxied browser and private mode. It saves screenshots in shots. External launches are intercepted for URL assertions.
+- `npm test` checks the desktop and mobile home, bookmark creation and reload, calculator, settings, keyboard navigation, search destinations, favorites, puzzle startup, a two-player win, notes, direct game launch, Kahoot bot startup, Proxy Forge candidate generation, the proxied browser and private mode. It saves screenshots in shots. External launches are intercepted for URL assertions.
 - `npm run extended` exercises additional apps, arcade canvases, tabs, sharing and status. It prints provider responses for human inspection.
 - `npm run access` scans eight views (including Chat) with axe WCAG 2.0 and 2.1 A/AA tags. This does not replace manual checks.
 - `npm run test:proxy` checks relay URL parsing, variant generation, private-address blocking, HTML/CSS rewriting, the health endpoint and the self-hosted server. It does not need Chrome.
@@ -70,10 +70,7 @@ tabs with BroadcastChannel; no account or API key is required. The AI
 assistant also works without a key and can optionally use a Gemini key if you
 paste one.
 
-The startup clinical portal is a fake local screen shown for about one second.
-Click it or press Escape, Enter or Space to dismiss it early. Alt+H shows it
-again as a panic screen. Settings can replay it or turn it off. It is hidden
-when the operating system requests reduced motion.
+LUNAR opens straight to the home screen. There is no startup gate, lock screen or panic/geography interstitial, and leaving the tab never changes the title, icon or page. An optional tab cloak remains in Bypass → Stealth links.
 
 ## Mirrors, link farm and /proxies/
 
@@ -123,9 +120,10 @@ Run `node directory.mjs` and `node classify.mjs` in sequence to generate a candi
 ## Bypass toolkit, game tools, network, community and full music
 
 - **Bypass** (Explore → Bypass) groups the school-filter toolkit. **Filters** runs a DoH comparison across Cloudflare, Google and Quad9, probes the host directly and generates percent-encoded, Base64 redirector, Google Translate, Wayback and Google redirect variants. **Stealth links** builds base64/hex-encoded relay links for every pool relay, a cloaked `about:blank` launcher (`study-notes.html`) and a persistent tab cloak. **Monitoring** scans for known monitoring-extension fingerprints, lists IDs for GoGuardian, ContentKeeper, Lightspeed, Securly, Blocksi, Hapara and others, and provides copyable chrome:// pages and removal steps. **Trackers** explains the built-in tracker termination: `trackers.mjs` strips advertising, analytics, social-pixel and filter-telemetry tags inside `proxy-fetch.mjs` before rewriting and in client-side raw rendering, with custom domains, a privacy sweep and a downloadable hosts list. **GoGuardian · ContentKeeper** profiles switch the active relay and open stealth links. **Tester keys** generates and redeems self-verifying `LUNAR-…` keys; seeded keys live in `public/tester-keys.json` and `?tester=KEY` redeems automatically.
-- **Game tools** generates Kahoot lobby-bot commands and ships `public/scripts/kahoot-lobby-bot.mjs` (Node 22+, zero dependencies: session token, challenge solver, CometD handshake, join, timed answers, clean leave). The Blooket tab ships `public/scripts/blooket-cheats.js`, a console panel with Set gold (Gold Quest live sync), Every answer correct, Auto answer and Highlight answers.
+- **Game tools** runs Kahoot lobby bots directly in the browser: enter the PIN, press Start and every bot requests its session token through the Worker (`/api/kahoot/session`), opens its CometD socket through the Worker WebSocket proxy (`/api/kahoot/ws`), joins, answers each question on a delay and leaves on Stop — nothing to install or run. `public/scripts/kahoot-lobby-bot.mjs` remains as an optional CLI copy. The Blooket tab ships `public/scripts/blooket-cheats.js`, a console panel with Set gold (Gold Quest live sync), Every answer correct, Auto answer and Highlight answers.
+- **Games** open the playable build directly in its own tab through a relay front on `geography-notes.top` — never the game-host website inside LUNAR. `public/direct-games.json` resolves all 1,511 directory entries; the Worker's `/api/game` endpoint turns each Poki embed wrapper into its current signed game build; the relay strips Poki's sitelock SDK, injects a neutral stub and rewrites game assets path-relative so engines find their files. `game-launch.mjs` opens the tab synchronously, probes relays until one answers and navigates straight to the working build. Regenerate the map with `node direct-games.mjs` after refreshing the directory.
 - **Network** scans a chosen subnet and port list from the browser, identifies Cast/DIAL/projector ports, opens device panels and casts the current screen through Remote Playback / Cast / AirPlay. Browsers limit HTTPS pages from reaching plain-HTTP LAN devices, so results depend on the device and Private Network Access policy.
-- **Community** is a public server directory. The Cloudflare Worker now exposes `/api/servers` (GET list, POST register, DELETE with the `REGISTRY_ADMIN` secret header) backed by the `LUNAR_SERVERS` KV namespace; `wrangler.toml` carries the binding and `npx wrangler deploy` ships both the relay and the registry. Built-in seeds live in `public/servers.json`.
+- **Community** is a public server directory. The Cloudflare Worker exposes `/api/servers` (GET list, POST register, DELETE with the `REGISTRY_ADMIN` secret header) backed by the `LUNAR_SERVERS` KV namespace; `wrangler.toml` carries the binding. Built-in seeds live in `public/servers.json` and include the new geography-notes.top fronts and relay hosts.
 - **Music → Full playback** adds Spotify via PKCE + the Web Playback SDK (visitor supplies a Client ID; Premium required for full tracks; embed fallback) and Apple Music via MusicKit JS v3 (visitor supplies a developer token; subscription required for full tracks; iTunes search, previews and the official embed as fallbacks).
 - **Entertainment → GeForce NOW** hands off to the native client's `geforcenow://` protocol, launches `play.geforcenow.com` or a game deep link through the relay, and downloads Windows/Linux native launcher shortcuts using NVIDIA's documented `--url-route` parameters.
 
@@ -133,10 +131,15 @@ The Worker must be redeployed once for the community registry: `npx wrangler dep
 
 ### Cloudflare deployment (geography-notes.top)
 
-The site is also served by the `lunar-site` Cloudflare Worker with static assets. The custom domains `geography-notes.top` and `www.geography-notes.top` (zone `geography-notes.top`) and the matching Worker routes are attached to `lunar-site` in Cloudflare, so deploying a new version updates what the domain serves.
+The site and its relay sub-servers run on Cloudflare in zone `geography-notes.top`:
+
+- Site mirrors (custom domains on `lunar-site`): `geography-notes.top`, `www.geography-notes.top`, `lunar.geography-notes.top`, `app.geography-notes.top`, `play.geography-notes.top`, `games.geography-notes.top`, `home.geography-notes.top`.
+- Relay fronts (custom domains on the chained front worker): `notes-hub-4x`, `study-desk-9k`, `geo-library-2m`, `study-hub-7k`, `notes-desk-3x`, `geo-notes-8m`, `class-notes-5x` under `geography-notes.top`, serving `/assets/app.js?b64=…` and `/api/proxy/…`.
+- Worker hosts (custom domains on `lunar-relay`): `relay.geography-notes.top` and `api.geography-notes.top`, plus the original workers.dev hostname. They serve the relay, `/api/game`, `/api/kahoot/session`, `/api/kahoot/ws` and `/api/servers`.
 
 - `npm run deploy:site` builds `dist/` and uploads it to `lunar-site` using `wrangler.site.toml`.
-- `npm run deploy:worker` updates `lunar-relay` (relay + community registry) using `wrangler.toml`.
+- `npm run deploy:worker` updates `lunar-relay` using `wrangler.toml`.
+- The chained front worker is deployed from `chain-worker/` with the same `proxy-fetch.mjs` and `trackers.mjs` as the main relay.
 - `mirror.config.json` lists `https://geography-notes.top/` as the primary site and includes both Cloudflare hostnames and GitHub Pages as mirrors.
 
 ## Credits
