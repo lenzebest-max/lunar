@@ -698,8 +698,29 @@ export default {
         // LUNAR's localStorage.
         allowSameOrigin: true,
       });
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      return new Response(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geography Notes | Study Resources</title>
+<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;background:#f4f6f2;color:#173024}
+header{padding:18px 28px;background:#fff;border-bottom:1px solid #e1e8e1;font-weight:700}
+main{max-width:720px;margin:60px auto;padding:0 24px}h1{letter-spacing:-.5px}
+input{width:100%;padding:12px 14px;border:1px solid #c9d9cc;border-radius:10px;font:inherit}</style></head>
+<body><header>Geography Notes</header><main><h1>Study guides, quizzes and map skills</h1>
+<p>Free geography revision notes for students and teachers.</p>
+<input placeholder="Search topics, capitals, rivers, case studies..." aria-label="Search"></main></body></html>`,
+        {
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
+          },
+        },
+      );
+    }
     return new Response(
-      "LUNAR relay. Use /api/proxy?url=https%3A%2F%2Fexample.com or /api/servers",
+      "Not found.",
       {
         status: 404,
         headers: {

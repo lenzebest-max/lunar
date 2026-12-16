@@ -1,7 +1,9 @@
 import "./browser-home.css";
 import { initUnveil } from "./unveil.js";
 
-initUnveil();
+// Unveil only after the fake study landing page is dismissed so the first
+// screen never exposes LUNAR to content filters or a quick glance.
+window.addEventListener("lunar-entered", () => initUnveil(), { once: true });
 
 // Home is the browser: keep the centered big-logo + search layout marker on the
 // start page. No embedded browser panel/toggle is shown; submitting a search or

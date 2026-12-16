@@ -63,6 +63,7 @@ import "./style.css";
 import "./mobile-content.css";
 import {appearanceDefaults,appearanceLabels,appearanceControls,CodeStudio,Garland,useThemeCSS} from "./appearance";
 import { restoreCloudAccount } from "./cloud-account.mjs";
+import Hospital from "./hospital";
 import {Desk, Frame, useDesk, tools, glyph} from "./desktop";
 import { Moon, Sky } from "./sky";
 import {
@@ -643,6 +644,7 @@ function Main() {
     return data;
   });
   let [account, login] = useState(null),
+    [studyGate, setStudyGate] = useState(true),
     prior = useRef(),
     [addons, setAddons] = useState(loadAddons),
     [net, setNet] = useState(() => netStatus());
@@ -1143,6 +1145,17 @@ function Main() {
         filter: p.contrast === 100 ? "none" : "contrast(" + p.contrast + "%)",
       }}
     >
+      {studyGate && (
+        <Hospital
+          key="study-gate"
+          onDone={() => {
+            setStudyGate(false);
+            try {
+              window.dispatchEvent(new Event("lunar-entered"));
+            } catch {}
+          }}
+        />
+      )}
       {p.wallpaper && <img alt="" class="wall" style={{opacity:1-p.wallpaperDim/100,filter:"blur("+p.wallpaperBlur+"px)"}} src={p.wallpaper} />}
       <Sky effect={p.reduceMotion?"Static":effect} season={season} />
       {p.lights && <Garland p={p}/>}

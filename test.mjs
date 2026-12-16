@@ -51,6 +51,13 @@ async function enterSite() {
     .locator(".shell:visible, .app-sidebar:visible, nav:visible, .desk-surface:visible, main:visible")
     .first()
     .waitFor({ timeout: 15000 });
+  // Dismiss the study-page landing gate (typing 0 unlocks LUNAR).
+  const gate = p.locator(".hospital.geo");
+  const input = p.locator('input[aria-label="Search geography topics"]');
+  if ((await gate.count()) && (await input.count())) {
+    await input.fill("0");
+    await gate.waitFor({ state: "detached", timeout: 5000 });
+  }
 }
 try {
   // Isolate browser tests from remote game hosts and relay availability.
