@@ -3371,3 +3371,85 @@ body { min-height:100%; background:#05070b; }
   .shell.website-mode > nav button {padding:0 12px}
   .shell.website-mode > nav .navbtn {position:sticky;left:0;background:#182236;z-index:1}
 }
+
+/* ================= Cloud chat sign-in ================= */
+.chat-shell { position: relative; }
+.chat-auth-gate {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow: auto;
+  border-radius: 18px;
+  background: rgba(7, 9, 15, 0.84);
+  backdrop-filter: blur(12px);
+}
+.chat-auth-card {
+  width: min(410px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px;
+  border-radius: 18px;
+  background: #0f131d;
+  border: 1px solid #ffffff1f;
+  box-shadow: 0 24px 80px #000c;
+  color: #e8edf5;
+  text-align: left;
+}
+.chat-auth-icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent) 24%, #151b2b);
+  color: var(--accent);
+}
+.chat-auth-card h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+.chat-auth-card p { margin: 0; color: #9ba7bb; font-size: 13px; line-height: 1.45; }
+.chat-auth-card label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #b8c2d4; }
+.chat-auth-card input {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #ffffff22;
+  background: #090d16;
+  color: #fff;
+  font-size: 14px;
+  outline: none;
+}
+.chat-auth-card input:focus { border-color: var(--accent); }
+.chat-auth-error { color: #ff8c8c !important; background: #ff4d4d18; border: 1px solid #ff4d4d40; border-radius: 9px; padding: 8px 10px; }
+.chat-auth-submit { justify-content: center; height: 42px; font-weight: 700; }
+.chat-auth-switch { background: transparent; border: 0; color: var(--accent); font-size: 12px; cursor: pointer; padding: 4px; }
+.chat-auth-card small { color: #7f8a9d; font-size: 11px; line-height: 1.4; }
+.chat-signout {
+  font-size: 11px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #ffffff10;
+  border: 1px solid #ffffff1c;
+  color: #cfd6e2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chat-signout:hover { background: #ffffff1c; color: #fff; }
+.chat-sync-state { color: #ffcf70; }
+
+/* Desktop windows open restored (not maximized). */
+.desk-window {
+  left: calc(9% + var(--shift));
+  top: min(10%, var(--shift));
+  width: min(940px, 72%);
+  height: min(680px, 72%);
+}
+@media (max-width: 1099px) {
+  .desk-window {
+    left: calc(5% + var(--shift));
+    width: 86%;
+    height: 72%;
+  }
+}

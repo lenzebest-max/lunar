@@ -1,95 +1,144 @@
-/* Compact browser home inside the website-mode start page. */
+/* Clean centered home: big logo above the search bar, centered bookmarks,
+   and an embedded browser panel that only appears when opened. */
 .shell.website-mode > main.start-page.browser-home {
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  align-items: stretch;
-  gap: 10px;
-  padding: 14px 24px 12px;
-  overflow: hidden;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: clamp(24px, 6vh, 72px) 24px 92px;
+  overflow: auto;
   box-sizing: border-box;
 }
 main.start-page.browser-home .start-content {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  flex-wrap: nowrap;
-  width: min(1280px, 100%);
-  max-width: none;
+  justify-content: center;
+  gap: 18px;
+  width: min(720px, 100%);
+  max-width: 720px;
   margin: 0 auto;
   padding: 0;
 }
 main.start-page.browser-home .start-brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  flex-shrink: 0;
-  text-align: left;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 4px;
+  font-size: clamp(30px, 4vw, 48px);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-align: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 main.start-page.browser-home .start-brand .identity {
-  width: 40px !important;
+  width: clamp(92px, 11vw, 142px) !important;
+  height: auto;
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+main.start-page.browser-home .start-brand img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 18dvh;
+  object-fit: contain;
 }
 main.start-page.browser-home .start-content .search {
-  flex: 1 1 240px;
-  width: auto;
-  max-width: none;
-  min-width: 180px;
-  height: 48px;
-  margin: 0;
   order: 0 !important;
+  flex: none;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 54px;
+  margin: 0;
+  background: #0d1321db;
+  border: 1px solid #ffffff30;
+  border-radius: 999px;
 }
 main.start-page.browser-home .start-content .quick {
-  display: flex;
-  flex-wrap: nowrap;
-  width: auto;
-  max-width: none;
-  margin: 0;
-  gap: 4px;
-  flex-shrink: 0;
   order: 0 !important;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  max-width: 720px;
+  margin: 2px auto 0;
+  gap: 8px;
   grid-template-columns: none !important;
 }
 main.start-page.browser-home .start-content .quick button {
-  width: 34px;
-  height: 34px;
-  padding: 3px;
-  font-size: 0;
-  gap: 0;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  padding: 7px 11px;
+  font-size: 12px;
+  gap: 6px;
   justify-content: center;
 }
 main.start-page.browser-home .start-content .quick button > span {
   width: 28px;
   height: 28px;
 }
-main.start-page.browser-home .start-content .quick button:last-child {
+
+main.start-page.browser-home .embedded-browser-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  align-self: center;
   width: auto;
-  padding: 3px 8px;
-  font-size: 11px;
-  gap: 4px;
-}
-main.start-page.browser-home .home-browser-panel {
-  flex: 1 1 auto;
   min-height: 0;
-  margin: 0 auto;
-  width: min(1280px, 100%);
-  display: flex;
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: #ffffff0d;
+  border: 1px solid #ffffff20;
+  color: #cfd8e8;
+  font-size: 12px;
+  cursor: pointer;
+}
+main.start-page.browser-home .embedded-browser-toggle:hover {
+  background: #ffffff18;
+  color: #fff;
+}
+
+main.start-page.browser-home .home-browser-panel {
+  display: none;
+  flex: 0 0 auto;
+  width: min(1180px, 100%);
+  height: min(66vh, 720px);
+  min-height: 380px;
+  margin: 4px auto 0;
   flex-direction: column;
+}
+main.start-page.browser-home.browser-open .home-browser-panel {
+  display: flex;
+}
+main.start-page.browser-home.browser-open {
+  justify-content: flex-start;
 }
 main.start-page.browser-home .home-browser-panel .browser {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  border: 1px solid #ffffff1c;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0b0d14;
 }
 main.start-page.browser-home .home-browser-panel .browser-frame {
   flex: 1;
   min-height: 0;
 }
 main.start-page.browser-home .home-addon-widgets {
+  width: min(720px, 100%);
   flex-shrink: 0;
 }
 main.start-page.browser-home .provider-drawer-foot button {
@@ -110,28 +159,27 @@ main.start-page.browser-home .provider-drawer-head b {
 
 @media (max-width: 1099px) {
   .shell.website-mode > main.start-page.browser-home {
-    padding: 82px 12px 90px;
-    overflow: auto;
+    padding: 42px 14px 96px;
   }
-  main.start-page.browser-home .start-content {
-    flex-wrap: wrap;
+  main.start-page.browser-home.browser-open {
+    padding-top: 24px;
   }
   main.start-page.browser-home .home-browser-panel {
-    min-height: 58svh;
-    height: 58svh;
-    flex: 1 1 auto;
+    height: 62svh;
+    min-height: 360px;
   }
 }
 @media (max-width: 700px) {
   .shell.website-mode > main.start-page.browser-home {
-    padding-top: 78px;
+    padding: 30px 12px 92px;
   }
-  main.start-page.browser-home .start-content .search {
-    order: 3 !important;
-    flex-basis: 100%;
+  main.start-page.browser-home .start-content {
+    gap: 14px;
   }
-  main.start-page.browser-home .home-browser-panel {
-    min-height: 62svh;
-    height: 62svh;
+  main.start-page.browser-home .start-content .quick {
+    gap: 6px;
+  }
+  main.start-page.browser-home .start-content .quick button {
+    padding: 6px 8px;
   }
 }

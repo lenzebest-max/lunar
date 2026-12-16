@@ -167,8 +167,8 @@ export default function Forge({ go, recheck }) {
   }
 
   // Probes the built-in pool in parallel and returns a full set of working
-  // proxies (default 12), fastest first. Each link is usable for any site.
-  async function generateMany(goal = 12) {
+  // proxies (default 24), fastest first. Each link is usable for any site.
+  async function generateMany(goal = 24) {
     if (batchBusy.current || busy.current || generating) return;
     let destination = safe(String(target).trim());
     if (!destination) {
@@ -376,6 +376,21 @@ export default function Forge({ go, recheck }) {
     }
   }
 
+  function downloadBatch() {
+    if (!batch.length) {
+      setMessage("Generate a batch of working proxies first.");
+      return;
+    }
+    let lines = batch.map((item) => item.url);
+    download(lines.join("\n") + "\n", "lunar-working-proxies.txt");
+    setMessage(
+      "Downloaded lunar-working-proxies.txt with " +
+        lines.length +
+        " verified proxy links for " +
+        batch[0]?.target,
+    );
+  }
+
   function addFarm() {
     let generated = farmRelays({
       base: farm,
@@ -503,11 +518,21 @@ export default function Forge({ go, recheck }) {
         <button
           type="button"
           class="generate-btn"
-          onClick={() => generateMany(12)}
+          onClick={() => generateMany(24)}
           disabled={generating || batchRunning}
         >
-          {batchRunning ? "Checking proxies…" : "Generate 12 working proxies"}
+          {batchRunning ? "Checking proxies…" : "Generate 24 working proxies"}
         </button>
+        {batch.length > 0 && (
+          <button
+            type="button"
+            class="generate-btn"
+            onClick={downloadBatch}
+            title="Download every verified proxy link as a plain text file"
+          >
+            Download proxies .txt
+          </button>
+        )}
         <div
           class="proxy-progress"
           role="progressbar"
@@ -582,7 +607,13 @@ export default function Forge({ go, recheck }) {
             <button type="button" onClick={() => copy(result.url, "proxy link")}>
               Copy link
             </button>
-            <button type="button" onClick={() => go?.("Home")}>
+            <button
+              type="button"
+              onClick={() => {
+                window.__lunarOpenBrowser?.();
+                go?.("Home");
+              }}
+            >
               Open browser
             </button>
           </div>
@@ -599,6 +630,19 @@ export default function Forge({ go, recheck }) {
             These links are for the target URL above. To proxy a different site
             or game, edit the URL field and press Generate again.
           </small>
+          <div class="row wrap">
+            <button type="button" class="primary" onClick={downloadBatch}>
+              Download all .txt
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                copy(batch.map((item) => item.url).join("\n"), "all proxy links")
+              }
+            >
+              Copy all links
+            </button>
+          </div>
           {batch.map((item, index) => (
             <div class="proxy-url-bar" key={item.url + index}>
               <span class="proxy-dot ok" />

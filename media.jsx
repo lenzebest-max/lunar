@@ -11,26 +11,63 @@ const MOVIE_QUERIES = {
   "Silent era": "collection:(silent_films) AND mediatype:movies",
   Animation: "collection:(animationandcartoons) AND mediatype:movies",
   "Sci-Fi": "collection:(feature_films) AND mediatype:movies AND format:(MPEG4) AND (subject:sci-fi OR subject:science fiction)",
+  Horror: "collection:(feature_films) AND mediatype:movies AND subject:(horror)",
+  Comedy: "collection:(feature_films) AND mediatype:movies AND subject:(comedy)",
+  Westerns: "collection:(feature_films) AND mediatype:movies AND subject:(western)",
+  Noir: "collection:(feature_films) AND mediatype:movies AND subject:(noir)",
+  Documentary: "collection:(prelinger) AND mediatype:movies",
+  Holiday: "mediatype:movies AND (subject:christmas OR title:christmas) AND collection:(feature_films OR classic_tv OR prelinger OR animationandcartoons)",
 };
 const MUSIC_QUERIES = {
   Netlabels: "collection:(netlabels) AND mediatype:audio",
-  Concerts: "collection:(etree) AND mediatype:audio",
+  "Live Concerts": "collection:(etree)",
   "78 RPM": "collection:(78rpm) AND mediatype:audio",
-  "Christmas": "mediatype:audio AND (subject:christmas OR title:christmas) AND collection:(netlabels OR audio_music OR 78rpm OR etree)",
+  "Old-Time Radio": "collection:(oldtimeradio) AND mediatype:audio",
+  Audiobooks: "collection:(librivoxaudio) AND mediatype:audio",
+  Electronic: "mediatype:audio AND collection:(netlabels OR audio_music) AND subject:(electronic OR electronica OR techno OR house)",
+  Rock: "mediatype:audio AND collection:(netlabels OR audio_music OR etree) AND subject:(rock OR punk OR alternative)",
+  "Hip-Hop": "mediatype:audio AND collection:(netlabels OR audio_music) AND subject:(hip-hop OR \"hip hop\" OR rap)",
   Classical: "mediatype:audio AND collection:(audio_music OR netlabels) AND subject:classical",
   Jazz: "mediatype:audio AND collection:(audio_music OR netlabels OR 78rpm) AND subject:jazz",
+  Christmas: "mediatype:audio AND (subject:christmas OR title:christmas) AND collection:(netlabels OR audio_music OR 78rpm OR etree)",
 };
 const RADIO = [
   ["Groove Salad", "groovesalad", "Chill ambient beats"],
+  ["Groove Salad 2", "groovesalad2", "Deeper chill & downtempo"],
+  ["Groove Salad Classic", "gsclassic", "Classic ambient grooves"],
   ["Lush", "lush", "Dreamy vocals & electronica"],
+  ["Fluid", "fluid", "Instrumental hip-hop & slow beats"],
+  ["Beat Blender", "beatblender", "Late-night downtempo & house"],
   ["DEF CON Radio", "defcon", "Computer music & hacking culture"],
   ["Secret Agent", "secretagent", "Cinematic spy & lounge"],
   ["Indie Pop Rocks", "indiepop", "Indie pop & rock"],
-  ["Drone Zone", "dronezone", "Atmospheric textures"],
-  ["Space Station", "spacestation", "Ambient space music"],
-  ["Underground 80s", "underground80s", "80s underground & synth"],
+  ["PopTron", "poptron", "Electropop & indie dance"],
   ["BAGeL Radio", "bagel", "Indie rock & alternative"],
+  ["Left Coast 70s", "seventies", "Mellow 70s album rock"],
+  ["Underground 80s", "u80s", "80s underground & synth"],
+  ["Metal Detector", "metal", "Heavy metal & hard rock"],
+  ["Boot Liquor", "bootliquor", "Americana roots & alt-country"],
+  ["Folk Forward", "folkfwd", "Indie folk & acoustic"],
+  ["Heavyweight Reggae", "reggae", "Roots, dub & reggae"],
+  ["Dub Step Beyond", "dubstep", "Dubstep, garage & bass"],
+  ["Drone Zone", "dronezone", "Atmospheric textures"],
+  ["Drone Zone 2", "dz2", "Deep ambient drones"],
+  ["Space Station", "spacestation", "Ambient space music"],
+  ["Deep Space One", "deepspaceone", "Deep ambient & experimental"],
+  ["Vaporwaves", "vaporwaves", "Vaporwave & synth nostalgia"],
+  ["Synphaera Radio", "synphaera", "Space ambient & electronic"],
+  ["The Trip", "thetrip", "Progressive trip-hop & downtempo"],
+  ["Tiki Time", "tikitime", "Exotic tiki & lounge"],
+  ["Illinois Street Lounge", "illstreet", "Bachelor-pad & space-age pop"],
+  ["Seven Inch Soul", "7soul", "Vintage soul 45s"],
+  ["Covers", "covers", "Cover songs & reinterpretations"],
+  ["Bossa Beyond", "bossa", "Bossa nova & Brazilian rhythms"],
+  ["ThistleRadio", "thistle", "Celtic & world music"],
+  ["Sonic Universe", "sonicuniverse", "Avant-garde jazz"],
   ["Christmas Lounge", "christmas", "Holiday lounge & classics"],
+  ["Christmas Rocks!", "xmasrocks", "Holiday rock & indie"],
+  ["Xmas in Frisko", "xmasinfrisko", "Eclectic holiday mix"],
+  ["Jolly Ol' Soul", "jollysoul", "Classic soulful Christmas"],
 ];
 
 function archiveSearch(query, rows = 24) {
@@ -263,7 +300,7 @@ export function Movies() {
         </div>
       )}
 
-      <p role="status" class="media-status">{status} · Streams from archive.org (public domain & Creative Commons)</p>
+      <p role="status" class="media-status">{status} · Public domain, Creative Commons and licensed archive.org streams only</p>
       <div class="media-grid">
         {items.map((item) => (
           <MediaCard
@@ -456,7 +493,7 @@ export function FreeMusic() {
         </div>
       )}
 
-      <p role="status" class="media-status">{status} · No Spotify/Apple account needed</p>
+      <p role="status" class="media-status">{status} · Public domain, Creative Commons, netlabel and licensed SomaFM radio streams</p>
       <div class="media-grid">
         {items.map((item) => (
           <MediaCard

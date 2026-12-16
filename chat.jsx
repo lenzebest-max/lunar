@@ -3,6 +3,24 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { I } from "./main";
 
 const STORE = "lunar.chat.v1";
+const AUTH_STORE = "lunar.chat.auth.v1";
+const CHAT_API_BASES = [
+  "https://relay.geography-notes.top",
+  "https://api.geography-notes.top",
+  "https://lunar-relay.wisp-server-workers.workers.dev",
+];
+function chatApiBases() {
+  const host = location.hostname;
+  if (/^(localhost|127\.0\.0\.1)$/.test(host)) return [""];
+  return CHAT_API_BASES;
+}
+function readChatAuth() {
+  try {
+    const data = JSON.parse(localStorage.getItem(AUTH_STORE) || "null");
+    if (data?.token && data?.name) return data;
+  } catch {}
+  return null;
+}
 const COLORS = ["#5865f2", "#3ba55c", "#8a5200", "#ed4245", "#eb459e", "#00a8fc", "#7040b8"];
 const AUTHOR_COLORS = ["#c9cdfb", "#57f287", "#faa61a", "#ff8080", "#ff8fe0", "#5fd0ff", "#d0a6ff"];
 const EMOJI = ["😀", "😂", "🥹", "😎", "🥳", "🤖", "🌙", "✨", "🔥", "❤️", "👍", "👀", "💀", "🎉", "🎮", "🎄", "🎁", "⛄", "🍕", "☕"];
@@ -192,7 +210,117 @@ export default function Chat() {
   const listRef = useRef();
   const textRef = useRef();
   const bus = useRef(null);
-  const name = data.name || "Lunar Guest";
+  const [auth, setAuth] = useState(readChatAuth);
+  const [cloud, setCloud] = useState({
+    checked: false,
+    available: false,
+    base: "",
+    online: false,
+  });
+  const [authMode, setAuthMode] = useState("login");
+  const [authName, setAuthName] = useState("");
+  const [authPass, setAuthPass] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [syncState, setSyncState] = useState("");
+  const name = cloud.online && auth?.name ? auth.name : data.name || "Lunar Guest";
+
+  async function jsonRequest(base, path, options = {}) {
+    const response = await fetch(base + path, {
+      method: options.method || "GET",
+      headers: options.body ? { "content-type": "application/json" } : undefined,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: AbortSignal.timeout(9000),
+    });
+    const type = response.headers.get("content-type") || "";
+    if (!type.includes("application/json")) throw new Error("Chat service unavailable.");
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(payload.error || "Chat request failed (" + response.status + ").");
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
+  }
+
+  async function pullMessages(base, token, channelId) {
+    try {
+      const data = await jsonRequest(
+        base,
+        "/api/chat/messages?channel=" + encodeURIComponent(channelId) + "&token=" + encodeURIComponent(token),
+      );
+      setData((old) => ({
+        ...old,
+        messages: { ...old.messages, [channelId]: Array.isArray(data.messages) ? data.messages : [] },
+      }));
+      setSyncState("");
+    } catch (error) {
+      if (error?.status === 401) {
+        try {
+          localStorage.removeItem(AUTH_STORE);
+        } catch {}
+        setAuth(null);
+        setCloud((old) => ({ ...old, online: false }));
+        setAuthError("Your chat session expired. Sign in again.");
+      }
+    }
+  }
+
+  function signOutChat() {
+    if (auth?.token && cloud.base)
+      fetch(cloud.base + "/api/chat/logout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: auth.token }),
+      }).catch(() => {});
+    try {
+      localStorage.removeItem(AUTH_STORE);
+    } catch {}
+    setAuth(null);
+    setCloud((old) => ({ ...old, online: false }));
+    setAuthError("");
+  }
+
+  async function submitAuth(event) {
+    event?.preventDefault();
+    const username = authName.trim();
+    const password = authPass;
+    if (!username || !password) {
+      setAuthError("Enter a username and password.");
+      return;
+    }
+    if (!cloud.base) {
+      setAuthError("Chat service is not reachable right now.");
+      return;
+    }
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const path = authMode === "register" ? "/api/chat/register" : "/api/chat/login";
+      const data = await jsonRequest(cloud.base, path, {
+        method: "POST",
+        body: { name: username, password },
+      });
+      const next = { token: data.token, name: data.name };
+      try {
+        localStorage.setItem(AUTH_STORE, JSON.stringify(next));
+      } catch {}
+      setAuth(next);
+      setCloud((old) => ({ ...old, online: true }));
+      setData((old) => {
+        const nextData = { ...old, name: data.name };
+        writeStore(nextData);
+        return nextData;
+      });
+      setAuthPass("");
+      setAuthName("");
+      await pullMessages(cloud.base, next.token, channel);
+    } catch (error) {
+      setAuthError(error?.message || "Could not sign in.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
 
   function commit(next) {
     setData(next);
@@ -208,9 +336,56 @@ export default function Chat() {
     commit({ ...data, name: clean });
   }
   function askName() {
+    if (cloud.online) return;
     const next = window.prompt("Display name", name);
     if (next != null) updateName(next);
   }
+
+  // Detect the relay chat service. On the local preview (and when offline) the
+  // original device-local chat remains active, so tests and offline use work.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let found = "";
+      for (const base of chatApiBases()) {
+        try {
+          const response = await fetch(base + "/api/chat/health", {
+            signal: AbortSignal.timeout(5000),
+          });
+          const type = response.headers.get("content-type") || "";
+          const data = type.includes("application/json") ? await response.json() : null;
+          if (response.ok && data?.ok && data?.chat) {
+            found = base;
+            break;
+          }
+        } catch {}
+      }
+      if (cancelled) return;
+      if (!found) {
+        setCloud({ checked: true, available: false, base: "", online: false });
+        return;
+      }
+      setCloud((old) => ({ ...old, checked: true, available: true, base: found }));
+      const saved = readChatAuth();
+      if (!saved) return;
+      try {
+        const data = await jsonRequest(found, "/api/chat/me?token=" + encodeURIComponent(saved.token));
+        if (cancelled) return;
+        setAuth({ token: saved.token, name: data.name });
+        setCloud({ checked: true, available: true, base: found, online: true });
+        setData((old) => ({ ...old, name: data.name }));
+      } catch {
+        if (cancelled) return;
+        try {
+          localStorage.removeItem(AUTH_STORE);
+        } catch {}
+        setAuth(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -241,14 +416,64 @@ export default function Chat() {
     ...PRESENCE,
   ];
 
+  // Keep signed-in channels in sync across browsers/devices.
+  useEffect(() => {
+    if (!cloud.online || !auth?.token || !cloud.base) return;
+    pullMessages(cloud.base, auth.token, active.id);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible")
+        pullMessages(cloud.base, auth.token, active.id);
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [cloud.online, cloud.base, auth?.token, active.id]);
+
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [channel, data.messages, membersOpen]);
 
-  function send(event) {
+  async function send(event) {
     event?.preventDefault();
     const value = text.trim();
     if (!value) return;
+    if (cloud.online && auth?.token) {
+      setSyncState("Sending…");
+      try {
+        const payload = await jsonRequest(cloud.base, "/api/chat/messages", {
+          method: "POST",
+          body: {
+            token: auth.token,
+            channel: active.id,
+            action: "send",
+            text: value.slice(0, 2000),
+            replyTo: replyTo
+              ? {
+                  id: replyTo.id,
+                  author: replyTo.author,
+                  text: String(replyTo.text || "").slice(0, 90),
+                }
+              : undefined,
+          },
+        });
+        if (payload.message) {
+          setData((old) => {
+            const list = Array.isArray(old.messages[active.id]) ? old.messages[active.id] : [];
+            if (list.some((m) => m.id === payload.message.id)) return old;
+            return {
+              ...old,
+              messages: { ...old.messages, [active.id]: [...list, payload.message] },
+            };
+          });
+        }
+        setText("");
+        setEmoji(false);
+        setReplyTo(null);
+        setSyncState("");
+        pullMessages(cloud.base, auth.token, active.id);
+      } catch (error) {
+        setSyncState(error?.message || "Could not send message.");
+      }
+      return;
+    }
     const message = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
       author: name,
@@ -278,7 +503,33 @@ export default function Chat() {
     });
   }
 
-  function toggleReaction(message, emojiChar) {
+  async function toggleReaction(message, emojiChar) {
+    if (cloud.online && auth?.token) {
+      try {
+        const payload = await jsonRequest(cloud.base, "/api/chat/messages", {
+          method: "POST",
+          body: {
+            token: auth.token,
+            channel: active.id,
+            action: "react",
+            id: message.id,
+            emoji: emojiChar,
+          },
+        });
+        if (payload.message) {
+          setData((old) => ({
+            ...old,
+            messages: {
+              ...old.messages,
+              [active.id]: (old.messages[active.id] || []).map((m) =>
+                m.id === payload.message.id ? payload.message : m,
+              ),
+            },
+          }));
+        }
+      } catch {}
+      return;
+    }
     const current = message.reactions?.[emojiChar] || [];
     const has = current.includes(name);
     const nextAudience = has ? current.filter((person) => person !== name) : [...current, name];
@@ -290,7 +541,25 @@ export default function Chat() {
     });
   }
 
-  function removeMessage(messageId) {
+  async function removeMessage(messageId) {
+    if (cloud.online && auth?.token) {
+      try {
+        await jsonRequest(cloud.base, "/api/chat/messages", {
+          method: "POST",
+          body: { token: auth.token, channel: active.id, action: "delete", id: messageId },
+        });
+        setData((old) => ({
+          ...old,
+          messages: {
+            ...old.messages,
+            [active.id]: (old.messages[active.id] || []).filter((m) => m.id !== messageId),
+          },
+        }));
+      } catch (error) {
+        setSyncState(error?.message || "Could not delete message.");
+      }
+      return;
+    }
     commit({
       ...data,
       messages: { ...data.messages, [active.id]: messages.filter((m) => m.id !== messageId) },
@@ -310,6 +579,66 @@ export default function Chat() {
 
   return (
     <div class={"chat-shell" + (membersOpen ? "" : " members-hidden")}>
+      {cloud.available && !cloud.online && (
+        <div class="chat-auth-gate">
+          <form class="chat-auth-card" onSubmit={submitAuth}>
+            <span class="chat-auth-icon">
+              <I n="Chat" size={28} />
+            </span>
+            <h2>{authMode === "register" ? "Create your LUNAR Chat account" : "Sign in to LUNAR Chat"}</h2>
+            <p>
+              Sign in once and your messages sync live across every browser and
+              device signed into the same account.
+            </p>
+            <label>
+              Username
+              <input
+                aria-label="Chat username"
+                autocomplete="username"
+                value={authName}
+                onInput={(event) => setAuthName(event.currentTarget.value)}
+                placeholder="2-24 characters"
+              />
+            </label>
+            <label>
+              Password
+              <input
+                aria-label="Chat password"
+                type="password"
+                autocomplete={authMode === "register" ? "new-password" : "current-password"}
+                value={authPass}
+                onInput={(event) => setAuthPass(event.currentTarget.value)}
+                placeholder="At least 4 characters"
+              />
+            </label>
+            {authError && (
+              <p class="chat-auth-error" role="alert">
+                {authError}
+              </p>
+            )}
+            <button type="submit" class="primary chat-auth-submit" disabled={authBusy}>
+              {authBusy
+                ? "Please wait…"
+                : authMode === "register"
+                  ? "Create account"
+                  : "Sign in"}
+            </button>
+            <button
+              type="button"
+              class="chat-auth-switch"
+              onClick={() => {
+                setAuthMode(authMode === "register" ? "login" : "register");
+                setAuthError("");
+              }}
+            >
+              {authMode === "register"
+                ? "Already have an account? Sign in"
+                : "New here? Create an account"}
+            </button>
+            <small>No email needed — passwords are stored as salted hashes on the relay.</small>
+          </form>
+        </div>
+      )}
       <div class="chat-servers" aria-label="Servers">
         <button
           type="button"
@@ -346,7 +675,13 @@ export default function Chat() {
         <button type="button" class="chat-server-head" onClick={() => setChannel("general")}>
           <div>
             <b>LUNAR Hub</b>
-            <small>Community · local &amp; synced tabs</small>
+            <small>
+              {cloud.online
+                ? "Signed in - synced live"
+                : cloud.available
+                  ? "Sign in to chat"
+                  : "Local & synced tabs"}
+            </small>
           </div>
           <I n="ChevronDown" size={16} />
         </button>
@@ -385,9 +720,21 @@ export default function Chat() {
               <span class="presence-dot online" /> Online
             </small>
           </div>
-          <button type="button" title="Change display name" aria-label="Change display name" onClick={askName}>
-            <I n="Settings" size={16} />
-          </button>
+          {cloud.online ? (
+            <button
+              type="button"
+              class="chat-signout"
+              title="Sign out of chat"
+              aria-label="Sign out of chat"
+              onClick={signOutChat}
+            >
+              Sign out
+            </button>
+          ) : (
+            <button type="button" title="Change display name" aria-label="Change display name" onClick={askName}>
+              <I n="Settings" size={16} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -437,8 +784,10 @@ export default function Chat() {
             </span>
             <h3>Welcome to #{active.name}!</h3>
             <p>
-              This is the start of the #{active.name} channel. {active.topic}. Messages sync live across open LUNAR
-              tabs.
+              This is the start of the #{active.name} channel. {active.topic}.{" "}
+              {cloud.online
+                ? "Messages sync live for everyone signed in."
+                : "Messages sync live across open LUNAR tabs."}
             </p>
           </div>
           {visibleMessages.map((message, index) => {
@@ -578,7 +927,14 @@ export default function Chat() {
             </button>
           </div>
           <small class="chat-hint">
-            <b>Enter</b> to send · <b>Shift+Enter</b> new line · markdown, links, @mentions and reactions supported
+            {syncState ? (
+              <span class="chat-sync-state">{syncState}</span>
+            ) : (
+              <>
+                <b>Enter</b> to send · <b>Shift+Enter</b> new line · markdown, links, @mentions and reactions
+                supported
+              </>
+            )}
           </small>
         </form>
       </div>
@@ -608,7 +964,9 @@ export default function Chat() {
             <div><b>Guest</b><small>Offline</small></div>
           </div>
           <small class="chat-tip">
-            Chat is stored on this device and syncs across open LUNAR tabs. Click a member to mention them.
+            {cloud.online
+              ? "Signed in — messages sync live with every device on this account. Click a member to mention them."
+              : "Chat is stored on this device and syncs across open LUNAR tabs. Click a member to mention them."}
           </small>
         </div>
       )}

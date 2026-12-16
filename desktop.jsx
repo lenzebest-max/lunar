@@ -124,7 +124,8 @@ export function Desk({ p, I, nav, destinations, explore }) {
 }
 export function Frame({ win, desk, I, nav, p, closePage, children }) {
   const n = win.name;
-  const [mode, setMode] = useState("full");
+  // Open windows restored/down-sized by default (not maximized full-screen).
+  const [mode, setMode] = useState("");
   const [box, setBox] = useState({});
   const toggle = () => setMode(mode === "full" ? "" : "full");
   const focus = () => {

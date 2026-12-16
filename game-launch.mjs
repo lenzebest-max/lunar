@@ -25,6 +25,18 @@ const GAME_RELAY_ORDER = [
   "front-notes",
   "front-study",
   "front-geo",
+  "front-hub8k",
+  "front-desk4x",
+  "front-lib7m",
+  "front-hub5k",
+  "front-desk9x",
+  "front-notes3m",
+  "front-class8x",
+  "front-lab6x",
+  "front-pad2k",
+  "front-guide9m",
+  "front-class4x",
+  "front-revision2k",
   "relay-geo",
   "relay-geo-hex",
   "api-geo",
@@ -206,43 +218,24 @@ function makeInlineHtml(html, relayUrl) {
 
 // Fetches the relayed game document and turns it into self-contained inline
 // HTML (with absolute relay URLs) that can be injected with srcdoc.
+// Resolves a game into a path-style relayed document URL. Serving the game
+// from the cloaked /assets/app.js/g/<opaque-origin>/<path> relay URL keeps the
+// document's directory for relative assets, workers and runtime fetches (which
+// broke when games were inlined with srcdoc), while still hiding the upstream
+// host. Works identically in embedded frames and about:blank tabs.
 export async function resolveWorkingGameHtml(game, entry) {
   if (game?.id === EAGLER_GAME_ID) {
     const url = await resolveEaglerUrl();
     return { html: "", url, target: game.url, origin: new URL(url).origin, srcOnly: true };
   }
   const resolved = await resolveWorkingGameUrl(game, entry);
-  const response = await fetchWithTimeout(
-    resolved.url,
-    { headers: { accept: "text/html,application/xhtml+xml,*/*" } },
-    15000,
-  );
-  if (!response.ok) throw new Error("Relay answered HTTP " + response.status);
-  const raw = await response.text();
-  if (!/<html|<!doctype|<script|<canvas/i.test(raw)) throw new Error("Relay did not return game HTML.");
-  // Engines that compute worker/runtime paths from location.href (Construct 3,
-  // Scirra) fail inside an about:srcdoc frame; serve those as a path-style
-  // relayed document in an iframe instead, which still keeps about:blank for
-  // the tab and shows only the game.
-  const locationDependent =
-    /c3runtime|offlineclient\.js|Construct\s*3|scirra/i.test(raw.slice(0, 12000));
-  if (locationDependent) {
-    const pathUrl =
-      pathRelayEntry(resolved.url, resolved.target) || resolved.url;
-    return {
-      html: "",
-      url: pathUrl,
-      target: resolved.target,
-      origin: new URL(pathUrl).origin,
-      srcOnly: true,
-    };
-  }
+  const pathUrl = pathRelayEntry(resolved.url, resolved.target) || resolved.url;
   return {
-    html: makeInlineHtml(raw, resolved.url),
-    url: resolved.url,
+    html: "",
+    url: pathUrl,
     target: resolved.target,
-    origin: new URL(resolved.url).origin,
-    srcOnly: false,
+    origin: new URL(pathUrl).origin,
+    srcOnly: true,
   };
 }
 

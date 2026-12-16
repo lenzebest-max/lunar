@@ -394,6 +394,255 @@ async function handleEagler(request) {
   }
 }
 
+/* ---------- Chat accounts + synced channels (/api/chat/*) ---------- */
+
+const CHAT_CHANNELS = new Set([
+  "announcements",
+  "forums",
+  "general",
+  "games",
+  "design",
+  "music",
+  "proxies",
+  "help",
+]);
+const CHAT_MAX_MESSAGES = 200;
+const CHAT_SESSION_TTL = 60 * 60 * 24 * 30;
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (const b of new Uint8Array(bytes)) binary += String.fromCharCode(b);
+  return btoa(binary);
+}
+function base64ToBytes(text) {
+  const binary = atob(String(text || ""));
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+function bytesToB64Url(bytes) {
+  return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function randomHex(bytes = 8) {
+  return [...crypto.getRandomValues(new Uint8Array(bytes))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+function safeEqual(a, b) {
+  const left = String(a || ""),
+    right = String(b || "");
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return diff === 0;
+}
+async function chatHashPassword(password, salt) {
+  const material = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", iterations: 50000, salt },
+    material,
+    256,
+  );
+  return bytesToBase64(bits);
+}
+function validChatName(value) {
+  const name = cleanText(value, 24);
+  return /^[\p{L}\p{N} _.-]{2,24}$/u.test(name) ? name : "";
+}
+function chatUserKey(name) {
+  return "chat:user:" + name.toLowerCase();
+}
+async function createChatSession(env, name) {
+  const token = bytesToB64Url(crypto.getRandomValues(new Uint8Array(32)));
+  await env.LUNAR_SERVERS.put(
+    "chat:sess:" + token,
+    JSON.stringify({ name, createdAt: Date.now() }),
+    { expirationTtl: CHAT_SESSION_TTL },
+  );
+  return token;
+}
+async function readChatSession(env, token) {
+  if (!token || typeof token !== "string" || token.length > 200) return null;
+  const data = await env.LUNAR_SERVERS.get("chat:sess:" + token, "json");
+  if (!data?.name) return null;
+  return { name: String(data.name), token };
+}
+async function readChatMessages(env, channel) {
+  const list = await env.LUNAR_SERVERS.get("chat:msgs:" + channel, "json");
+  return Array.isArray(list) ? list : [];
+}
+async function writeChatMessages(env, channel, messages) {
+  await env.LUNAR_SERVERS.put(
+    "chat:msgs:" + channel,
+    JSON.stringify(messages.slice(-CHAT_MAX_MESSAGES)),
+  );
+}
+
+async function handleChat(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const url = new URL(request.url);
+  const route = url.pathname.replace(/^\/api\/chat\/?/, "");
+  if (route === "health")
+    return json({ ok: true, chat: true, accounts: !!env?.LUNAR_SERVERS });
+  if (!env?.LUNAR_SERVERS)
+    return json({ error: "Chat storage is not configured." }, 503);
+
+  let body = {};
+  if (request.method === "POST") {
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: "Send a JSON body." }, 400);
+    }
+  }
+  const token = body.token || url.searchParams.get("token") || "";
+
+  if (route === "register") {
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const name = validChatName(body.name);
+    if (!name)
+      return json(
+        { error: "Username must be 2-24 characters (letters, numbers, spaces, _ . -)." },
+        400,
+      );
+    const password = String(body.password || "");
+    if (password.length < 4 || password.length > 128)
+      return json({ error: "Password must be 4-128 characters." }, 400);
+    const key = chatUserKey(name);
+    if (await env.LUNAR_SERVERS.get(key))
+      return json({ error: "That username is already taken." }, 409);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const hash = await chatHashPassword(password, salt);
+    const user = {
+      name,
+      salt: bytesToBase64(salt),
+      hash,
+      createdAt: Date.now(),
+    };
+    await env.LUNAR_SERVERS.put(key, JSON.stringify(user));
+    const session = await createChatSession(env, name);
+    return json({ token: session, name }, 201);
+  }
+
+  if (route === "login") {
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const name = validChatName(body.name);
+    const password = String(body.password || "");
+    if (!name || !password)
+      return json({ error: "Enter your username and password." }, 400);
+    const user = await env.LUNAR_SERVERS.get(chatUserKey(name), "json");
+    if (!user?.hash || !user?.salt)
+      return json({ error: "Incorrect username or password." }, 401);
+    const hash = await chatHashPassword(password, base64ToBytes(user.salt));
+    if (!safeEqual(hash, user.hash))
+      return json({ error: "Incorrect username or password." }, 401);
+    const session = await createChatSession(env, user.name || name);
+    return json({ token: session, name: user.name || name });
+  }
+
+  if (route === "logout") {
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    if (token) await env.LUNAR_SERVERS.delete("chat:sess:" + token);
+    return json({ ok: true });
+  }
+
+  if (route === "me") {
+    const session = await readChatSession(env, token);
+    if (!session) return json({ error: "Not signed in." }, 401);
+    return json({ name: session.name });
+  }
+
+  if (route === "messages") {
+    const session = await readChatSession(env, token);
+    if (!session) return json({ error: "Sign in to use LUNAR Chat." }, 401);
+    if (request.method === "GET") {
+      const channel = String(url.searchParams.get("channel") || "general");
+      if (!CHAT_CHANNELS.has(channel)) return json({ error: "Unknown channel." }, 400);
+      return json({ channel, messages: await readChatMessages(env, channel) });
+    }
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const action = String(body.action || "send");
+    const channel = String(body.channel || "general");
+    if (!CHAT_CHANNELS.has(channel)) return json({ error: "Unknown channel." }, 400);
+    let messages = await readChatMessages(env, channel);
+
+    if (action === "send") {
+      const text = cleanText(body.text, 2000).trim();
+      if (!text) return json({ error: "Message cannot be empty." }, 400);
+      // Coarse per-account flood guard: 15 messages per 15 seconds.
+      const limitKey = "chat:rate:" + session.name.toLowerCase();
+      const windowData = await env.LUNAR_SERVERS.get(limitKey, "json");
+      const now = Date.now();
+      const recent = Array.isArray(windowData?.times)
+        ? windowData.times.filter((t) => now - t < 15000)
+        : [];
+      if (recent.length >= 15)
+        return json({ error: "You are sending messages too fast. Slow down a little." }, 429);
+      recent.push(now);
+      await env.LUNAR_SERVERS.put(
+        limitKey,
+        JSON.stringify({ times: recent }),
+        { expirationTtl: 60 },
+      );
+      const message = {
+        id: now.toString(36) + randomHex(4),
+        author: session.name,
+        text,
+        time: now,
+      };
+      if (body.replyTo && typeof body.replyTo === "object") {
+        message.replyTo = {
+          id: cleanText(body.replyTo.id, 60),
+          author: cleanText(body.replyTo.author, 32),
+          text: cleanText(body.replyTo.text, 120),
+        };
+      }
+      messages.push(message);
+      await writeChatMessages(env, channel, messages);
+      return json({ message }, 201);
+    }
+
+    if (action === "react") {
+      const id = cleanText(body.id, 80);
+      const emoji = cleanText(body.emoji, 12);
+      if (!id || !emoji) return json({ error: "Missing reaction target." }, 400);
+      const target = messages.find((m) => m.id === id);
+      if (!target) return json({ error: "Message not found." }, 404);
+      const reactions = { ...(target.reactions || {}) };
+      const audience = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+      const index = audience.indexOf(session.name);
+      if (index === -1) audience.push(session.name);
+      else audience.splice(index, 1);
+      if (audience.length) reactions[emoji] = audience;
+      else delete reactions[emoji];
+      target.reactions = reactions;
+      await writeChatMessages(env, channel, messages);
+      return json({ message: target });
+    }
+
+    if (action === "delete") {
+      const id = cleanText(body.id, 80);
+      const target = messages.find((m) => m.id === id);
+      if (!target) return json({ error: "Message not found." }, 404);
+      if (target.author !== session.name)
+        return json({ error: "You can only delete your own messages." }, 403);
+      messages = messages.filter((m) => m.id !== id);
+      await writeChatMessages(env, channel, messages);
+      return json({ ok: true });
+    }
+
+    return json({ error: "Unknown chat action." }, 400);
+  }
+
+  return json({ error: "Not found." }, 404);
+}
+
 export default {
   async fetch(request, env) {
     let url = new URL(request.url);
@@ -408,6 +657,8 @@ export default {
     if (url.pathname === "/api/servers" || url.pathname === "/api/servers/")
       return handleServers(request, env);
     if (url.pathname === "/api/game") return handleGame(request, env);
+    if (url.pathname === "/api/chat/health" || url.pathname.startsWith("/api/chat/"))
+      return handleChat(request, env);
     if (url.pathname === "/api/kahoot/session") return handleKahootSession(request);
     if (url.pathname === "/api/kahoot/ws") return handleKahootSocket(request);
     if (isRelayPath(url.pathname))

@@ -82,6 +82,7 @@ try {
     .locator("main.start-page.browser-home .search, main.home-browser-mode .search")
     .first()
     .waitFor();
+  await p.locator(".embedded-browser-toggle").click();
   await p.locator(".provider-button").waitFor();
   assert.equal(
     await p.evaluate(
@@ -296,9 +297,13 @@ try {
   let link2 = await p.getByLabel("Generated proxy link").inputValue();
   assert.notEqual(link2, link1);
   assert.equal(await p.locator(".proxy-url-bar").count(), 1);
-  await p.getByRole("button", { name: /Generate 12 working proxies/ }).click();
-  await p.locator(".proxy-batch").waitFor({ timeout: 30000 });
-  assert((await p.locator(".proxy-batch .proxy-url-bar").count()) >= 12, "at least 12 verified proxies are generated");
+  await p.getByRole("button", { name: /Generate 24 working proxies/ }).click();
+  await p.locator(".proxy-batch").waitFor({ timeout: 45000 });
+  assert((await p.locator(".proxy-batch .proxy-url-bar").count()) >= 24, "at least 24 verified proxies are generated");
+  assert.match(
+    await p.getByRole("button", { name: /Download proxies \.txt/ }).getAttribute("title"),
+    /plain text/i,
+  );
   await p.locator(".forge-advanced summary").click();
   assert.match(
     await p.getByLabel("Relay bases").inputValue(),
