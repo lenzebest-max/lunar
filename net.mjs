@@ -1232,11 +1232,44 @@ export function proxiedTabDocument(destination) {
   );
 }
 
+// Game-style cloaked path URL on our relay fronts: keeps relative URLs and
+// workers working while the destination host never appears on the wire.
+function cloakedRelayUrl(relay, target) {
+  try {
+    const host = relayHost(relay);
+    if (!host.endsWith("geography-notes.top") && !host.includes("lunar-relay")) return "";
+    const base = new URL(String(relay.base).replace(/\{[^}]+\}/g, "x"));
+    const u = new URL(target);
+    let tail = u.pathname || "/";
+    if (u.search) tail += "%3F" + encodeURIComponent(u.search.slice(1));
+    if (u.hash) tail += "%23" + encodeURIComponent(u.hash.slice(1));
+    return base.origin + "/assets/app.js/g/" + b64url(u.origin) + tail;
+  } catch {
+    return "";
+  }
+}
+
+function proxyTabCandidates(target) {
+  let ranked = rankRelays(savedRelays.filter((relay) => relay && relay.kind === "rewrite"));
+  let chosen = rewriteRelay();
+  let list = [];
+  const add = (url) => {
+    if (url && !list.includes(url)) list.push(url);
+  };
+  if (chosen) add(cloakedRelayUrl(chosen, target));
+  for (let relay of ranked) add(cloakedRelayUrl(relay, target));
+  // Own fronts support the cloaked path form; keep a stealth query fallback.
+  if (!list.length && chosen) add(stealthBuild(chosen, target));
+  if (chosen) add(stealthBuild(chosen, target));
+  return list;
+}
+
 export function openProxiedTab(url) {
   let target = validUrl(url);
   if (!target) return;
-  let chosen = rewriteRelay();
-  let destination = stealthBuild(chosen, target);
+  let urls = proxyTabCandidates(target);
+  if (!urls.length) return;
+  let destination = urls[0];
 
   let opened = null;
   try {
@@ -1251,7 +1284,9 @@ export function openProxiedTab(url) {
       doc.documentElement.style.height = "100%";
       doc.body.style.cssText = "margin:0;height:100%;background:#0b0c10;overflow:hidden";
       const frame = doc.createElement("iframe");
-      frame.src = destination;
+      let index = 0;
+      let switching = false;
+      frame.src = urls[0];
       frame.setAttribute(
         "allow",
         "fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone",
@@ -1259,7 +1294,46 @@ export function openProxiedTab(url) {
       frame.setAttribute("referrerpolicy", "no-referrer");
       frame.style.cssText =
         "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff";
+      const nextRelay = () => {
+        if (switching || urls.length < 2) return;
+        switching = true;
+        index = (index + 1) % urls.length;
+        try {
+          frame.src = urls[index];
+        } catch {}
+        setTimeout(() => {
+          switching = false;
+        }, 1800);
+      };
+      frame.addEventListener?.("error", nextRelay);
       doc.body.appendChild(frame);
+      // Rotate fronts if the first host is blocked or offline on this network.
+      const timer = setInterval(() => {
+        if (opened.closed) {
+          clearInterval(timer);
+          return;
+        }
+        if (switching || doc.visibilityState !== "visible") return;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3500);
+        fetch(frame.src, {
+          method: "GET",
+          headers: { Range: "bytes=0-64" },
+          cache: "no-store",
+          signal: controller.signal,
+        })
+          .then((response) => {
+            try {
+              response.body?.cancel?.();
+            } catch {}
+            clearTimeout(timeout);
+            if (!response.ok && response.status !== 206) nextRelay();
+          })
+          .catch(() => {
+            clearTimeout(timeout);
+            nextRelay();
+          });
+      }, 4000);
       try {
         opened.opener = null;
       } catch {}
@@ -1324,25 +1398,33 @@ export async function proxiedPage(url) {
       if (outcome.probe.error) deadHosts.add(relayHost(relay));
       continue;
     }
-    let candidate = {
-      url: stealthBuild(relay, target),
-      target,
-      relay: relay.name,
-      relayId: relay.id,
-    };
-    let result = await probeCandidate(candidate, { timeout: 4500 });
-    recordProbe(relay, result);
-    if (result.ok) {
-      activate(relay);
-      return {
-        mode: "url",
-        url: candidate.url,
-        relay: { id: relay.id, name: relay.name, kind: relay.kind },
+    const relayUrls = [
+      cloakedRelayUrl(relay, target),
+      stealthBuild(relay, target),
+    ].filter((value, index, list) => value && list.indexOf(value) === index);
+    let worked = false;
+    for (const relayUrl of relayUrls) {
+      let candidate = {
+        url: relayUrl,
         target,
-        ms: result.ms,
+        relay: relay.name,
+        relayId: relay.id,
       };
+      let result = await probeCandidate(candidate, { timeout: 4500 });
+      recordProbe(relay, result);
+      if (result.ok) {
+        activate(relay);
+        return {
+          mode: "url",
+          url: candidate.url,
+          relay: { id: relay.id, name: relay.name, kind: relay.kind },
+          target,
+          ms: result.ms,
+        };
+      }
+      if (result.error) continue;
     }
-    if (result.error) deadHosts.add(relayHost(relay));
+    if (!worked) deadHosts.add(relayHost(relay));
   }
   /* Every relay failed. Stay proxied: show an in-frame notice instead of
      leaking the destination with a direct request. */

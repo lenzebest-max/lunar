@@ -487,7 +487,7 @@ async function writeChatMessages(env, channel, messages) {
 async function handleChat(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const url = new URL(request.url);
-  const route = url.pathname.replace(/^\/api\/chat\/?/, "");
+  const route = url.pathname.replace(/^\/api\/(?:chat|account)\/?/, "");
   if (route === "health")
     return json({ ok: true, chat: true, accounts: !!env?.LUNAR_SERVERS });
   if (!env?.LUNAR_SERVERS)
@@ -556,6 +556,31 @@ async function handleChat(request, env) {
     const session = await readChatSession(env, token);
     if (!session) return json({ error: "Not signed in." }, 401);
     return json({ name: session.name });
+  }
+
+  if (route === "profile") {
+    const session = await readChatSession(env, token);
+    if (!session) return json({ error: "Sign in to sync your LUNAR account." }, 401);
+    const prefsKey = "account:prefs:" + session.name.toLowerCase();
+    if (request.method === "GET") {
+      const saved = await env.LUNAR_SERVERS.get(prefsKey, "json");
+      return json({ name: session.name, prefs: saved?.prefs || null, updatedAt: saved?.updatedAt || 0 });
+    }
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const prefs = body.prefs;
+    if (!prefs || typeof prefs !== "object" || Array.isArray(prefs))
+      return json({ error: "Send a preferences object." }, 400);
+    let serialized;
+    try {
+      serialized = JSON.stringify(prefs);
+    } catch {
+      return json({ error: "Preferences could not be encoded." }, 400);
+    }
+    if (serialized.length > 1_500_000)
+      return json({ error: "Preferences are too large to sync. Remove a large wallpaper or logo." }, 413);
+    const updatedAt = Date.now();
+    await env.LUNAR_SERVERS.put(prefsKey, JSON.stringify({ prefs, updatedAt }));
+    return json({ ok: true, updatedAt });
   }
 
   if (route === "messages") {
@@ -657,7 +682,11 @@ export default {
     if (url.pathname === "/api/servers" || url.pathname === "/api/servers/")
       return handleServers(request, env);
     if (url.pathname === "/api/game") return handleGame(request, env);
-    if (url.pathname === "/api/chat/health" || url.pathname.startsWith("/api/chat/"))
+    if (
+      url.pathname === "/api/chat/health" ||
+      url.pathname.startsWith("/api/chat/") ||
+      url.pathname.startsWith("/api/account/")
+    )
       return handleChat(request, env);
     if (url.pathname === "/api/kahoot/session") return handleKahootSession(request);
     if (url.pathname === "/api/kahoot/ws") return handleKahootSocket(request);

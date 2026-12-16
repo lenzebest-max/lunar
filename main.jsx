@@ -62,6 +62,7 @@ import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import "./mobile-content.css";
 import {appearanceDefaults,appearanceLabels,appearanceControls,CodeStudio,Garland,useThemeCSS} from "./appearance";
+import { restoreCloudAccount } from "./cloud-account.mjs";
 import {Desk, Frame, useDesk, tools, glyph} from "./desktop";
 import { Moon, Sky } from "./sky";
 import {
@@ -215,6 +216,33 @@ const defaults = {
   views: {},
   ghost: true,
 };
+const BREAK_DAYS = [
+  { label: "Winter Break", start: [2026, 11, 24], end: [2027, 0, 1] },
+  { label: "Day Off", start: [2027, 0, 18], end: [2027, 0, 18] },
+  { label: "Day Off", start: [2027, 1, 12], end: [2027, 1, 12] },
+  { label: "February Break", start: [2027, 1, 15], end: [2027, 1, 19] },
+  { label: "Day Off", start: [2027, 2, 26], end: [2027, 2, 26] },
+  { label: "April Break", start: [2027, 3, 19], end: [2027, 3, 23] },
+  { label: "Day Off", start: [2027, 4, 31], end: [2027, 4, 31] },
+  { label: "Day Off", start: [2027, 5, 18], end: [2027, 5, 18] },
+  { label: "Summer Break", start: [2027, 5, 22], end: [2027, 8, 6] },
+];
+function breakWelcomeText(now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (const item of BREAK_DAYS) {
+    const start = new Date(item.start[0], item.start[1], item.start[2]);
+    const end = new Date(item.end[0], item.end[1], item.end[2]);
+    if (today >= start && today <= end) {
+      const day = Math.floor((today - start) / 86400000) + 1;
+      return item.label + " · Day " + day;
+    }
+    if (today < start) {
+      const days = Math.round((start - today) / 86400000);
+      return (days === 1 ? "1 day" : days + " days") + " till " + item.label;
+    }
+  }
+  return "Summer Break";
+}
 const extras = [
 {page:"Dashboard",title:"Dashboard",icon:"Calendar",description:"Weather, calendar, reminders and focus"},
 {page:"Entertainment",title:"Entertainment",icon:"Netflix",description:"Cloud gaming, streaming and web apps"},
@@ -671,6 +699,19 @@ function Main() {
         alert("Storage full. Remove a wallpaper or export your data.");
       }
   }, [p, priv, account]);
+  useEffect(() => {
+    let cancelled = false;
+    restoreCloudAccount()
+      .then((restored) => {
+        if (!restored || cancelled) return;
+        login(restored.account);
+        set({ ...appearanceDefaults, ...defaults, ...(restored.prefs || {}) });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   useEffect(() => {
     fetch("./config.json")
       .then((r) => r.json())
@@ -1150,6 +1191,7 @@ function Main() {
                 {p.logo ? <img alt="Logo" width="100%" src={p.logo} /> : <Moon season={season} />}
               </div>
               <span>{p.greeting || "LUNAR"}</span>
+              <small class="break-welcome">{breakWelcomeText()}</small>
             </div>
             {search}
             {p.layout !== "Hidden" && (

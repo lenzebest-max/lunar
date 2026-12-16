@@ -1,0 +1,200 @@
+// Cloud account helpers shared by the Sign in page, Home auto-restore and Chat.
+// Accounts and preferences live in the relay Worker KV so signing in with the
+// same username/password loads customization on every proxy domain/device.
+const ACCOUNT_KEY = "lunar.account.auth.v1";
+const CHAT_KEY = "lunar.chat.auth.v1";
+const API_BASES = [
+  "https://relay.geography-notes.top",
+  "https://api.geography-notes.top",
+  "https://lunar-relay.wisp-server-workers.workers.dev",
+];
+let cachedBase = "";
+
+function apiBases() {
+  const host = location.hostname;
+  if (/^(localhost|127\.0\.0\.1)$/.test(host)) return [""];
+  return API_BASES;
+}
+
+export function readCloudAuth() {
+  try {
+    const data = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || "null");
+    if (data?.token && data?.name) return data;
+  } catch {}
+  return null;
+}
+
+export function writeCloudAuth(auth) {
+  try {
+    if (auth?.token && auth?.name) {
+      const value = JSON.stringify({ token: auth.token, name: auth.name });
+      localStorage.setItem(ACCOUNT_KEY, value);
+      localStorage.setItem(CHAT_KEY, value);
+    } else {
+      localStorage.removeItem(ACCOUNT_KEY);
+      localStorage.removeItem(CHAT_KEY);
+    }
+  } catch {}
+}
+
+export function readAnyAuth() {
+  try {
+    const chat = JSON.parse(localStorage.getItem(CHAT_KEY) || "null");
+    if (chat?.token && chat?.name) return chat;
+  } catch {}
+  return readCloudAuth();
+}
+
+export async function findCloudBase(force = false) {
+  if (cachedBase && !force) return cachedBase;
+  for (const base of apiBases()) {
+    try {
+      const response = await fetch(base + "/api/chat/health", {
+        signal: AbortSignal.timeout(4500),
+      });
+      const type = response.headers.get("content-type") || "";
+      const data = type.includes("application/json") ? await response.json() : null;
+      if (response.ok && data?.ok && data?.accounts) {
+        cachedBase = base;
+        return base;
+      }
+    } catch {}
+  }
+  return "";
+}
+
+export async function cloudRequest(base, path, options = {}) {
+  const response = await fetch(base + path, {
+    method: options.method || "GET",
+    headers: options.body ? { "content-type": "application/json" } : undefined,
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: AbortSignal.timeout(options.timeout || 12000),
+  });
+  const type = response.headers.get("content-type") || "";
+  if (!type.includes("application/json"))
+    throw new Error("LUNAR Cloud is unavailable right now.");
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(payload.error || "Request failed (" + response.status + ").");
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
+export async function cloudAuthRequest(mode, name, password) {
+  const base = await findCloudBase(true);
+  if (!base) throw new Error("LUNAR Cloud is unreachable. Try again when online.");
+  const data = await cloudRequest(
+    base,
+    mode === "create" ? "/api/account/register" : "/api/account/login",
+    { method: "POST", body: { name, password } },
+  );
+  const auth = { token: data.token, name: data.name };
+  writeCloudAuth(auth);
+  return auth;
+}
+
+export function makeCloudAccount(auth) {
+  let timer = null;
+  let latest = null;
+  let pending = Promise.resolve();
+  let deleted = false;
+  async function push() {
+    if (deleted || !latest) return;
+    const base = await findCloudBase();
+    if (!base) throw new Error("LUNAR Cloud is unreachable.");
+    await cloudRequest(base, "/api/account/profile", {
+      method: "POST",
+      body: { token: auth.token, prefs: latest },
+      timeout: 20000,
+    });
+  }
+  return {
+    name: auth.name,
+    cloud: true,
+    token: auth.token,
+    save(prefs) {
+      latest = prefs;
+      if (timer) clearTimeout(timer);
+      pending = new Promise((resolve, reject) => {
+        timer = setTimeout(async () => {
+          timer = null;
+          try {
+            await push();
+            resolve();
+          } catch (error) {
+            reject(error);
+          }
+        }, 650);
+      });
+      // Avoid unhandled rejection when the UI does not await every debounce.
+      pending.catch(() => {});
+      return pending;
+    },
+    async flush() {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+        await push();
+      } else {
+        await pending;
+      }
+    },
+    remove() {
+      deleted = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      const base = cachedBase || "";
+      if (base)
+        fetch(base + "/api/account/logout", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token: auth.token }),
+        }).catch(() => {});
+      writeCloudAuth(null);
+    },
+    signOut() {
+      deleted = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      const base = cachedBase || "";
+      if (base)
+        fetch(base + "/api/account/logout", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token: auth.token }),
+        }).catch(() => {});
+      writeCloudAuth(null);
+    },
+  };
+}
+
+export async function loadCloudPrefs(auth) {
+  const base = await findCloudBase();
+  if (!base) return null;
+  const data = await cloudRequest(
+    base,
+    "/api/account/profile?token=" + encodeURIComponent(auth.token),
+  );
+  return data.prefs && typeof data.prefs === "object" ? data.prefs : null;
+}
+
+export async function restoreCloudAccount() {
+  const saved = readCloudAuth();
+  if (!saved) return null;
+  try {
+    const base = await findCloudBase();
+    if (!base) return null;
+    const me = await cloudRequest(
+      base,
+      "/api/account/me?token=" + encodeURIComponent(saved.token),
+    );
+    const prefs = await loadCloudPrefs(saved);
+    const auth = { token: saved.token, name: me.name };
+    writeCloudAuth(auth);
+    return { account: makeCloudAccount(auth), prefs };
+  } catch {
+    return null;
+  }
+}

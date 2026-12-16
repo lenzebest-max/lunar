@@ -253,6 +253,7 @@ export default function Chat() {
       if (error?.status === 401) {
         try {
           localStorage.removeItem(AUTH_STORE);
+          localStorage.removeItem("lunar.account.auth.v1");
         } catch {}
         setAuth(null);
         setCloud((old) => ({ ...old, online: false }));
@@ -270,6 +271,7 @@ export default function Chat() {
       }).catch(() => {});
     try {
       localStorage.removeItem(AUTH_STORE);
+      localStorage.removeItem("lunar.account.auth.v1");
     } catch {}
     setAuth(null);
     setCloud((old) => ({ ...old, online: false }));
@@ -298,7 +300,9 @@ export default function Chat() {
       });
       const next = { token: data.token, name: data.name };
       try {
-        localStorage.setItem(AUTH_STORE, JSON.stringify(next));
+        const encoded = JSON.stringify(next);
+        localStorage.setItem(AUTH_STORE, encoded);
+        localStorage.setItem("lunar.account.auth.v1", encoded);
       } catch {}
       setAuth(next);
       setCloud((old) => ({ ...old, online: true }));
@@ -373,6 +377,7 @@ export default function Chat() {
         if (cancelled) return;
         try {
           localStorage.removeItem(AUTH_STORE);
+          localStorage.removeItem("lunar.account.auth.v1");
         } catch {}
         setAuth(null);
       }

@@ -157,6 +157,15 @@ export default function BrowserView({ start = "", go: navigate }) {
         </button>
         <button
           type="button"
+          title="Open this page in a new proxied tab"
+          aria-label="Open in new tab"
+          disabled={!display}
+          onClick={() => display && open(display)}
+        >
+          ↗
+        </button>
+        <button
+          type="button"
           class="provider-button"
           aria-label="Choose proxy provider"
           aria-expanded={providersOpen}

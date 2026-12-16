@@ -1,5 +1,12 @@
 import { h, Fragment } from "preact";
 import { useState } from "preact/hooks";
+import {
+  cloudAuthRequest,
+  findCloudBase,
+  loadCloudPrefs,
+  makeCloudAccount,
+  writeCloudAuth,
+} from "./cloud-account.mjs";
 const encode = new TextEncoder();
 function pack(data) {
   let b = new Uint8Array(data),
@@ -111,12 +118,20 @@ export default function Profiles({
             onChange={(e) => file(e, (avatar) => update({ avatar }))}
           />
         </label>
-        <p>Saved on this device. Reloading signs you out.</p>
+        <p>
+          {account.cloud
+            ? "Synced with LUNAR Cloud — customization, theme, bookmarks and chats load on every proxy domain and device when you sign in."
+            : "Saved on this device. Reloading signs you out."}
+        </p>
         <div class="row wrap">
           <button
             onClick={async () => {
               try {
-                await account.flush();
+                await account.flush?.();
+                if (account.cloud) {
+                  account.signOut?.();
+                  writeCloudAuth(null);
+                }
                 leave();
               } catch {
                 M("Unable to save. Free some storage and try again.");
@@ -127,8 +142,9 @@ export default function Profiles({
           </button>
           <button
             onClick={() => {
-              if (confirm("Delete this local profile and all its data?")) {
+              if (confirm("Delete this profile and all its synced data?")) {
                 account.remove();
+                writeCloudAuth(null);
                 leave();
               }
             }}
@@ -148,13 +164,24 @@ export default function Profiles({
         wait(true);
         M("");
         try {
-          let { account, prefs } = await unlock(
-            f.get("username"),
-            f.get("password"),
-            create,
-            defaults,
-          );
-          enter(account, prefs);
+          let username = String(f.get("username") || "").trim();
+          let password = String(f.get("password") || "");
+          let cloudBase = await findCloudBase();
+          if (cloudBase) {
+            let auth = await cloudAuthRequest(create ? "create" : "login", username, password);
+            let saved = await loadCloudPrefs(auth);
+            let account = makeCloudAccount(auth);
+            let prefs = saved ? { ...defaults, ...saved } : { ...defaults, ...(p || {}) };
+            enter(account, prefs);
+          } else {
+            let { account, prefs } = await unlock(
+              username,
+              password,
+              create,
+              defaults,
+            );
+            enter(account, prefs);
+          }
         } catch (err) {
           M(err.message);
         } finally {
@@ -164,11 +191,10 @@ export default function Profiles({
     >
       <p>
         {create
-          ? "Create an encrypted profile with just a username and password"
+          ? "Create a LUNAR account with just a username and password"
           : "Sign in with your username and password"}{" "}
-        — no email, no verification, no internet needed. Profiles stay on this
-        device. Clearing site data deletes profiles. There is no password
-        recovery.
+        — no email needed. Your customization, theme, bookmarks and chats sync
+        through LUNAR Cloud across different proxies, domains and devices.
       </p>
       <label>
         Username

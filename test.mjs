@@ -184,6 +184,24 @@ try {
             return new TextDecoder().decode(
               Uint8Array.from(hex.match(/../g).map((h) => parseInt(h, 16))),
             );
+          if (url.pathname.startsWith("/assets/app.js/g/")) {
+            let rest = url.pathname.slice("/assets/app.js/g/".length),
+              slash = rest.indexOf("/"),
+              token = slash === -1 ? rest : rest.slice(0, slash),
+              tail = slash === -1 ? "/" : rest.slice(slash),
+              origin = new TextDecoder().decode(
+                Uint8Array.from(
+                  atob(
+                    token
+                      .replaceAll("-", "+")
+                      .replaceAll("_", "/")
+                      .padEnd(Math.ceil(token.length / 4) * 4, "="),
+                  ),
+                  (c) => c.charCodeAt(0),
+                ),
+              );
+            return origin + decodeURIComponent(tail);
+          }
           if (url.pathname === "/api/proxy")
             return url.searchParams.get("url") || "";
         } catch {}
