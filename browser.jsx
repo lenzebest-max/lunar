@@ -1,22 +1,27 @@
-import { h } from "preact";
+import { h, Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { I, safe } from "./main";
 import {
-  discoverFreeRelays,
+  activateRelay,
   onChange as onNetChange,
   open,
   proxiedPage,
   status,
 } from "./net.mjs";
 
-const quick = [
-  ["Example", "https://example.com/"],
-  ["Wikipedia", "https://en.wikipedia.org/wiki/Main_Page"],
-  ["DuckDuckGo", "https://duckduckgo.com/"],
-  ["Internet Archive", "https://archive.org/"],
-];
+function prettyName(name) {
+  return String(name || "Provider").replace(/\s+[·\-]\s+/g, " · ");
+}
 
-export default function BrowserView({ start = "", go: navigate, onAddress }) {
+function relayHost(base) {
+  try {
+    return new URL(String(base).replace(/\{[^}]+\}/g, "x")).hostname;
+  } catch {
+    return "";
+  }
+}
+
+export default function BrowserView({ start = "", go: navigate }) {
   let [address, setAddress] = useState(start),
     [display, setDisplay] = useState(""),
     [src, setSrc] = useState(""),
@@ -24,35 +29,14 @@ export default function BrowserView({ start = "", go: navigate, onAddress }) {
     [history, setHistory] = useState([]),
     [at, setAt] = useState(-1),
     [busy, setBusy] = useState(false),
-    [compat, setCompat] = useState(true),
     [note, setNote] = useState(""),
     [nonce, setNonce] = useState(0),
-    [finding, setFinding] = useState(false),
+    [providersOpen, setProvidersOpen] = useState(false),
     [net, setNet] = useState(() => status()),
-    frame = useRef();
-  useEffect(() => { if (display) onAddress?.(display); }, [display]);
+    frame = useRef(),
+    addressRef = useRef();
   let { active: relay, ghost } = net;
   useEffect(() => onNetChange(setNet), []);
-
-  async function autoConnect() {
-    if (finding) return;
-    setFinding(true);
-    setNote("Generating a working free proxy. No API key needed…");
-    let out = await discoverFreeRelays("https://example.com/", {
-      timeout: 6000,
-    });
-    setFinding(false);
-    if (out.active) {
-      setNote(
-        "Free relay active: " +
-          out.active.name +
-          (out.active.avgMs ? " · " + out.active.avgMs + " ms" : "") +
-          ".",
-      );
-    } else {
-      setNote("No free relay responded. Add your own relay in Proxy Forge.");
-    }
-  }
 
   async function go(raw, push = true) {
     let value = String(raw || "").trim();
@@ -102,9 +86,9 @@ export default function BrowserView({ start = "", go: navigate, onAddress }) {
     if (start) go(start);
   }, []);
 
-  // Client-rewritten pages live in a sandboxed srcdoc frame. Link clicks,
-  // GET forms, popups and script navigations post the real destination back
-  // here so it is routed through the relay pool again.
+  // Client-rewritten pages live in a sandboxed srcdoc frame. Links, forms and
+  // popups hand the destination back to the parent LUNAR browser, which routes
+  // it through the relay pool again.
   useEffect(() => {
     function onMessage(event) {
       if (!frame.current || event.source !== frame.current.contentWindow)
@@ -120,37 +104,35 @@ export default function BrowserView({ start = "", go: navigate, onAddress }) {
   }, [history, at]);
 
   let active = !!(src || doc),
-    direct = !doc && !!src && src === display;
+    direct = !doc && !!src && src === display,
+    relays = net.relays || [];
+
+  function switchProvider(item) {
+    activateRelay(item);
+    setProvidersOpen(false);
+    setNote("Provider set to " + prettyName(item.name) + ".");
+  }
 
   return (
-    <div class="browser">
+    <div class={"browser" + (providersOpen ? " providers-open" : "")}>
       <div class="browser-bar">
-        <button
-          type="button"
-          title="Back"
-          disabled={at <= 0}
-          onClick={() => move(-1)}
-        >
-          ‹
+        <button type="button" title="Back" aria-label="Back" disabled={at <= 0} onClick={() => move(-1)}>
+          ←
         </button>
-        <button
-          type="button"
-          title="Forward"
-          disabled={at >= history.length - 1}
-          onClick={() => move(1)}
-        >
-          ›
+        <button type="button" title="Forward" aria-label="Forward" disabled={at >= history.length - 1} onClick={() => move(1)}>
+          →
         </button>
         <button
           type="button"
           title="Reload"
+          aria-label="Reload"
           disabled={!display}
           onClick={() => {
             setNonce((n) => n + 1);
             if (display) go(display, false);
           }}
         >
-          ↻
+          ⟳
         </button>
         <form
           class="browser-address"
@@ -159,68 +141,93 @@ export default function BrowserView({ start = "", go: navigate, onAddress }) {
             go(address);
           }}
         >
-          <I n="Globe" size={16} />
+          <I n="Globe" size={15} />
           <input
+            ref={addressRef}
             aria-label="Address"
             value={address}
             onInput={(event) => setAddress(event.target.value)}
-            placeholder="Enter a URL"
+            placeholder="Search or enter a URL"
             autocomplete="off"
+            spellcheck={false}
           />
         </form>
         <button type="button" class="browser-go" onClick={() => go(address)}>
           Go
         </button>
+        <button
+          type="button"
+          class="provider-button"
+          aria-label="Choose proxy provider"
+          aria-expanded={providersOpen}
+          title={relay ? "Provider: " + relay.name : "Choose a provider"}
+          onClick={() => setProvidersOpen(!providersOpen)}
+        >
+          <span class={"proxy-dot " + (busy ? "busy" : relay ? "ok" : "idle")} />
+          <span class="provider-button-name">{relay ? prettyName(relay.name) : "No provider"}</span>
+          <I n="ChevronDown" size={14} />
+        </button>
         <span class={"browser-badge " + (direct ? "direct" : "")}>
           {active ? (direct ? "Direct" : "Relay") : "Idle"}
         </span>
       </div>
-      <div class="browser-meta">
-        <span>
-          {!ghost ? "Ghost off / Direct" : relay ? "Relay: " + relay.name : "No relay configured"}
-          {busy ? " · loading" : ""}
-        </span>
-        <button type="button" onClick={autoConnect} disabled={finding}>
-          {finding ? "Generating…" : "Generate free proxy"}
-        </button>
-        <button type="button" onClick={() => navigate?.("Proxy")}>
-          Configure relay
-        </button>
-        <label>
-          <input
-            type="checkbox"
-            checked={compat}
-            onChange={() => setCompat(!compat)}
-          />
-          Compatibility mode
-        </label>
-        <button
-          type="button"
-          disabled={!display}
-          onClick={() => display && open(display)}
-        >
-          Open in tab ↗
-        </button>
-      </div>
-      {note && <p class="browser-note" role="status">{note}</p>}
+
+      {providersOpen && (
+        <>
+          <div class="provider-scrim" onClick={() => setProvidersOpen(false)} />
+          <aside class="provider-drawer" role="dialog" aria-label="Proxy providers">
+            <div class="provider-drawer-head">
+              <div>
+                <b>Proxy provider</b>
+                <small>{relays.length} available · choose one</small>
+              </div>
+              <button type="button" aria-label="Close providers" onClick={() => setProvidersOpen(false)}>
+                <I n="X" size={16} />
+              </button>
+            </div>
+            <div class="provider-list">
+              {relays.map((item) => (
+                <button
+                  type="button"
+                  key={item.id || item.base}
+                  class={"provider-item" + (relay?.id === item.id ? " active" : "")}
+                  onClick={() => switchProvider(item)}
+                >
+                  <span class={"proxy-dot " + (relay?.id === item.id ? "ok" : "idle")} />
+                  <span class="provider-item-text">
+                    <b>{prettyName(item.name)}</b>
+                    <small>{relayHost(item.base)}</small>
+                  </span>
+                  {relay?.id === item.id && <em>Active</em>}
+                </button>
+              ))}
+              {!relays.length && <p>No providers yet. Open Proxy Forge to generate working ones.</p>}
+            </div>
+            <div class="provider-drawer-foot">
+              <button
+                type="button"
+                onClick={() => {
+                  setProvidersOpen(false);
+                  navigate?.("Proxy");
+                }}
+              >
+                Open Proxy Forge
+              </button>
+              <small>{relay ? "All pages, games and links use this provider." : ""}</small>
+            </div>
+          </aside>
+        </>
+      )}
+
+      {note && (
+        <p class="browser-note" role="status">
+          {note}
+        </p>
+      )}
       {!active && (
         <div class="browser-empty">
-          <h3>Proxied browser</h3>
-          <p>
-            Pages load through the relay pool so the destination host is not
-            requested by this tab. Rewriting relays load directly; raw CORS
-            relays are rewritten client-side and shown in a sandboxed frame;
-            blocked relays fall through to the next provider automatically.
-            Sites that depend on service workers or strict anti-bot checks may
-            still break.
-          </p>
-          <div class="row wrap">
-            {quick.map(([name, url]) => (
-              <button type="button" onClick={() => go(url)}>
-                {name}
-              </button>
-            ))}
-          </div>
+          <I n="Globe" size={26} />
+          <p>Type a URL or search above. The page loads through your selected provider.</p>
         </div>
       )}
       {active && (
@@ -233,12 +240,12 @@ export default function BrowserView({ start = "", go: navigate, onAddress }) {
           srcdoc={doc || undefined}
           sandbox={
             "allow-scripts allow-forms allow-pointer-lock allow-popups allow-downloads allow-modals" +
-            (!doc && compat ? " allow-same-origin" : "")
+            (!doc ? " allow-same-origin" : "")
           }
           onLoad={() => setBusy(false)}
           onError={() => {
             setBusy(false);
-            setNote("The relay could not load this page.");
+            setNote("The provider could not load this page.");
           }}
         />
       )}

@@ -327,7 +327,10 @@ assert.equal(response.status, 200);
 assert.equal(response.headers.get("access-control-allow-origin"), "*");
 assert(response.headers.get("content-security-policy").includes("sandbox"));
 assert(body.includes("data-lunar-relay"));
-assert(body.includes("/api/proxy?url=https%3A%2F%2Fexample.com%2Fnext"));
+assert(
+  body.includes("/api/proxy/https://example.com/next"),
+  "server relay rewrites pages path-style so modules and workers resolve relative URLs",
+);
 assert(!response.headers.get("content-security-policy").includes("allow-same-origin"));
 
 let sameOrigin = await handleProxy(request, {

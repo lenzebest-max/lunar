@@ -114,6 +114,24 @@ export default function Games({ page, p, update, hidden }) {
     setEmbedLoading(false);
   }, [id]);
   useEffect(() => {
+    if (!embedHtml || !embedUrl) return;
+    const timer = setTimeout(() => {
+      try {
+        const frame = box.current?.querySelector("iframe.embedded-frame");
+        const doc = frame?.contentDocument;
+        if (!doc) return;
+        const hasMedia = doc.querySelector("canvas,iframe,video,embed,object");
+        const text = (doc.body?.innerText || "").trim();
+        const htmlLen = (doc.body?.innerHTML || "").length;
+        if (!hasMedia && text.length < 20 && htmlLen < 900) {
+          setEmbedHtml("");
+          setLaunchMsg("Inline game frame was blank — switched to the direct relayed game frame.");
+        }
+      } catch {}
+    }, 7000);
+    return () => clearTimeout(timer);
+  }, [embedHtml, embedUrl]);
+  useEffect(() => {
     catalog("./game-icons.json")
       .then(setIcons)
       .catch(() => {});

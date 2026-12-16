@@ -1087,78 +1087,72 @@ function Main() {
       {announcement && <center>{announcement}</center>}
       {p.desktop && <Desk explore={()=>{setMenuQuery("");setMenuOpen(true)}} {...{I,nav,destinations}}/>}
       {!p.desktop && home && (
-        <main class={p.desktop ? "home-os" : "home-browser-mode"} style={{ zoom: p.scale / 100 }}>
-          <div
-            class="identity"
-            style={{ width: p.size }}
-            title="Easter egg: click the moon a few times"
-            onClick={() => {
-              moonClicks.current++;
-              if (moonClicks.current >= 5) {
-                moonClicks.current = 0;
-                update({ season: "Christmas", effect: "Snow", lights: true, scene: "Winter" });
-                setParty(false);
-                eggToast("🌙 Moon egg! Snow + holiday lights turned on.");
-              }
-            }}
-          >
-            {p.logo ? (
-              <img alt="Logo" width="100%" src={p.logo} />
-            ) : (
-              <Moon season={season} />
+        <main class="home-browser-mode" style={{ zoom: p.scale / 100 }}>
+          <div class="home-top">
+            <div
+              class="home-brand"
+              title="Easter egg: click the moon a few times"
+              onClick={() => {
+                moonClicks.current++;
+                if (moonClicks.current >= 5) {
+                  moonClicks.current = 0;
+                  update({ season: "Christmas", effect: "Snow", lights: true, scene: "Winter" });
+                  setParty(false);
+                  eggToast("🌙 Moon egg! Snow + holiday lights turned on.");
+                }
+              }}
+            >
+              <div class="identity" style={{ width: 44 }}>
+                {p.logo ? (
+                  <img alt="Logo" width="100%" src={p.logo} />
+                ) : (
+                  <Moon season={season} />
+                )}
+              </div>
+              <span>LUNAR</span>
+            </div>
+            {search}
+            {p.layout !== "Hidden" && (
+              <div class={"quick " + p.layout}>
+                {p.bookmarks.slice(0, p.shortcuts ?? 7).map((b, i) => (
+                  <button
+                    aria-label={b.name}
+                    title={b.name}
+                    {...draggable(p.bookmarks, i, (bookmarks) =>
+                      update({ bookmarks }),
+                    )}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      E({ ...b, i });
+                    }}
+                    onClick={() => launch(b.url, b.name)}
+                  >
+                    <span>
+                      <I
+                        n={Object.hasOwn(icons, b.name) ? b.name : "Globe"}
+                        size={18}
+                      />
+                    </span>
+                    {b.name}
+                  </button>
+                ))}
+                <button onClick={() => E({})}>
+                  <span>
+                    <I n="Plus" size={18} />
+                  </span>
+                  Add
+                </button>
+              </div>
             )}
           </div>
-          <h1>LUNAR</h1>
-          <small class="welcome">Good {d.getHours()<12?"morning":d.getHours()<18?"afternoon":"evening"} ? {d.toLocaleDateString([],{weekday:"long"})}</small>
-          {p.greeting && <p>{p.greeting}</p>}
-          {search}
-          {p.layout !== "Hidden" && (
-            <div class={"quick " + p.layout}>
-              {p.bookmarks.slice(0, p.shortcuts ?? 7).map((b, i) => (
-                <button
-                  {...draggable(p.bookmarks, i, (bookmarks) =>
-                    update({ bookmarks }),
-                  )}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    E({ ...b, i });
-                  }}
-                  onClick={() => launch(b.url, b.name)}
-                >
-                  <span>
-                    <I
-                      n={Object.hasOwn(icons, b.name) ? b.name : "Globe"}
-                      size={21}
-                    />
-                  </span>
-                  {b.name}
-                </button>
-              ))}
-              <button onClick={() => E({})}>
-                <span>
-                  <I n="Plus" />
-                </span>
-                Add
-              </button>
-            </div>
-          )}
-
-          {!p.desktop && (
-            <div class="home-browser-panel">
-              <div class="home-browser-head">
-                <b>LUNAR Browser</b>
-                <small>Home is your proxied browser — type any URL below. Everything routes through the relay pool.</small>
-              </div>
-              <Suspense fallback={<p class="skeleton">Loading browser…</p>}>
-                <Browser go={nav} />
-              </Suspense>
-            </div>
-          )}
-          {!p.desktop && <div class="site-features">{extras.map(item=>
-            <button key={item.page} onClick={()=>nav(item.page)}><I n={item.icon} size={19}/><b>{item.title}</b><small>{item.description}</small></button>)}</div>}
-          {!p.desktop && addons.some((a) => a.enabled && a.type !== "cosmetic") && (
-            <div class="home-addon-widgets">
-              <b>Your add-ons</b>
+          <div class="home-browser-panel">
+            <Suspense fallback={<p class="skeleton">Loading browser…</p>}>
+              <Browser go={nav} />
+            </Suspense>
+          </div>
+          {addons.some((a) => a.enabled && a.type !== "cosmetic") && (
+            <details class="home-addon-widgets">
+              <summary>Your add-ons</summary>
               <div class="home-addon-grid">
                 {addons.filter((a) => a.enabled && a.type !== "cosmetic").map((addon) => (
                   <div class="home-addon-card" key={addon.id}>
@@ -1172,7 +1166,7 @@ function Main() {
                   </div>
                 ))}
               </div>
-            </div>
+            </details>
           )}
         </main>
       )}

@@ -746,20 +746,23 @@ export async function handleProxy(request, options = {}) {
           "x-lunar-blocked": "1",
           "x-lunar-upstream-status": String(upstream.status),
         });
-      return new Response(rewriteHtml(html, current.href, path, options), {
-        status: upstream.status,
-        headers: headersOut,
-      });
-    }
-    if (method !== "HEAD" && /text\/css/i.test(type)) {
-      let css = await readText(upstream);
       return new Response(
-        rewriteCss(css, current.href, path, !!(options && options.encodeTargets)),
+        rewriteHtml(html, current.href, path, {
+          ...options,
+          pathStyle: options.pathStyle !== false,
+        }),
         {
           status: upstream.status,
           headers: headersOut,
         },
       );
+    }
+    if (method !== "HEAD" && /text\/css/i.test(type)) {
+      let css = await readText(upstream);
+      return new Response(rewriteCss(css, current.href, pathStyleProxier(path)), {
+        status: upstream.status,
+        headers: headersOut,
+      });
     }
   } catch (error) {
     return textResponse(error.message || "Remote response failed.", 502);

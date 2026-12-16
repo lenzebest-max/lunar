@@ -286,14 +286,18 @@ try {
   );
   await click("Open browser");
   await p.locator(".browser-empty").waitFor();
-  await click("Configure relay");
+  await p.locator(".provider-button").click();
+  await p.locator(".provider-drawer").waitFor();
+  await p.getByRole("button", { name: "Open Proxy Forge" }).click();
   await p.locator(".forge").waitFor();
   assert.match(
     await p.getByLabel("Relay bases").inputValue(),
     /lunar-relay\.wisp-server-workers\.workers\.dev/,
   );
   await nav("Home");
-  await click("Feature requests");
+  await p.keyboard.press("Control+k");
+  await p.getByLabel("Find a page").fill("Feature requests");
+  await p.locator(".nav-item").first().click();
   await p.getByLabel("Feature name").waitFor();
   if (!process.env.LIVE) assert.deepEqual(errors, []);
   else if (errors.length) console.log("LIVE console notes:", errors.length);

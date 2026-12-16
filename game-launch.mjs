@@ -135,6 +135,22 @@ async function probeRelayUrl(url, timeout = 9000) {
 // Resolves the playable build and returns the first relay URL that actually
 // answers, rotating through encoded stealth links on the geography-notes.top
 // fronts. Used by embedded HTML, about:blank and direct-tab launches.
+export function pathRelayEntry(relayOrOrigin, target) {
+  let origin;
+  try {
+    origin = String(relayOrOrigin).startsWith("http")
+      ? new URL(relayOrOrigin.replace(/\{[^}]+\}/g, "x")).origin
+      : new URL(String(relayOrOrigin)).origin;
+  } catch {
+    return "";
+  }
+  return (
+    origin +
+    "/api/proxy/" +
+    String(target).replace(/\?/g, "%3F").replace(/#/g, "%23")
+  );
+}
+
 export async function resolveWorkingGameUrl(game, entry) {
   if (game?.id === EAGLER_GAME_ID) {
     const url = await resolveEaglerUrl();
@@ -148,10 +164,16 @@ export async function resolveWorkingGameUrl(game, entry) {
       if (url && !candidates.includes(url)) candidates.push(url);
     } catch {}
   }
+  // Path-style entries keep the upstream directory in the frame URL, which
+  // engines that resolve assets from location.href (Construct, etc.) need.
+  for (const relay of gameRelays().slice(0, 8)) {
+    const pathUrl = pathRelayEntry(relay, target);
+    if (pathUrl && !candidates.includes(pathUrl)) candidates.push(pathUrl);
+  }
   if (!candidates.length) candidates.push(target);
 
   let chosen = "";
-  for (const url of candidates.slice(0, 6)) {
+  for (const url of candidates.slice(0, 8)) {
     if (await probeRelayUrl(url)) {
       chosen = url;
       break;
@@ -195,6 +217,23 @@ export async function resolveWorkingGameHtml(game, entry) {
   if (!response.ok) throw new Error("Relay answered HTTP " + response.status);
   const raw = await response.text();
   if (!/<html|<!doctype|<script|<canvas/i.test(raw)) throw new Error("Relay did not return game HTML.");
+  // Engines that compute worker/runtime paths from location.href (Construct 3,
+  // Scirra) fail inside an about:srcdoc frame; serve those as a path-style
+  // relayed document in an iframe instead, which still keeps about:blank for
+  // the tab and shows only the game.
+  const locationDependent =
+    /c3runtime|offlineclient\.js|Construct\s*3|scirra/i.test(raw.slice(0, 12000));
+  if (locationDependent) {
+    const pathUrl =
+      pathRelayEntry(resolved.url, resolved.target) || resolved.url;
+    return {
+      html: "",
+      url: pathUrl,
+      target: resolved.target,
+      origin: new URL(pathUrl).origin,
+      srcOnly: true,
+    };
+  }
   return {
     html: makeInlineHtml(raw, resolved.url),
     url: resolved.url,
