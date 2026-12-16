@@ -44,9 +44,18 @@ function saveSettings(value) {
   } catch {}
 }
 
+function initialTarget(saved) {
+  const value = String(saved.target || "").trim();
+  // Older builds defaulted to the documentation placeholder; replace it with a
+  // real site so the first generated proxy visibly loads something useful.
+  if (!value || /^https?:\/\/(www\.)?example\.(com|org)\/?$/i.test(value))
+    return "https://www.wikipedia.org/";
+  return value;
+}
+
 export default function Forge({ go, recheck }) {
   let [saved] = useState(readSettings),
-    [target, setTarget] = useState(saved.target || "https://example.com/"),
+    [target, setTarget] = useState(() => initialTarget(saved)),
     [bases, setBases] = useState(() => {
       let current = status().relays;
       return (current.length ? current : defaultRelays())
@@ -470,14 +479,18 @@ export default function Forge({ go, recheck }) {
 
       <div class="proxy-generator">
         <label class="proxy-target">
-          Website to proxy
+          Website or game URL to open through the proxy
           <input
             aria-label="Target URL"
             value={target}
             onInput={(event) => setTarget(event.target.value)}
-            placeholder="https://example.com/"
+            placeholder="https://www.wikipedia.org/ or a game URL"
             spellcheck={false}
           />
+          <small class="forge-target-hint">
+            The generated link opens <b>this exact address</b>. Change it to the
+            page or game you want before pressing Generate.
+          </small>
         </label>
         <button
           type="button"
@@ -551,8 +564,10 @@ export default function Forge({ go, recheck }) {
             />
           </div>
           <small class="proxy-target-note">
-            Opens {result.target} through {result.name}. Every link, game and
-            page now routes through this proxy.
+            This link opens <b>{result.target}</b> through {result.name} — it is
+            not a proxy home page. To open a different site or game, change the
+            URL field above and press Generate again. Every link, game and page
+            now routes through this proxy.
           </small>
           <div class="row wrap">
             <button
@@ -578,8 +593,12 @@ export default function Forge({ go, recheck }) {
         <div class="proxy-result proxy-batch">
           <div class="proxy-result-head">
             <b>{batch.length} verified proxies ready</b>
-            <span class="proxy-speed">fastest first — use any of them</span>
+            <span class="proxy-speed">fastest first — every link opens {batch[0]?.target}</span>
           </div>
+          <small class="proxy-target-note">
+            These links are for the target URL above. To proxy a different site
+            or game, edit the URL field and press Generate again.
+          </small>
           {batch.map((item, index) => (
             <div class="proxy-url-bar" key={item.url + index}>
               <span class="proxy-dot ok" />
