@@ -112,6 +112,20 @@ function mountBlankGameTab(tab, game, url) {
   const title = game?.name || "Game";
   const doc = tab.document;
   doc.title = title;
+  const meta = doc.createElement("meta");
+  meta.setAttribute("name", "referrer");
+  meta.setAttribute("content", "no-referrer");
+  (doc.head || doc.documentElement).appendChild(meta);
+  const icon = doc.createElement("link");
+  icon.rel = "icon";
+  icon.href =
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#7c3aed"/><text x="32" y="44" font-family="Arial,sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="#fff">${encodeURIComponent(
+        title.slice(0, 1).toUpperCase(),
+      )}</text></svg>`,
+    );
+  (doc.head || doc.documentElement).appendChild(icon);
   doc.documentElement.style.height = "100%";
   doc.body.style.cssText = "margin:0;height:100%;background:#07070b;overflow:hidden";
   doc.body.textContent = "";
@@ -126,6 +140,31 @@ function mountBlankGameTab(tab, game, url) {
   try {
     tab.opener = null;
   } catch {}
+}
+
+// Resolves the playable build and returns the first relay URL that actually
+// answers, rotating through encoded stealth links on the geography-notes.top
+// fronts. Used by both the embedded player and the about:blank/direct tabs.
+export async function resolveWorkingGameUrl(game, entry) {
+  const target = await resolveGameTarget(entry, game?.url);
+  const candidates = [];
+  for (const relay of gameRelays()) {
+    try {
+      const url = stealthBuild(relay, target);
+      if (url && !candidates.includes(url)) candidates.push(url);
+    } catch {}
+  }
+  if (!candidates.length) candidates.push(target);
+
+  let chosen = "";
+  for (const url of candidates.slice(0, 6)) {
+    if (await probeRelayUrl(url)) {
+      chosen = url;
+      break;
+    }
+  }
+  if (!chosen) chosen = candidates[0];
+  return { url: chosen, target, candidates };
 }
 
 // Opens a blank tab synchronously (so popup blockers allow it), resolves the
@@ -147,24 +186,7 @@ export async function launchGameDirect(game, entry, options = {}) {
     } catch {}
   }
 
-  const target = await resolveGameTarget(entry, game?.url);
-  const candidates = [];
-  for (const relay of gameRelays()) {
-    try {
-      const url = stealthBuild(relay, target);
-      if (url && !candidates.includes(url)) candidates.push(url);
-    } catch {}
-  }
-  if (!candidates.length) candidates.push(target);
-
-  let chosen = "";
-  for (const url of candidates.slice(0, 6)) {
-    if (await probeRelayUrl(url)) {
-      chosen = url;
-      break;
-    }
-  }
-  if (!chosen) chosen = candidates[0];
+  const { url: chosen, target } = await resolveWorkingGameUrl(game, entry);
 
   if (tab && !tab.closed) {
     if (mode === "blank") {

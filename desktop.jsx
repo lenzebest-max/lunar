@@ -1,0 +1,25 @@
+import {h,Fragment} from "preact";
+import {useState,useEffect} from "preact/hooks";
+export const tools = [
+  "Music",
+  "Notes",
+  "Calculator",
+  "Calendar",
+  "Stopwatch",
+  "Timer",
+  "Pomodoro",
+  "Drawing",
+  "Weather",
+  "Converter",
+  "Dictionary",
+  "Translation",
+  "QR code",
+  "Text editor",
+  "File viewer",
+  "AI assistant",
+  "Markdown",
+  "Ambient",
+  "Cinema",
+  "Word count",
+  "JSON formatter",
+];

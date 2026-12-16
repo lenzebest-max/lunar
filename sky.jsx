@@ -1,5 +1,6 @@
 ﻿import { h } from "preact";
 import { useEffect, useRef } from "preact/hooks";
+
 export function Moon({ season }) {
   return (
     <svg class="moon" viewBox="0 0 120 120" aria-label="Lunar moon">
@@ -13,10 +14,7 @@ export function Moon({ season }) {
       />
       {season === "Christmas" && (
         <g transform="rotate(-24 42 28)">
-          <path
-            fill="#e22b36"
-            d="M16 27Q24 -10 51 7Q63 15 68 28L55 18L57 29Z"
-          />
+          <path fill="#e22b36" d="M16 27Q24 -10 51 7Q63 15 68 28L55 18L57 29Z" />
           <path fill="#ad1120" d="M48 13L56 19L58 28H50Z" />
           <g fill="white" stroke="#ddd">
             <rect x="12" y="24" width="50" height="11" rx="5" />
@@ -24,101 +22,141 @@ export function Moon({ season }) {
           </g>
         </g>
       )}
-      {season === "Halloween" && (
-        <path fill="#333" stroke="white" d="M6 41L20 28L22 1L49 19L66 18Z" />
+      {season === "Winter" && (
+        <g fill="#cfe9ff">
+          <circle cx="52" cy="26" r="3" />
+          <circle cx="64" cy="36" r="2.2" />
+          <circle cx="44" cy="45" r="2" />
+          <path d="M76 52l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill="#bfe4ff" />
+        </g>
       )}
+      {season === "Halloween" && <path fill="#333" stroke="white" d="M6 41L20 28L22 1L49 19L66 18Z" />}
       {season === "Summer" && (
-        <path
-          stroke="white"
-          fill="#111"
-          d="M11 52H69Q69 78 44 58H38Q14 78 11 52"
-        />
+        <path stroke="white" fill="#111" d="M11 52H69Q69 78 44 58H38Q14 78 11 52" />
       )}
     </svg>
   );
 }
+
 export function Sky({ effect, season, lights }) {
-  let el = useRef();
+  const el = useRef();
   useEffect(() => {
-    let c = el.current,
-      ctx = c.getContext("2d");
+    const canvas = el.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    let frame = 0,
+      timer = 0;
     function draw() {
-      let w = (c.width = innerWidth),
-        H = (c.height = innerHeight),
-        seed = 17,
-        r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const w = (canvas.width = innerWidth),
+        H = (canvas.height = innerHeight);
+      ctx.clearRect(0, 0, w, H);
       if (effect === "Static") return;
-      for (let i = 0; i < (w * H) / 3100; i++) {
-        let x = r() * w,
-          y = r() * H,
+      let seed = 17;
+      const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const count = Math.min(520, Math.floor((w * H) / 5200));
+      for (let i = 0; i < count; i++) {
+        const x = r() * w,
+          y = r() * H * 0.9,
           s = r() ** 5 * 1.25 + 0.35;
         ctx.fillStyle = "rgba(255,255,255," + (0.18 + r() * 0.66) + ")";
         ctx.beginPath();
-        ctx.arc(x, y, s, 0, 7);
+        ctx.arc(x, y, s, 0, 6.283);
         ctx.fill();
-        if (s > 1.49) {
+        if (s > 1.5 && effect !== "Snow" && effect !== "Blizzard" && effect !== "Rain") {
           ctx.fillRect(x - 4, y, 8, 0.55);
           ctx.fillRect(x, y - 4, 0.55, 8);
         }
-        if (effect === "Constellations" && s > 1.3) {
-          ctx.strokeStyle = "#ffffff36";
+      }
+      if (effect === "Constellations") {
+        ctx.strokeStyle = "#ffffff2e";
+        ctx.lineWidth = 0.7;
+        for (let i = 0; i < 7; i++) {
+          const x = r() * w * 0.8,
+            y = r() * H * 0.45;
           ctx.beginPath();
           ctx.moveTo(x, y);
-          ctx.lineTo(x + 60, y - 24);
-          ctx.lineTo(x + 120, y + 32);
+          ctx.lineTo(x + 70, y - 30);
+          ctx.lineTo(x + 140, y + 36);
           ctx.stroke();
         }
       }
-      for (let layer = 0; layer < 4; layer++) {
-        let noise = Array.from({ length: 2048 }, r),
-          f = (t) =>
-            noise[Math.floor(t) % 2048] * (1 - (t % 1)) +
-            noise[(Math.floor(t) + 1) % 2048] * (t % 1);
-        for (let x = 0; x < w; x++) {
-          let t = x / w,
-            height =
-              0.07 +
-              0.19 * Math.abs(t - 0.5) * 2 +
-              0.13 * f(t * 9 + layer * 40) +
-              0.055 * f(t * 35) +
-              0.02 * f(t * 120) +
-              0.009 * r() -
-              layer * 0.052;
-          let y = H - height * Math.min(H, w * 1.18, 820),
-            v = [33, 23, 14, 7][layer];
-          ctx.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
-          ctx.fillRect(x, y, 1, H);
-          for (let j = 0; j < 24; j++) {
-            let b = r() * r() * 80;
-            ctx.fillStyle =
-              "rgba(255,255,255," +
-              (0.14 * r() * (1 - b / 80)) / (layer + 1) +
-              ")";
-            ctx.fillRect(x + b * 0.45, y + b, 1, 2);
-          }
+      const layers = 4;
+      for (let layer = 0; layer < layers; layer++) {
+        const v = [33, 23, 14, 7][layer];
+        ctx.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+        const step = 2;
+        const points = [];
+        for (let x = 0; x <= w + step; x += step) {
+          const t = x / w;
+          const height =
+            0.07 +
+            0.19 * Math.abs(t - 0.5) * 2 +
+            0.11 * Math.sin(t * 19 + layer * 13) * Math.sin(t * 7 + layer * 3) +
+            0.05 * Math.sin(t * 61 + layer * 17) +
+            0.025 * Math.sin(t * 143 + layer * 5);
+          const y = H - height * Math.min(H, w * 1.18, 820);
+          points.push([x, y]);
+        }
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (const [x, y] of points) ctx.lineTo(x, y);
+        ctx.lineTo(w, H);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255," + (0.06 - layer * 0.012) + ")";
+        for (let i = 0; i < points.length; i += 5) {
+          const [x, y] = points[i];
+          ctx.fillRect(x + ((i * 7) % 24), y + 6 + ((i * 11) % 40), 1, 2);
         }
       }
     }
+    function schedule() {
+      frame = requestAnimationFrame(() => {
+        timer = setTimeout(draw, 80);
+      });
+    }
     draw();
-    addEventListener("resize", draw);
-    return () => removeEventListener("resize", draw);
+    let resizeTimer = 0;
+    const onResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(schedule, 150);
+    };
+    addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      clearTimeout(resizeTimer);
+      removeEventListener("resize", onResize);
+    };
   }, [effect]);
+
+  const flakes = innerWidth < 600 ? 26 : 64;
+  const snowing = effect === "Snow" || effect === "Blizzard";
+  const particleCount = snowing ? (effect === "Blizzard" ? flakes + 46 : flakes + 14) : flakes;
   return (
     <div class={"sky " + effect}>
       <canvas ref={el} />
       {effect !== "Static" &&
-        Array.from({ length: innerWidth < 600 ? 30 : 65 }, (_, i) => (
+        Array.from({ length: particleCount }, (_, i) => (
           <i
             style={{
-              left: ((i * 37) % 100) + "%",
-              top: ((i * 83) % 100) + "%",
-              animationDelay: -i * 0.63 + "s",
-              animationDuration: effect === "Rain" ? "1s" : 4 + (i % 10) + "s",
+              left: (i * 37) % 100 + "%",
+              top: (i * 83) % 100 + "%",
+              animationDelay: -i * 0.53 + "s",
+              animationDuration:
+                effect === "Rain" ? "1s" : effect === "Blizzard" ? 2 + (i % 5) + "s" : 4 + (i % 10) + "s",
             }}
           />
         ))}
       {lights && <div class="lights" />}
-      {season === "Halloween" && <aside>🐈‍⬛　👻</aside>}
+      {season === "Halloween" && <aside>🎃 👻 🦇</aside>}
+      {(season === "Christmas" || season === "Winter" || effect === "Blizzard") && (
+        <div class="winter-decor" aria-hidden="true">
+          <span class="snowbank" />
+          {season === "Christmas" && <span class="xmas-tree">🎄</span>}
+          <span class="snow-star">❄</span>
+        </div>
+      )}
     </div>
   );
 }

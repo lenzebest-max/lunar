@@ -39,7 +39,7 @@ import {
 import { h, Fragment } from "preact";
 import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import { full } from "./main";
-import { launchGameDirect } from "./game-launch";
+import { launchGameDirect, resolveWorkingGameUrl } from "./game-launch";
 
 const additions = [
   ["hextris", "Hextris", "Puzzle", "https://hextris.io/"],
@@ -95,7 +95,14 @@ export default function Games({ page, p, update, hidden }) {
     [qr, QR] = useState(null),
     [direct, setDirect] = useState({}),
     [launchMsg, setLaunchMsg] = useState(""),
+    [embedUrl, setEmbedUrl] = useState(""),
+    [embedLoading, setEmbedLoading] = useState(false),
     box = useRef();
+  useEffect(() => {
+    setEmbedUrl("");
+    setLaunchMsg("");
+    setEmbedLoading(false);
+  }, [id]);
   useEffect(() => {
     catalog("./game-icons.json")
       .then(setIcons)
@@ -270,6 +277,31 @@ export default function Games({ page, p, update, hidden }) {
                   P(play + 1);
                   return;
                 }
+                setLaunchMsg("Finding the fastest working relay for " + g.name + "…");
+                setEmbedLoading(true);
+                try {
+                  const result = await resolveWorkingGameUrl(g, directInfo);
+                  setEmbedUrl(result.url);
+                  setLaunchMsg(
+                    "Playing " + g.name + " embedded through " + new URL(result.url).hostname + ".",
+                  );
+                } catch (error) {
+                  setLaunchMsg("Could not embed " + g.name + ": " + (error?.message || error));
+                } finally {
+                  setEmbedLoading(false);
+                }
+              }}
+            >
+              {g.url ? "Play embedded" : play ? "Restart" : "Play"}
+            </button>
+            <button
+              class="primary"
+              onClick={async () => {
+                stat({ count: (s.count || 0) + 1, time: Date.now() });
+                if (!g.url) {
+                  P(play + 1);
+                  return;
+                }
                 setLaunchMsg("Opening " + g.name + " in an about:blank tab…");
                 try {
                   const result = await launchGameDirect(g, directInfo, { mode: "blank" });
@@ -281,7 +313,7 @@ export default function Games({ page, p, update, hidden }) {
                 }
               }}
             >
-              {g.url ? "Play in about:blank tab" : play ? "Restart" : "Play"}
+              Play in about:blank tab
             </button>
             {g.url && (
               <button
@@ -349,17 +381,62 @@ export default function Games({ page, p, update, hidden }) {
             </button>
           </div>
           {qr?.id === id && <img alt="Game QR code" src={qr.image} />}
-          {!!play && !g.url && (
-            <div key={play}>
+          {(g.url ? embedUrl : !!play) && (
+            <div class="embedded-game" key={g.url ? embedUrl : play}>
+              <div class="embedded-game-bar">
+                <span class="badge">Cloaked relay · no host website</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const frame = box.current?.querySelector("iframe");
+                    frame?.requestFullscreen?.().catch(() => full(box.current));
+                  }}
+                >
+                  Fullscreen
+                </button>
+                {g.url && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await launchGameDirect(g, directInfo, { mode: "blank" });
+                      } catch (error) {
+                        setLaunchMsg("Could not launch: " + (error?.message || error));
+                      }
+                    }}
+                  >
+                    Open about:blank tab
+                  </button>
+                )}
+                {g.url && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmbedUrl("");
+                      setLaunchMsg("");
+                    }}
+                  >
+                    Close player
+                  </button>
+                )}
+              </div>
               <iframe
                 title={g.name}
-                class="play-frame"
-                src={g.src || "./play/" + id + ".html"}
+                class={g.url ? "web-play embedded-frame" : "play-frame"}
+                src={g.url ? embedUrl : g.src || "./play/" + id + ".html"}
+                sandbox={
+                  g.url
+                    ? "allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation"
+                    : undefined
+                }
                 referrerpolicy="no-referrer"
-                allow="fullscreen; autoplay; gamepad"
+                allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone"
+                allowFullScreen
+                onError={() => setLaunchMsg("The embedded frame could not load. Try about:blank tab instead.")}
               />
             </div>
           )}
+          {embedLoading && <p class="skeleton">Finding a working relay for {g.name}…</p>}
           {launchMsg && (
             <p role="status" class="game-launch-status">
               {launchMsg}

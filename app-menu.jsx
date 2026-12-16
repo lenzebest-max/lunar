@@ -31,29 +31,7 @@ function TextLab({ app }) {
     </>
   );
 }
-const tools = [
-  "Music",
-  "Notes",
-  "Calculator",
-  "Calendar",
-  "Stopwatch",
-  "Timer",
-  "Pomodoro",
-  "Drawing",
-  "Weather",
-  "Converter",
-  "Dictionary",
-  "Translation",
-  "QR code",
-  "Text editor",
-  "File viewer",
-  "AI assistant",
-  "Markdown",
-  "Ambient",
-  "Cinema",
-  "Word count",
-  "JSON formatter",
-];
+import {tools} from "./desktop";
 export default function Apps(props) {
   let { app, A } = props;
   const [term, find] = useState("");

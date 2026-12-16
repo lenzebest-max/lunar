@@ -59,6 +59,7 @@ import { testerFromUrl, verifyTesterKey } from "./tester-keys.mjs";
 import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
+import {Desk, Frame, useDesk, tools, glyph} from "./desktop";
 import { Moon, Sky } from "./sky";
 import {
   initNet,
@@ -76,7 +77,8 @@ const Profiles = lazy(() => import("./profiles")),
   Bypass = lazy(() => import("./bypass")),
   GameTools = lazy(() => import("./gaming")),
   Network = lazy(() => import("./network")),
-  Servers = lazy(() => import("./servers"));
+  Servers = lazy(() => import("./servers")),
+  Media = lazy(() => import("./media"));
 const icons = {
   Home: House,
   Search,
@@ -101,6 +103,8 @@ const icons = {
   GitHub: CodeXml,
   Spotify: Headphones,
   Netflix: Film,
+  Film,
+  "Movies & Music": Film,
   Globe,
   Wikipedia: BookOpen,
   Cloud,
@@ -169,8 +173,9 @@ const defaults = {
       folder: "",
     }),
   ),
-  desktop: false,
+  desktop: true,
   dock: [
+    "Browser",
     "Home",
     "Search",
     "Games",
@@ -207,6 +212,7 @@ const defaults = {
   ghost: true,
 };
 const extras = [
+{page:"Movies & Music",title:"Movies & Music",icon:"Film",description:"Free movies, TV, music and live radio — no account"},
 {page:"Dashboard",title:"Dashboard",icon:"Calendar",description:"Weather, calendar, reminders and focus"},
 {page:"Entertainment",title:"Entertainment",icon:"Netflix",description:"Cloud gaming, streaming and web apps"},
 {page:"Markets",title:"Markets",icon:"Star",description:"Crypto prices and charts"},
@@ -278,6 +284,12 @@ const destinations = [
     icon: "Music",
     title: "Music",
     description: "Play a local file or SomaFM radio",
+  },
+  {
+    page: "Movies & Music",
+    icon: "Film",
+    title: "Movies & Music",
+    description: "Free movies, TV, music and live radio",
   },
 ];
 destinations.push(...extras);
@@ -394,6 +406,8 @@ function Customize({ p, update }) {
     <div class="grid">
       <div class="themes row wrap">
         <button onClick={()=>update({season:"Christmas",lights:true,accent:"#a7f3ce",background:"#081d20",scene:"Winter",effect:"Snow"})}>Christmas</button>
+        <button onClick={()=>update({season:"Winter",lights:true,accent:"#cfe9ff",background:"#071521",scene:"Winter",effect:"Blizzard"})}>Winter</button>
+        <button onClick={()=>update({season:"Christmas",lights:true,accent:"#ffd166",background:"#1a0f08",scene:"Winter",effect:"Snow",greeting:"Merry Christmas, LUNAR fam!"})}>Christmas Lights</button>
         {[
           ["Forest","#9affb3","#092619","Night","Particles"],
 ["Aurora","#78ffe3","#052039","Winter","Aurora"],
@@ -416,11 +430,12 @@ function Customize({ p, update }) {
         dock icons to reorder them.
       </small>
       {Object.entries({
-        season: ["Auto", "Off", "Christmas", "Halloween", "New Year", "Summer"],
+        season: ["Auto", "Off", "Christmas", "Winter", "Halloween", "New Year", "Summer"],
         effect: [
           "Auto",
           "Stars",
           "Snow",
+          "Blizzard",
           "Rain",
           "Particles",
           "Shooting",
@@ -560,7 +575,7 @@ function Main() {
     });
   }
   let [priv, privacy] = useState(false),
-    [page, go] = useState(
+    [sitePage, go] = useState(
       location.hash.startsWith("#game=")
         ? "Games"
         : location.hash.startsWith("#link=")
@@ -672,6 +687,7 @@ function Main() {
     Q("");
     if (!priv) prior.current = p;
     set(priv ? prior.current : { ...defaults });
+    desk.reset();
     privacy(!priv);
     go("Home");
   }
@@ -700,15 +716,72 @@ function Main() {
   }
   const [recheck, setRecheck] = useState(false);
   const [floating,float]=useState("");
-  const [minimized,minimize]=useState(false),[expanded,expand]=useState(false);
+  const [toast, setToast] = useState("");
+  const [party, setParty] = useState(false);
+  const eggBuf = useRef(""),
+    konami = useRef([]),
+    moonClicks = useRef(0),
+    toastTimer = useRef(null);
+  const desk=useDesk(sitePage), page=p.desktop?desk.active:sitePage;
+  function eggToast(text) {
+    setToast(text);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(""), 4200);
+  }
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = (e.target?.tagName || "").toUpperCase();
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^[a-z]$/i.test(e.key)) {
+        eggBuf.current = (eggBuf.current + e.key.toLowerCase()).slice(-24);
+        const buf = eggBuf.current;
+        if (buf.endsWith("snow")) {
+          update({ season: "Christmas", effect: "Snow", lights: true, scene: "Winter" });
+          eggToast("❄️ Snow mode unlocked — type 'santa' for a blizzard.");
+          eggBuf.current = "";
+        } else if (buf.endsWith("santa")) {
+          update({ season: "Christmas", effect: "Blizzard", lights: true, scene: "Winter" });
+          eggToast("🎅 Santa mode unlocked — full blizzard + lights!");
+          eggBuf.current = "";
+        } else if (buf.endsWith("party")) {
+          setParty(true);
+          update({ effect: "Fireworks", lights: true });
+          eggToast("🎉 Party mode on — type 'calm' to chill.");
+          eggBuf.current = "";
+        } else if (buf.endsWith("calm")) {
+          setParty(false);
+          eggToast("😌 Back to chill.");
+          eggBuf.current = "";
+        } else if (buf.endsWith("lunar")) {
+          eggToast("🌙 LUNAR egg: 12 relay fronts, 12+ verified proxies, 1,511 games.");
+          eggBuf.current = "";
+        }
+      }
+      const seq = [
+        "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown",
+        "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a",
+      ];
+      konami.current = [...konami.current, e.key].slice(-seq.length);
+      if (seq.every((key, index) => konami.current[index] === key)) {
+        konami.current = [];
+        update({ effect: "Fireworks", lights: true });
+        setParty(true);
+        eggToast("🌈 Konami code accepted — fireworks party!");
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => {
+      removeEventListener("keydown", onKey);
+      clearTimeout(toastTimer.current);
+    };
+  }, []);
   function nav(n, check = false) {
-    minimize(false);
-    if(n===page && minimized) {window.scrollTo(0,0);return;}
-    expand(false);
     setRecheck(check === true);
     setMenuOpen(false);
     setMenuQuery("");
     if (location.hash) history.replaceState({}, "", location.pathname);
+    if(p.desktop){desk.open(n); E(null);return;}
     if(n==="Pomodoro"){go("Apps");A("Pomodoro");return;}
     go(n);
     A(n === "Music" ? "Music" : "");
@@ -764,13 +837,13 @@ function Main() {
     season =
       p.season === "Auto"
         ? global ||
-          (m === 11 && d.getDate() < 31
+          (m === 11
             ? "Christmas"
             : m === 9
               ? "Halloween"
               : m >= 5 && m <= 7
                 ? "Summer"
-                : m === 11 || (m === 0 && d.getDate() < 5)
+                : m === 0 && d.getDate() < 6
                   ? "New Year"
                   : "Off")
         : p.season;
@@ -877,7 +950,7 @@ function Main() {
   }
   return (
     <div
-      class={"shell " + p.scene + (p.desktop?" desktop-mode":" website-mode")}
+      class={"shell " + p.scene + (p.desktop?" desktop-mode":" website-mode") + (party ? " party-mode" : "")}
       style={{
         "--r": p.radius + "px",
         "--panel": "rgba(20,20,20," + p.opacity / 100 + ")",
@@ -891,10 +964,56 @@ function Main() {
     >
       {p.wallpaper && <img alt="" class="wall" src={p.wallpaper} />}
       <Sky effect={effect} season={season} lights={p.lights} />
+      <aside class="app-sidebar" aria-label="Sidebar">
+        <button type="button" class="side-brand" onClick={() => nav("Home")}>
+          <img alt="" src="./moon.svg" width="26" />
+          <span>LUNAR</span>
+        </button>
+        <div class="side-section">Browse</div>
+        <div class="side-nav">
+          {["Home", "Games", "Movies & Music", "Apps", "Chat", "Browser"].map((name) => {
+            const item = destinations.find((d) => d.page === name);
+            return (
+              <button
+                type="button"
+                key={name}
+                class={"side-link" + (page === name ? " active" : "")}
+                onClick={() => nav(name)}
+              >
+                <I n={item?.icon || "Globe"} size={18} />
+                <span>{name}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div class="side-section">Tools</div>
+        <div class="side-nav">
+          {["Proxy", "Bypass", "Game tools", "Network", "Community", "Customize"].map((name) => {
+            const item = destinations.find((d) => d.page === name);
+            return (
+              <button
+                type="button"
+                key={name}
+                class={"side-link" + (page === name ? " active" : "")}
+                onClick={() => nav(name)}
+              >
+                <I n={item?.icon || "Globe"} size={18} />
+                <span>{name === "Proxy" ? "Proxy Forge" : name}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div class="side-foot">
+          <button type="button" onClick={() => full()} title="Fullscreen">
+            <I n="Maximize" size={15} /> Fullscreen
+          </button>
+          <small>{net.active?.name || "Relay ready"}</small>
+        </div>
+      </aside>
       <header>
         <button class="mode-switch" role="switch" aria-label="Desktop mode" aria-checked={!!p.desktop}
           title={p.desktop?"Switch to website":"Switch to desktop OS"}
-          onClick={()=>{minimize(false);expand(false);update({desktop:!p.desktop})}}>
+          onClick={()=>{desk.reset();go("Home");update({desktop:!p.desktop})}}>
           <span>Site</span><span>OS</span>
         </button>
         <button class="brand" onClick={() => nav("Home")}>
@@ -958,15 +1077,23 @@ function Main() {
         </button>
       </header>
       {announcement && <center>{announcement}</center>}
-      {(home || minimized) && (
-        <main style={{ zoom: p.scale / 100 }}>
-          {p.desktop && <div class="desktop-icons">
-            {["Dashboard","Games","Browser","Apps","Chat","Music","Markets","Entertainment","Bypass","Game tools","Network","Community","Screen mirror","Site links","Feature requests","Customize"].map(n=>{
-              const item=destinations.find(d=>d.page===n);
-              return <button key={n} onClick={()=>nav(n)}><I n={item.icon} size={25}/>{n}</button>
-            })}
-          </div>}
-          <div class="identity" style={{ width: p.size }}>
+      {p.desktop && <Desk {...{I,nav,destinations}}/>}
+      {!p.desktop && home && (
+        <main class={p.desktop ? "home-os" : "home-browser-mode"} style={{ zoom: p.scale / 100 }}>
+          <div
+            class="identity"
+            style={{ width: p.size }}
+            title="Easter egg: click the moon a few times"
+            onClick={() => {
+              moonClicks.current++;
+              if (moonClicks.current >= 5) {
+                moonClicks.current = 0;
+                update({ season: "Christmas", effect: "Snow", lights: true, scene: "Winter" });
+                setParty(false);
+                eggToast("🌙 Moon egg! Snow + holiday lights turned on.");
+              }
+            }}
+          >
             {p.logo ? (
               <img alt="Logo" width="100%" src={p.logo} />
             ) : (
@@ -1007,30 +1134,25 @@ function Main() {
               </button>
             </div>
           )}
-          {p.desktop && <Dashboard compact {...{p,update,nav}}/>}
+
+          {!p.desktop && (
+            <div class="home-browser-panel">
+              <div class="home-browser-head">
+                <b>LUNAR Browser</b>
+                <small>Home is your proxied browser — type any URL below. Everything routes through the relay pool.</small>
+              </div>
+              <Suspense fallback={<p class="skeleton">Loading browser…</p>}>
+                <Browser go={nav} />
+              </Suspense>
+            </div>
+          )}
           {!p.desktop && <div class="site-features">{extras.map(item=>
             <button key={item.page} onClick={()=>nav(item.page)}><I n={item.icon} size={19}/><b>{item.title}</b><small>{item.description}</small></button>)}</div>}
         </main>
       )}
-      {page !== "Home" && (
-        <section hidden={minimized}
-          class={
-            (expanded?"wide-window ":"") +
-            (page === "Customize" ? "drawer " : "") +
-            (page === "Chat" ? "chat-section" : "")
-          }
-          style={{ zoom: p.scale / 100 }}
-        >
-          <div class="row">
-            <h2>{page === "Proxy" ? "Proxy Forge" : page}</h2>
-            {p.desktop && page!=="Customize" && <>
-              {page!=="Screen mirror" && <button title="Minimize" onClick={()=>minimize(true)}>−</button>}
-              <button title={expanded?"Restore window":"Maximize window"} onClick={()=>expand(!expanded)}><I n="Maximize" size={16}/></button>
-            </>}
-            <button title="Close" onClick={() => nav("Home")}>
-              <I n="X" />
-            </button>
-          </div>
+      {(p.desktop?desk.windows:home && page==="Home"?[]:[{name:page}]).map(win=>{
+        const page=win.name;
+        return <Frame key={page} {...{win,desk,I,nav,p}}>
           {page==="Screen mirror" && <><Mirror/><Cast/></>}
           {page==="Dashboard" && <Dashboard {...{p,update,nav}}/>}
           {page==="Entertainment" && <Entertainment/>}
@@ -1194,7 +1316,9 @@ function Main() {
               </p>
             }
           >
-            {["Apps", "Music"].includes(page) && (
+            {p.desktop && (page==="Apps" || tools.includes(page)) ? (
+              <Apps {...{p,update,priv}} app={page==="Apps"?"":page} A={name=>nav(name||"Apps")}/>
+            ) : ["Apps", "Music"].includes(page) && (
               <Apps {...{ p, update, app, A, priv }} />
             )}
             {["Games", "Favorites"].includes(page) && (
@@ -1212,6 +1336,7 @@ function Main() {
             {page === "Game tools" && <GameTools />}
             {page === "Network" && <Network go={nav} />}
             {page === "Community" && <Servers go={nav} p={p} />}
+            {page === "Movies & Music" && <Media />}
           </Suspense>
           {[
             "Preview",
@@ -1229,24 +1354,19 @@ function Main() {
               <a href="./status.html">Status & administration ↗</a>
             </footer>
           )}
-        </section>
-      )}
-      {p.desktop && <div class="float-tools">{["Dashboard","Markets","Music"].map(n=><button title={"Float "+n} onClick={()=>float(floating===n?"":n)}><I n={n==="Dashboard"?"Calendar":n==="Markets"?"Star":"Music"}/></button>)}</div>}
-      {p.desktop && floating && <div class="floating-panel" key={floating}>
-        <div class="row" onPointerDown={e=>{if(e.target.closest("button"))return;const bar=e.currentTarget,box=bar.parentNode,r=box.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;bar.setPointerCapture(e.pointerId);bar.onpointermove=m=>{if(!bar.hasPointerCapture(m.pointerId))return;box.style.left=Math.max(0,Math.min(innerWidth-box.offsetWidth,m.clientX-dx))+"px";box.style.top=Math.max(0,Math.min(innerHeight-60,m.clientY-dy))+"px"}}}><b>{floating}</b><button onClick={()=>float("")}>Close panel</button></div>
-        {floating==="Dashboard"?<Dashboard {...{p,update,nav}}/>:floating==="Markets"?<Markets/>:<Suspense fallback="Loading?"><Apps app="Music" A={()=>float("")} {...{p,update,priv}}/></Suspense>}
-      </div>}
+        </Frame>
+      })}
+      {toast && <div class="egg-toast" role="status">{toast}</div>}
       <nav class={p.position + (p.autoHide ? " auto" : "")}>
-        {minimized && !p.dock.includes(page) && <button title={"Resume "+page} aria-label={"Resume "+page} onClick={()=>minimize(false)}><I n="Maximize"/></button>}
-        {(p.desktop?p.dock:["Home","Games","Browser","Apps","Chat","Favorites","Customize","Proxy","Search"]).map((n, i) => (
+        {(p.desktop?[...new Set([...p.dock,...desk.windows.map(w=>w.name)])]:["Home","Games","Browser","Apps","Chat","Favorites","Customize","Proxy","Search"]).map((n, i) => (
           <button
             aria-label={n}
             data-label={n}
-            class={page === n ? "selected" : ""}
-            {...(p.desktop?draggable(p.dock, i, (dock) => update({ dock })): {})}
-            onClick={() => nav(n)}
+            title={n} class={page===n?"selected":desk.windows.some(w=>w.name===n)?"running":""}
+            {...(p.desktop && i<p.dock.length?draggable(p.dock, i, (dock) => update({ dock })): {})}
+            onClick={() => p.desktop && page===n ? desk.hide(n) : nav(n)}
           >
-            <I n={n} size={22} />
+            <I n={glyph(n,destinations)} size={22} />
             <span class="dock-label" aria-hidden="true">
               {n}
             </span>
