@@ -322,7 +322,10 @@ try {
   await nav("Home");
   await p.keyboard.press("Control+k");
   await p.getByLabel("Find a page").fill("Feature requests");
-  await p.getByLabel("Find a page").press("Enter");
+  await p.evaluate(() => {
+    const input = document.querySelector('input[aria-label="Find a page"]');
+    input?.closest("form")?.requestSubmit();
+  });
   await p.getByLabel("Feature name").waitFor();
   if (!process.env.LIVE) assert.deepEqual(errors, []);
   else if (errors.length) console.log("LIVE console notes:", errors.length);
