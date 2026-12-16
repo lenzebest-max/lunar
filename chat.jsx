@@ -77,12 +77,7 @@ const CHANNELS = [
   },
 ];
 const CATEGORIES = ["Information", "Community", "Creative", "Help & Tech"];
-const PRESENCE = [
-  { name: "Luna", role: "Owner", status: "online", bot: true },
-  { name: "Orbit", role: "Moderator", status: "online" },
-  { name: "Nova", role: "Relay ops", status: "idle" },
-  { name: "Echo", role: "Artist", status: "dnd" },
-];
+const PRESENCE = [];
 
 function seedMessages() {
   const now = Date.now();
@@ -90,14 +85,14 @@ function seedMessages() {
     general: [
       {
         id: "seed-1",
-        author: "Luna",
+        author: "LUNAR",
         color: COLORS[0],
         text: "Welcome to **LUNAR Chat**! Messages sync across open LUNAR tabs. Try `**bold**`, `*italic*`, `code`, @mentions and reactions.",
         time: now - 1000 * 60 * 14,
       },
       {
         id: "seed-2",
-        author: "Orbit",
+        author: "LUNAR",
         color: COLORS[1],
         text: "Tip: press **Ctrl+K** to jump anywhere. Try typing `snow` or `santa` on the home page for winter easter eggs. ❄️",
         time: now - 1000 * 60 * 9,
@@ -106,7 +101,7 @@ function seedMessages() {
     games: [
       {
         id: "seed-3",
-        author: "Luna",
+        author: "LUNAR",
         color: COLORS[0],
         text: "Over 1,500 games live in the library. Use **Play embedded** or open them in an `about:blank` tab. 🎮",
         time: now - 1000 * 60 * 22,
@@ -115,7 +110,7 @@ function seedMessages() {
     music: [
       {
         id: "seed-6",
-        author: "Nova",
+        author: "LUNAR",
         color: COLORS[3],
         text: "Open **Movies & Music** for free films, live concerts and radio — no Spotify or Apple account needed. 🎧",
         time: now - 1000 * 60 * 31,
@@ -124,7 +119,7 @@ function seedMessages() {
     proxies: [
       {
         id: "seed-4",
-        author: "Luna",
+        author: "LUNAR",
         color: COLORS[0],
         text: "Proxy Forge is 100% free. Press **Generate 12 working proxies** to get verified links on 12 `geography-notes.top` hosts.",
         time: now - 1000 * 60 * 18,
@@ -133,7 +128,7 @@ function seedMessages() {
     help: [
       {
         id: "seed-5",
-        author: "Luna",
+        author: "LUNAR",
         color: COLORS[0],
         text: "Need a hand? Ask here. Tip: **Escape** goes home and **Ctrl+K** opens navigation.",
         time: now - 1000 * 60 * 30,
@@ -419,12 +414,19 @@ export default function Chat() {
   // Keep signed-in channels in sync across browsers/devices.
   useEffect(() => {
     if (!cloud.online || !auth?.token || !cloud.base) return;
-    pullMessages(cloud.base, auth.token, active.id);
-    const timer = setInterval(() => {
+    const pull = () => {
       if (document.visibilityState === "visible")
         pullMessages(cloud.base, auth.token, active.id);
-    }, 2500);
-    return () => clearInterval(timer);
+    };
+    pullMessages(cloud.base, auth.token, active.id);
+    const timer = setInterval(pull, 1200);
+    window.addEventListener("focus", pull);
+    document.addEventListener("visibilitychange", pull);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", pull);
+      document.removeEventListener("visibilitychange", pull);
+    };
   }, [cloud.online, cloud.base, auth?.token, active.id]);
 
   useEffect(() => {
@@ -643,38 +645,18 @@ export default function Chat() {
         <button
           type="button"
           class="chat-server active"
-          title="LUNAR Hub"
-          aria-label="LUNAR Hub"
+          title="LUNAR Server"
+          aria-label="LUNAR Server"
           onClick={() => setChannel("general")}
         >
           <I n="Chat" size={22} />
-        </button>
-        <span class="chat-server-sep" />
-        {PRESENCE.slice(0, 3).map((member, index) => (
-          <button
-            type="button"
-            class="chat-server"
-            title={member.name + "'s study group"}
-            onClick={() => setChannel(index === 0 ? "general" : index === 1 ? "games" : "music")}
-          >
-            <i>{member.name[0]}</i>
-            <span class="presence-dot online" />
-          </button>
-        ))}
-        <button
-          type="button"
-          class="chat-server add"
-          title="Add a server (decorative)"
-          onClick={() => window.alert("LUNAR Hub is local. Open a second tab to chat live across tabs.")}
-        >
-          <I n="Plus" size={18} />
         </button>
       </div>
 
       <div class="chat-sidebar">
         <button type="button" class="chat-server-head" onClick={() => setChannel("general")}>
           <div>
-            <b>LUNAR Hub</b>
+            <b>LUNAR Server</b>
             <small>
               {cloud.online
                 ? "Signed in - synced live"
@@ -787,7 +769,7 @@ export default function Chat() {
               This is the start of the #{active.name} channel. {active.topic}.{" "}
               {cloud.online
                 ? "Messages sync live for everyone signed in."
-                : "Messages sync live across open LUNAR tabs."}
+                : "Messages sync live across LUNAR Server."}
             </p>
           </div>
           {visibleMessages.map((message, index) => {
@@ -958,15 +940,10 @@ export default function Chat() {
               </div>
             </button>
           ))}
-          <div class="chat-member-group">Offline — 1</div>
-          <div class="chat-member offline">
-            <span class="chat-avatar small" style={{ background: "#555" }}>?</span>
-            <div><b>Guest</b><small>Offline</small></div>
-          </div>
-          <small class="chat-tip">
+                    <small class="chat-tip">
             {cloud.online
               ? "Signed in — messages sync live with every device on this account. Click a member to mention them."
-              : "Chat is stored on this device and syncs across open LUNAR tabs. Click a member to mention them."}
+              : "Sign in to sync live across every device on LUNAR Server."}
           </small>
         </div>
       )}

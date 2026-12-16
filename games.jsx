@@ -106,14 +106,66 @@ export default function Games({ page, p, update, hidden }) {
     [embedUrl, setEmbedUrl] = useState(""),
     [embedHtml, setEmbedHtml] = useState(""),
     [embedLoading, setEmbedLoading] = useState(false),
+    [embedFallbacks, setEmbedFallbacks] = useState([]),
     autoEmbed = useRef(""),
+    relayTries = useRef(0),
     box = useRef();
   useEffect(() => {
     setEmbedUrl("");
     setEmbedHtml("");
+    setEmbedFallbacks([]);
     setLaunchMsg("");
     setEmbedLoading(false);
+    relayTries.current = 0;
   }, [id]);
+  function switchEmbedFallback() {
+    if (!embedFallbacks || embedFallbacks.length < 2 || !embedUrl) return false;
+    const index = embedFallbacks.indexOf(embedUrl);
+    const next =
+      embedFallbacks[(index + 1 + embedFallbacks.length) % embedFallbacks.length];
+    if (!next || next === embedUrl) return false;
+    setEmbedUrl(next);
+    setLaunchMsg("Relay was slow or blocked — switching to another cloak relay…");
+    return true;
+  }
+  // If the chosen front is blocked/offline on this network, automatically
+  // rotate to the next working cloaked relay instead of showing an offline game.
+  useEffect(() => {
+    if (!embedUrl || embedHtml || !embedFallbacks || embedFallbacks.length < 2) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    fetch(embedUrl, {
+      method: "GET",
+      headers: { Range: "bytes=0-64" },
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((response) => {
+        try {
+          response.body?.cancel?.();
+        } catch {}
+        clearTimeout(timer);
+        if (cancelled) return;
+        if ((response.status >= 500 || response.status === 429 || response.status === 403) && relayTries.current < 6) {
+          relayTries.current++;
+          switchEmbedFallback();
+        }
+      })
+      .catch(() => {
+        clearTimeout(timer);
+        if (cancelled) return;
+        if (relayTries.current < 6) {
+          relayTries.current++;
+          switchEmbedFallback();
+        }
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [embedUrl, embedHtml, embedFallbacks]);
   useEffect(() => {
     if (!embedHtml || !embedUrl) return;
     const timer = setTimeout(() => {
@@ -202,6 +254,8 @@ export default function Games({ page, p, update, hidden }) {
     setEmbedLoading(true);
     setEmbedHtml("");
     setEmbedUrl("");
+    setEmbedFallbacks([]);
+    relayTries.current = 0;
     try {
       let result;
       try {
@@ -211,6 +265,7 @@ export default function Games({ page, p, update, hidden }) {
         result = { html: "", url: fallback.url };
       }
       setEmbedUrl(result.url);
+      setEmbedFallbacks(result.fallbacks || []);
       setEmbedHtml(result.html || "");
       setLaunchMsg(
         result.html
@@ -491,7 +546,10 @@ export default function Games({ page, p, update, hidden }) {
                 referrerpolicy="no-referrer"
                 allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone"
                 allowFullScreen
-                onError={() => setLaunchMsg("The embedded frame could not load. Try about:blank tab instead.")}
+                onError={() => {
+                  if (!switchEmbedFallback())
+                    setLaunchMsg("The embedded frame could not load. Try about:blank tab instead.");
+                }}
               />
             </div>
           )}

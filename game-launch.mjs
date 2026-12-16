@@ -37,6 +37,14 @@ const GAME_RELAY_ORDER = [
   "front-guide9m",
   "front-class4x",
   "front-revision2k",
+  "front-hub7m",
+  "front-desk3k",
+  "front-lib4x",
+  "front-hub2m",
+  "front-desk6k",
+  "front-notes5x",
+  "front-class2m",
+  "front-lab9k",
   "relay-geo",
   "relay-geo-hex",
   "api-geo",
@@ -229,10 +237,27 @@ export async function resolveWorkingGameHtml(game, entry) {
     return { html: "", url, target: game.url, origin: new URL(url).origin, srcOnly: true };
   }
   const resolved = await resolveWorkingGameUrl(game, entry);
-  const pathUrl = pathRelayEntry(resolved.url, resolved.target) || resolved.url;
+  // Build a full set of cloaked path URLs on every front, then start on a
+  // rotating host so one blocked/offline front never blocks the game library.
+  const entries = [];
+  for (const relay of gameRelays()) {
+    try {
+      if (!new URL(relay.base).hostname.endsWith("geography-notes.top")) continue;
+      const candidate = pathRelayEntry(relay, resolved.target);
+      if (candidate && !entries.includes(candidate)) entries.push(candidate);
+    } catch {}
+  }
+  const primary = pathRelayEntry(resolved.url, resolved.target) || resolved.url;
+  if (primary && !entries.includes(primary)) entries.unshift(primary);
+  if (entries.length > 1) {
+    const start = Math.floor(Math.random() * entries.length);
+    entries.splice(0, entries.length, ...entries.slice(start).concat(entries.slice(0, start)));
+  }
+  const pathUrl = entries[0] || primary;
   return {
     html: "",
     url: pathUrl,
+    fallbacks: entries.length ? entries : [pathUrl],
     target: resolved.target,
     origin: new URL(pathUrl).origin,
     srcOnly: true,

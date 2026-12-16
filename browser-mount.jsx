@@ -1,6 +1,9 @@
 import { h, render } from "preact";
 import Browser from "./browser";
 import "./browser-home.css";
+import { initUnveil } from "./unveil.js";
+
+initUnveil();
 
 // Mounts the embedded proxy browser into the website-mode Home start page.
 // It stays collapsed (just logo + search + centered shortcuts) until opened

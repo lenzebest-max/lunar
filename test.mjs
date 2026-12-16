@@ -297,9 +297,9 @@ try {
   let link2 = await p.getByLabel("Generated proxy link").inputValue();
   assert.notEqual(link2, link1);
   assert.equal(await p.locator(".proxy-url-bar").count(), 1);
-  await p.getByRole("button", { name: /Generate 24 working proxies/ }).click();
-  await p.locator(".proxy-batch").waitFor({ timeout: 45000 });
-  assert((await p.locator(".proxy-batch .proxy-url-bar").count()) >= 24, "at least 24 verified proxies are generated");
+  await p.getByRole("button", { name: /Generate 32 working proxies/ }).click();
+  await p.locator(".proxy-batch").waitFor({ timeout: 60000 });
+  assert((await p.locator(".proxy-batch .proxy-url-bar").count()) >= 32, "at least 32 verified proxies are generated");
   assert.match(
     await p.getByRole("button", { name: /Download proxies \.txt/ }).getAttribute("title"),
     /plain text/i,

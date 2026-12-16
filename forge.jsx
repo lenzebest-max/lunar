@@ -167,8 +167,8 @@ export default function Forge({ go, recheck }) {
   }
 
   // Probes the built-in pool in parallel and returns a full set of working
-  // proxies (default 24), fastest first. Each link is usable for any site.
-  async function generateMany(goal = 24) {
+  // proxies (default 32), fastest first. Each link is usable for any site.
+  async function generateMany(goal = 32) {
     if (batchBusy.current || busy.current || generating) return;
     let destination = safe(String(target).trim());
     if (!destination) {
@@ -518,10 +518,10 @@ export default function Forge({ go, recheck }) {
         <button
           type="button"
           class="generate-btn"
-          onClick={() => generateMany(24)}
+          onClick={() => generateMany(32)}
           disabled={generating || batchRunning}
         >
-          {batchRunning ? "Checking proxies…" : "Generate 24 working proxies"}
+          {batchRunning ? "Checking proxies…" : "Generate 32 working proxies"}
         </button>
         {batch.length > 0 && (
           <button

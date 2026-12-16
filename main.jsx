@@ -226,6 +226,7 @@ const extras = [
   {page:"Screen mirror",icon:"Maximize",title:"Screen mirror",description:"Preview a screen, window or tab locally"},
   {page:"Site links",icon:"Link",title:"Site links",description:"Copy Lunar addresses"},
   {page:"Feature requests",icon:"Discord",title:"Feature requests",description:"Suggest an idea or review public issues"},
+  {page:"Credits",icon:"Heart",title:"Credits",description:"Made by Tommy"},
 ];
 const destinations = [
   {
@@ -1109,7 +1110,7 @@ function Main() {
         </div>
         <div class="side-section">Tools</div>
         <div class="side-nav">
-          {["Proxy", "Bypass", "Game tools", "Network", "Community", "Customize"].map((name) => {
+          {["Proxy", "Bypass", "Game tools", "Network", "Community", "Customize", "Credits"].map((name) => {
             const item = destinations.find((d) => d.page === name);
             return (
               <button
@@ -1124,7 +1125,7 @@ function Main() {
             );
           })}
         </div>
-        <div class="side-foot">{controls}<ClockView p={p} update={update}/></div>
+        <div class="side-foot">{controls}<ClockView p={p} update={update}/><small class="credits-foot">Credits · Made by Tommy</small></div>
       </aside>
 
       {announcement && <center>{announcement}</center>}
@@ -1203,6 +1204,12 @@ function Main() {
           {page==="Markets" && <Markets/>}
           {page==="Site links" && <Links/>}
           {page==="Feature requests" && <Requests repo={repo}/>}
+          {page==="Credits" && (
+            <div class="credits-page">
+              <h2>Credits</h2>
+              <p>Made by Tommy</p>
+            </div>
+          )}
           {page === "Customize" && <Customize {...{ p, update }} />}
           {page === "Search" && (
             <>
