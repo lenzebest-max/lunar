@@ -2,6 +2,86 @@
   "updated": "2026-12-15",
   "servers": [
     {
+      "id": "official-front-revision-desk-7k",
+      "name": "Study CDN - Revision",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://revision-desk-7k.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://revision-desk-7k.geography-notes.top/",
+      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-front-class-hub-9x",
+      "name": "Study CDN - Class Hub",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://class-hub-9x.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://class-hub-9x.geography-notes.top/",
+      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-front-geo-guide-2m",
+      "name": "Study CDN - Guide",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://geo-guide-2m.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://geo-guide-2m.geography-notes.top/",
+      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-front-notes-pad-6k",
+      "name": "Study CDN - Pad",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://notes-pad-6k.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://notes-pad-6k.geography-notes.top/",
+      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
+      "id": "official-front-study-lab-4x",
+      "name": "Study CDN - Lab",
+      "kind": "relay",
+      "region": "Global",
+      "url": "https://study-lab-4x.geography-notes.top/assets/app.js?b64={b64}",
+      "health": "https://study-lab-4x.geography-notes.top/",
+      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "tags": [
+        "official",
+        "front",
+        "cloaked"
+      ],
+      "owner": "LUNAR",
+      "official": true
+    },
+    {
       "id": "official-api-geo",
       "name": "Study Relay - API",
       "kind": "relay",

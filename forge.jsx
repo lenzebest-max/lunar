@@ -78,12 +78,15 @@ export default function Forge({ go, recheck }) {
     [mirrorLinks, setMirrorLinks] = useState(""),
     [mirrorMessage, setMirrorMessage] = useState(""),
     [generating, setGenerating] = useState(false),
+    [batchRunning, setBatchRunning] = useState(false),
+    [batch, setBatch] = useState([]),
     [progress, setProgress] = useState({ done: 0, total: 0 }),
     [current, setCurrent] = useState(null),
     [result, setResult] = useState(null),
     [message, setMessage] = useState(""),
     [net, setNet] = useState(() => status()),
     busy = useRef(false),
+    batchBusy = useRef(false),
     cursor = useRef(0);
   let relayCount = parseBases(bases).length,
     percent = progress.total
@@ -124,11 +127,153 @@ export default function Forge({ go, recheck }) {
   function generationRelays() {
     let defaults = defaultRelays(),
       byBase = new Map(defaults.map((relay) => [relay.base, relay])),
+      order = new Map(defaults.map((relay, index) => [relay.base, index])),
       parsed = parseBases(bases);
     if (!parsed.length) parsed = defaults;
     return parsed
       .map((relay) => byBase.get(relay.base) || relay)
-      .filter((relay) => relay.kind === "rewrite" || relay.kind === "reader");
+      .filter((relay) => relay.kind === "rewrite" || relay.kind === "reader")
+      .sort(
+        (a, b) =>
+          (a.kind === "rewrite" ? 0 : 1) - (b.kind === "rewrite" ? 0 : 1) ||
+          (order.get(a.base) ?? 9999) - (order.get(b.base) ?? 9999),
+      );
+  }
+
+  function activateGenerated(candidate, probed) {
+    let source = generationRelays().find(
+      (relay) => relay.base === candidate.base,
+    ) || {
+      name: candidate.relay,
+      base: candidate.base,
+      kind: candidate.kind,
+      json: candidate.json,
+    };
+    let active = activateRelay({
+      ...source,
+      ms: probed?.ms || 0,
+      fresh: true,
+    });
+    return active?.name || candidate.relay;
+  }
+
+  // Probes the built-in pool in parallel and returns a full set of working
+  // proxies (default 12), fastest first. Each link is usable for any site.
+  async function generateMany(goal = 12) {
+    if (batchBusy.current || busy.current || generating) return;
+    let destination = safe(String(target).trim());
+    if (!destination) {
+      setMessage("Enter a valid HTTP or HTTPS website URL first.");
+      return;
+    }
+    let list = forgeCandidates({
+      relays: generationRelays(),
+      target: destination,
+      limit: 400,
+    });
+    if (!list.length) {
+      setMessage("Add at least one relay base in Advanced.");
+      return;
+    }
+    batchBusy.current = true;
+    setBatchRunning(true);
+    setGenerating(true);
+    setResult(null);
+    setCurrent(null);
+    setBatch([]);
+    let total = list.length,
+      done = 0,
+      next = 0,
+      found = [],
+      seenRelay = new Set();
+    setProgress({ done: 0, total });
+    setMessage("Checking up to " + total + " proxy candidates for " + goal + " working links…");
+    async function worker() {
+      while (next < total && found.length < goal) {
+        let index = next++;
+        let candidate = list[index];
+        let key = candidate.relayId || candidate.base;
+        try {
+          key = new URL(candidate.base.replace(/\{[^}]+\}/g, "x")).hostname;
+        } catch {}
+        if (seenRelay.has(key)) continue;
+        seenRelay.add(key);
+        setCurrent({ name: candidate.relay, url: candidate.url });
+        let probed = await probeCandidate(candidate, { timeout: 6000 });
+        done++;
+        setProgress({ done, total });
+        if (probed.ok) found.push({ candidate, probed });
+        if (found.length >= goal) break;
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(6, total) }, () => worker()),
+    );
+    let verified = found
+      .sort((a, b) => (a.probed.ms || 99999) - (b.probed.ms || 99999))
+      .slice(0, goal)
+      .map(({ candidate, probed }) => ({
+        name: candidate.relay,
+        relayId: candidate.relayId,
+        base: candidate.base,
+        kind: candidate.kind,
+        json: candidate.json,
+        url: candidate.url,
+        target: destination,
+        ms: probed.ms || 0,
+      }));
+    setCurrent(null);
+    setGenerating(false);
+    setBatchRunning(false);
+    batchBusy.current = false;
+    if (!verified.length) {
+      setMessage(
+        "No relay responded for that target. Check the URL or add a custom relay in Advanced.",
+      );
+      return;
+    }
+    setBatch(verified);
+    let top = verified[0];
+    let activeName = activateGenerated(
+      { relay: top.name, relayId: top.relayId, base: top.base, kind: top.kind, json: top.json },
+      { ms: top.ms },
+    );
+    setResult({
+      url: top.url,
+      name: top.name,
+      target: destination,
+      ms: top.ms,
+      active: activeName,
+    });
+    setProgress({ done: goal, total: verified.length });
+    setMessage(
+      "Ready — " +
+        verified.length +
+        " working proxies generated and verified. Fastest: " +
+        top.name +
+        (top.ms ? " — " + top.ms + " ms" : "") +
+        " — active for all proxying.",
+    );
+  }
+
+  function useBatchProxy(item) {
+    let activeName = activateGenerated(
+      { relay: item.name, relayId: item.relayId, base: item.base, kind: item.kind, json: item.json },
+      { ms: item.ms },
+    );
+    setResult({
+      url: item.url,
+      name: item.name,
+      target: item.target,
+      ms: item.ms,
+      active: activeName,
+    });
+    setMessage(
+      "Proxy ready — " +
+        item.name +
+        (item.ms ? " — " + item.ms + " ms" : "") +
+        " — active for all proxying.",
+    );
   }
 
   // Generate exactly one proxy at a time. Candidates are probed sequentially,
@@ -164,7 +309,7 @@ export default function Forge({ go, recheck }) {
       setCurrent({ name: candidate.relay, url: candidate.url });
       setProgress({ done: step, total });
       setMessage("Testing proxy " + (step + 1) + " of " + total + "…");
-      let probed = await probeCandidate(candidate, { timeout: 8000 });
+      let probed = await probeCandidate(candidate, { timeout: 6000 });
       if (probed.ok) {
         cursor.current = at + 1;
         found = { candidate, probed };
@@ -342,6 +487,14 @@ export default function Forge({ go, recheck }) {
         >
           {generating ? "Generating…" : "Generate"}
         </button>
+        <button
+          type="button"
+          class="generate-btn"
+          onClick={() => generateMany(12)}
+          disabled={generating || batchRunning}
+        >
+          {batchRunning ? "Checking proxies…" : "Generate 12 working proxies"}
+        </button>
         <div
           class="proxy-progress"
           role="progressbar"
@@ -418,6 +571,38 @@ export default function Forge({ go, recheck }) {
               Open browser
             </button>
           </div>
+        </div>
+      )}
+
+      {batch.length > 0 && (
+        <div class="proxy-result proxy-batch">
+          <div class="proxy-result-head">
+            <b>{batch.length} verified proxies ready</b>
+            <span class="proxy-speed">fastest first — use any of them</span>
+          </div>
+          {batch.map((item, index) => (
+            <div class="proxy-url-bar" key={item.url + index}>
+              <span class="proxy-dot ok" />
+              <input
+                aria-label={"Generated proxy link " + (index + 1)}
+                readOnly
+                value={item.url}
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <button type="button" onClick={() => useBatchProxy(item)}>
+                {result?.url === item.url ? "In use" : "Use"}
+              </button>
+              <button type="button" onClick={() => copy(item.url, "proxy link " + (index + 1))}>
+                Copy
+              </button>
+              <button
+                type="button"
+                onClick={() => window.open(item.url, "_blank", "noopener,noreferrer")}
+              >
+                Open ↗
+              </button>
+            </div>
+          ))}
         </div>
       )}
 

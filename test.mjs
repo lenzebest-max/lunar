@@ -199,10 +199,18 @@ try {
   await click("Basket Random");
   await p.getByRole("button", { name: /Favorite$/ }).click();
   const firstPopupPromise = p.context().waitForEvent("page");
-  await p.getByRole("button", { name: /Play directly/ }).click();
+  await p.getByRole("button", { name: /Play in about:blank tab/ }).click();
   const firstPopup = await firstPopupPromise;
-  await firstPopup.waitForURL(/geography-notes\.top/, { timeout: 25000 });
-  assert.equal(await firstPopup.locator("iframe").count(), 0, "game tab is not a website wrapper");
+  await firstPopup.waitForFunction(
+    () => {
+      const frame = document.querySelector("iframe");
+      return frame && /geography-notes\.top/.test(frame.src);
+    },
+    null,
+    { timeout: 25000 },
+  );
+  assert.equal(new URL(firstPopup.url()).protocol, "about:", "game opens in an about:blank tab");
+  assert.equal(await firstPopup.locator("body > iframe").count(), 1, "about:blank tab contains only the game frame");
   await firstPopup.close();
   await shot("play");
   await nav("Favorites");
@@ -215,7 +223,7 @@ try {
   const tabsBeforeGame = p.context().pages().length;
   await click("Basket Random");
   const secondPopupPromise = p.context().waitForEvent("page");
-  await p.getByRole("button", { name: /Play directly/ }).click();
+  await p.getByRole("button", { name: /Open direct tab/ }).click();
   const secondPopup = await secondPopupPromise;
   await secondPopup.waitForURL(/geography-notes\.top/, { timeout: 25000 });
   await secondPopup.close();
@@ -262,6 +270,9 @@ try {
   let link2 = await p.getByLabel("Generated proxy link").inputValue();
   assert.notEqual(link2, link1);
   assert.equal(await p.locator(".proxy-url-bar").count(), 1);
+  await p.getByRole("button", { name: /Generate 12 working proxies/ }).click();
+  await p.locator(".proxy-batch").waitFor({ timeout: 30000 });
+  assert((await p.locator(".proxy-batch .proxy-url-bar").count()) >= 12, "at least 12 verified proxies are generated");
   await p.locator(".forge-advanced summary").click();
   assert.match(
     await p.getByLabel("Relay bases").inputValue(),

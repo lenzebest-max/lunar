@@ -12,6 +12,11 @@ export const API_BASES = [
 ].filter((value, index, list) => value && list.indexOf(value) === index);
 
 const GAME_RELAY_ORDER = [
+  "front-lab4x",
+  "front-pad6k",
+  "front-guide2m",
+  "front-hub9x",
+  "front-revision7k",
   "front-study7k",
   "front-notes3x",
   "front-geo8m",
@@ -103,10 +108,32 @@ async function probeRelayUrl(url, timeout = 9000) {
   }
 }
 
+function mountBlankGameTab(tab, game, url) {
+  const title = game?.name || "Game";
+  const doc = tab.document;
+  doc.title = title;
+  doc.documentElement.style.height = "100%";
+  doc.body.style.cssText = "margin:0;height:100%;background:#07070b;overflow:hidden";
+  doc.body.textContent = "";
+  const frame = doc.createElement("iframe");
+  frame.title = title;
+  frame.src = url;
+  frame.setAttribute("allow", "fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone");
+  frame.setAttribute("allowfullscreen", "");
+  frame.setAttribute("referrerpolicy", "no-referrer");
+  frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#000";
+  doc.body.appendChild(frame);
+  try {
+    tab.opener = null;
+  } catch {}
+}
+
 // Opens a blank tab synchronously (so popup blockers allow it), resolves the
-// true playable build, probes relays until one answers, and navigates the tab
-// straight to the working relayed game.
-export async function launchGameDirect(game, entry) {
+// true playable build, probes relays until one answers, then either mounts
+// ONLY the game inside that about:blank tab (mode "blank") or navigates the
+// tab directly to the working relayed build (mode "tab").
+export async function launchGameDirect(game, entry, options = {}) {
+  const mode = options.mode === "tab" ? "tab" : "blank";
   let tab = null;
   try {
     tab = window.open("about:blank", "_blank");
@@ -140,16 +167,26 @@ export async function launchGameDirect(game, entry) {
   if (!chosen) chosen = candidates[0];
 
   if (tab && !tab.closed) {
-    try {
-      tab.location.replace(chosen);
-    } catch {
+    if (mode === "blank") {
       try {
-        tab.location.href = chosen;
-      } catch {}
+        mountBlankGameTab(tab, game, chosen);
+      } catch {
+        try {
+          tab.location.replace(chosen);
+        } catch {}
+      }
+    } else {
+      try {
+        tab.location.replace(chosen);
+      } catch {
+        try {
+          tab.location.href = chosen;
+        } catch {}
+      }
     }
   } else {
     // Popup blocked: navigate this tab directly to the working game build.
     window.location.href = chosen;
   }
-  return { url: chosen, target };
+  return { url: chosen, target, mode };
 }

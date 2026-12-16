@@ -270,19 +270,37 @@ export default function Games({ page, p, update, hidden }) {
                   P(play + 1);
                   return;
                 }
-                setLaunchMsg("Opening " + g.name + " directly in a new tab…");
+                setLaunchMsg("Opening " + g.name + " in an about:blank tab…");
                 try {
-                  const result = await launchGameDirect(g, directInfo);
+                  const result = await launchGameDirect(g, directInfo, { mode: "blank" });
                   setLaunchMsg(
-                    "Opened " + g.name + " directly through " + new URL(result.url).hostname + ".",
+                    "Opened " + g.name + " in its own about:blank tab through " + new URL(result.url).hostname + ".",
                   );
                 } catch (error) {
                   setLaunchMsg("Could not launch " + g.name + ": " + (error?.message || error));
                 }
               }}
             >
-              {g.url ? "Play directly ↗" : play ? "Restart" : "Play"}
+              {g.url ? "Play in about:blank tab" : play ? "Restart" : "Play"}
             </button>
+            {g.url && (
+              <button
+                onClick={async () => {
+                  stat({ count: (s.count || 0) + 1, time: Date.now() });
+                  setLaunchMsg("Opening " + g.name + " directly in a new tab…");
+                  try {
+                    const result = await launchGameDirect(g, directInfo, { mode: "tab" });
+                    setLaunchMsg(
+                      "Opened " + g.name + " directly through " + new URL(result.url).hostname + ".",
+                    );
+                  } catch (error) {
+                    setLaunchMsg("Could not launch " + g.name + ": " + (error?.message || error));
+                  }
+                }}
+              >
+                Open direct tab ↗
+              </button>
+            )}
 
             <button
               onClick={() =>
