@@ -3198,3 +3198,6 @@ body { min-height:100%; background:#05070b; }
 .home-addon-widgets { width:min(1280px,100%); margin-top:16px; padding:16px; border-radius:18px; border:1px solid #ffffff1f; background:rgba(12,13,18,.9); display:flex; flex-direction:column; gap:10px; text-align:left; }
 .home-addon-frame { width:100%; height:230px; border:1px solid #ffffff1c; border-radius:10px; background:#0b1018; }
 @media (max-width:900px) { .addon-grid { grid-template-columns:1fr; } .addon-preview-wrap { position:static; } }
+
+.home-browser-panel { min-height: 0; }
+
