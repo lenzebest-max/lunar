@@ -134,7 +134,7 @@ export default function Games({ page, p, update, hidden }) {
     if (!embedUrl || embedHtml || !embedFallbacks || embedFallbacks.length < 2) return;
     let cancelled = false;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
+    const timer = setTimeout(() => controller.abort(), 2000);
     fetch(embedUrl, {
       method: "GET",
       headers: { Range: "bytes=0-64" },

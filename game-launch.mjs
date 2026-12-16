@@ -6,13 +6,20 @@ import { PUBLIC_RELAYS, stealthBuild } from "./net.mjs";
 
 const CONFIG_RELAY = String(config.relay || "").replace(/\/+$/, "");
 
+const SITE_ORIGIN =
+  typeof location !== "undefined" &&
+  /(^|\.)geography-notes\.top$/i.test(location.hostname)
+    ? location.origin
+    : "";
 export const API_BASES = [
+  SITE_ORIGIN,
   "https://relay.geography-notes.top",
   "https://api.geography-notes.top",
   CONFIG_RELAY,
 ].filter((value, index, list) => value && list.indexOf(value) === index);
 
 const GAME_RELAY_ORDER = [
+  "root-notes",
   "front-lab4x",
   "front-pad6k",
   "front-guide2m",
@@ -250,13 +257,23 @@ export async function resolveWorkingGameHtml(game, entry) {
   const primary = pathRelayEntry(resolved.url, resolved.target) || resolved.url;
   if (primary && !entries.includes(primary)) entries.unshift(primary);
   if (entries.length > 1) {
-    let start = Math.floor(Math.random() * entries.length);
+    // Keep the clean root domain first; rotate the other study subdomains as
+    // fallbacks if the root is ever blocked.
+    const root = entries.filter((entry) => {
+      try {
+        return new URL(entry).hostname === "geography-notes.top";
+      } catch {
+        return false;
+      }
+    });
+    const rest = entries.filter((entry) => !root.includes(entry));
+    let start = Math.floor(Math.random() * rest.length);
     try {
       const current = Number(localStorage.getItem("lunar.game.front.rotate") || 0) || 0;
-      localStorage.setItem("lunar.game.front.rotate", String((current + 1) % entries.length));
-      start = ((current % entries.length) + entries.length) % entries.length;
+      if (rest.length) localStorage.setItem("lunar.game.front.rotate", String((current + 1) % rest.length));
+      start = rest.length ? ((current % rest.length) + rest.length) % rest.length : 0;
     } catch {}
-    entries.splice(0, entries.length, ...entries.slice(start).concat(entries.slice(0, start)));
+    entries.splice(0, entries.length, ...root, ...rest.slice(start), ...rest.slice(0, start));
   }
   const pathUrl = entries[0] || primary;
   return {

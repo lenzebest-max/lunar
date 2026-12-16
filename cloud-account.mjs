@@ -13,6 +13,8 @@ let cachedBase = "";
 function apiBases() {
   const host = location.hostname;
   if (/^(localhost|127\.0\.0\.1)$/.test(host)) return [""];
+  if (/(^|\.)geography-notes\.top$/i.test(host))
+    return [location.origin, ...API_BASES];
   return API_BASES;
 }
 

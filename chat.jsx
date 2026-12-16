@@ -12,6 +12,8 @@ const CHAT_API_BASES = [
 function chatApiBases() {
   const host = location.hostname;
   if (/^(localhost|127\.0\.0\.1)$/.test(host)) return [""];
+  if (/(^|\.)geography-notes\.top$/i.test(host))
+    return [location.origin, ...CHAT_API_BASES];
   return CHAT_API_BASES;
 }
 function readChatAuth() {

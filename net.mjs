@@ -16,6 +16,8 @@ const STORE = "lunar.proxy.v3";
    Requests to these hosts always carry an obfuscated target (base64url or hex,
    chosen at random) so the destination never appears in plaintext. */
 const RELAY_HOSTS = new Set([
+  "geography-notes.top",
+  "www.geography-notes.top",
   "notes-hub-4x.geography-notes.top",
   "study-desk-9k.geography-notes.top",
   "geo-library-2m.geography-notes.top",
@@ -56,6 +58,8 @@ const RELAY_HOSTS = new Set([
 ]);
 /* Two-hop fronts: browser -> outer front -> inner raw relay -> destination. */
 const CHAIN_HOSTS = new Set([
+  "geography-notes.top",
+  "www.geography-notes.top",
   "notes-hub-4x.geography-notes.top",
   "study-desk-9k.geography-notes.top",
   "geo-library-2m.geography-notes.top",
@@ -97,6 +101,12 @@ export const PUBLIC_RELAYS = [
     id: "front-notes",
     name: "Study CDN · Notes",
     base: "https://notes-hub-4x.geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "root-notes",
+    name: "Study CDN - Home",
+    base: "https://geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
@@ -1301,8 +1311,12 @@ function proxyTabCandidates(target) {
   for (const relay of ranked) collect(relay);
   for (const relay of PUBLIC_RELAYS) collect(relay);
   if (origins.length) {
-    const start = nextTabRotation(origins.length);
-    const ordered = origins.slice(start).concat(origins.slice(0, start));
+    // Prefer the clean root study domain (already allowed); rotate the other
+    // study subdomains as failover candidates when the root is blocked.
+    const root = origins.filter((item) => item.origin === "https://geography-notes.top");
+    const rest = origins.filter((item) => item.origin !== "https://geography-notes.top");
+    const start = rest.length ? nextTabRotation(rest.length) : 0;
+    const ordered = [...root, ...rest.slice(start), ...rest.slice(0, start)];
     for (const item of ordered) add(cloakedRelayUrl(item.relay, target));
   }
   // Keep a stealth query fallback in case path-style is temporarily blocked.
