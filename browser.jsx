@@ -16,7 +16,7 @@ const quick = [
   ["Internet Archive", "https://archive.org/"],
 ];
 
-export default function BrowserView({ start = "", go: navigate }) {
+export default function BrowserView({ start = "", go: navigate, onAddress }) {
   let [address, setAddress] = useState(start),
     [display, setDisplay] = useState(""),
     [src, setSrc] = useState(""),
@@ -30,6 +30,7 @@ export default function BrowserView({ start = "", go: navigate }) {
     [finding, setFinding] = useState(false),
     [net, setNet] = useState(() => status()),
     frame = useRef();
+  useEffect(() => { if (display) onAddress?.(display); }, [display]);
   let { active: relay, ghost } = net;
   useEffect(() => onNetChange(setNet), []);
 

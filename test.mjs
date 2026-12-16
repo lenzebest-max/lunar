@@ -58,10 +58,12 @@ try {
   await p.locator("nav").waitFor();
   await p.waitForTimeout(1300);
   await shot("home");
+  // The current build boots into the OS desktop (Desk); switch to website mode
+  // for the remaining website-focused checks.
+  await p.locator(".desk-surface").waitFor();
   const mode = p.getByRole("switch", { name: "Desktop mode" });
   await mode.click();
-  await p.locator(".desktop-icons").waitFor();
-  await mode.click();
+  await p.locator("main.home-browser-mode .search").waitFor();
   assert.equal(
     await p.getByLabel("Proxy routing always on").getAttribute("aria-pressed"),
     "true",

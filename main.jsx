@@ -59,7 +59,7 @@ import { testerFromUrl, verifyTesterKey } from "./tester-keys.mjs";
 import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
-import {Desk, Frame, useDesk, tools, glyph} from "./desktop";
+import {Desk, Frame, BrowserTabs, useDesk, tools, glyph} from "./desktop";
 import { Moon, Sky } from "./sky";
 import {
   initNet,
@@ -715,7 +715,7 @@ function Main() {
     }
   }
   const [recheck, setRecheck] = useState(false);
-  const [floating,float]=useState("");
+
   const [toast, setToast] = useState("");
   const [party, setParty] = useState(false);
   const eggBuf = useRef(""),
@@ -917,6 +917,9 @@ function Main() {
       onDrop: () => cb(reorder(a, drag.current, i)),
     };
   }
+  const launcher = p.desktop ? [...destinations,...tools.filter(name=>!destinations.some(d=>d.page===name)).map(name=>({title:name,page:name,icon:glyph(name),description:"Desktop app"}))] : destinations;
+  const term = menuQuery.trim().toLowerCase();
+  if (p.desktop && term) launcher.sort((a,b)=>Number(b.title.toLowerCase().startsWith(term))-Number(a.title.toLowerCase().startsWith(term)));
   let home = page === "Home" || page === "Customize";
   let link =
     edit?.url && safe(edit.url)
@@ -1077,7 +1080,7 @@ function Main() {
         </button>
       </header>
       {announcement && <center>{announcement}</center>}
-      {p.desktop && <Desk {...{I,nav,destinations}}/>}
+      {p.desktop && <Desk explore={()=>{setMenuQuery("");setMenuOpen(true)}} {...{I,nav,destinations}}/>}
       {!p.desktop && home && (
         <main class={p.desktop ? "home-os" : "home-browser-mode"} style={{ zoom: p.scale / 100 }}>
           <div
@@ -1150,7 +1153,7 @@ function Main() {
             <button key={item.page} onClick={()=>nav(item.page)}><I n={item.icon} size={19}/><b>{item.title}</b><small>{item.description}</small></button>)}</div>}
         </main>
       )}
-      {(p.desktop?desk.windows:home && page==="Home"?[]:[{name:page}]).map(win=>{
+      {(p.desktop?desk.windows:page==="Home"?[]:[{name:page}]).map(win=>{
         const page=win.name;
         return <Frame key={page} {...{win,desk,I,nav,p}}>
           {page==="Screen mirror" && <><Mirror/><Cast/></>}
@@ -1329,7 +1332,7 @@ function Main() {
                 {...{ account, enter, leave, defaults, p, update, file }}
               />
             )}
-            {page === "Browser" && <Browser go={nav} />}
+            {page === "Browser" && (p.desktop?<BrowserTabs {...{Browser,nav,I}}/>:<Browser go={nav} />)}
             {page === "Proxy" && <Forge go={nav} recheck={recheck} />}
             {page === "Chat" && <Chat />}
             {page === "Bypass" && <Bypass {...{ p, update, go: nav }} />}
@@ -1388,7 +1391,7 @@ function Main() {
               class="nav-search"
               onSubmit={(event) => {
                 event.preventDefault();
-                let first = destinations.find((item) =>
+                let first = launcher.find((item) =>
                   (
                     item.title +
                     " " +
@@ -1420,7 +1423,7 @@ function Main() {
               </button>
             </form>
             <div class="nav-list">
-              {destinations
+              {launcher
                 .filter((item) =>
                   (
                     item.title +
@@ -1448,7 +1451,7 @@ function Main() {
                     {page === item.page && <em>Current</em>}
                   </button>
                 ))}
-              {!destinations.some((item) =>
+              {!launcher.some((item) =>
                 (
                   item.title +
                   " " +
