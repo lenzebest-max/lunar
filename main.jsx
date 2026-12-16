@@ -217,16 +217,36 @@ const defaults = {
   ghost: true,
 };
 const BREAK_DAYS = [
+  // Local middle-school calendar: breaks and single no-school days.
+  { label: "Day Off", start: [2026, 10, 25], end: [2026, 10, 27] },
   { label: "Winter Break", start: [2026, 11, 24], end: [2027, 0, 1] },
   { label: "Day Off", start: [2027, 0, 18], end: [2027, 0, 18] },
-  { label: "Day Off", start: [2027, 1, 12], end: [2027, 1, 12] },
-  { label: "February Break", start: [2027, 1, 15], end: [2027, 1, 19] },
+  { label: "February Break", start: [2027, 1, 15], end: [2027, 1, 16] },
+  { label: "Day Off", start: [2027, 2, 12], end: [2027, 2, 12] },
   { label: "Day Off", start: [2027, 2, 26], end: [2027, 2, 26] },
-  { label: "April Break", start: [2027, 3, 19], end: [2027, 3, 23] },
+  { label: "April Break", start: [2027, 3, 12], end: [2027, 3, 16] },
   { label: "Day Off", start: [2027, 4, 31], end: [2027, 4, 31] },
   { label: "Day Off", start: [2027, 5, 18], end: [2027, 5, 18] },
-  { label: "Summer Break", start: [2027, 5, 22], end: [2027, 8, 6] },
+  { label: "Summer Break", start: [2027, 5, 12], end: [2027, 8, 6] },
 ];
+function isBreakDate(date) {
+  for (const item of BREAK_DAYS) {
+    const start = new Date(item.start[0], item.start[1], item.start[2]);
+    const end = new Date(item.end[0], item.end[1], item.end[2]);
+    if (date >= start && date <= end) return true;
+  }
+  return false;
+}
+function schoolDaysUntil(start, today) {
+  let count = 0;
+  const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  while (cursor < start) {
+    const weekday = cursor.getDay();
+    if (weekday !== 0 && weekday !== 6 && !isBreakDate(cursor)) count++;
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return count;
+}
 function breakWelcomeText(now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   for (const item of BREAK_DAYS) {
@@ -237,7 +257,8 @@ function breakWelcomeText(now = new Date()) {
       return item.label + " · Day " + day;
     }
     if (today < start) {
-      const days = Math.round((start - today) / 86400000);
+      const days = schoolDaysUntil(start, today);
+      if (days === 0) return item.label + " starts tomorrow";
       return (days === 1 ? "1 day" : days + " days") + " till " + item.label;
     }
   }
