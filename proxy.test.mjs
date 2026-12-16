@@ -35,7 +35,7 @@ function base64url(value) {
 // Relay templates and variant generation
 assert.equal(
   relayFromBase("relay.example.com").base,
-  "https://relay.example.com/api/proxy?url={url}",
+  "https://relay.example.com/assets/app.js?url={url}",
 );
 assert.equal(
   relayFromBase("https://relay.example.com/custom?q={url}").base,
@@ -75,8 +75,8 @@ let farm = farmRelays({
   padding: 3,
 });
 assert.equal(farm.length, 5);
-assert.equal(farm[0].base, "https://r001.relay.example.com/api/proxy?url={url}");
-assert.equal(farm[4].base, "https://r005.relay.example.com/api/proxy?url={url}");
+assert.equal(farm[0].base, "https://r001.relay.example.com/assets/app.js?url={url}");
+assert.equal(farm[4].base, "https://r005.relay.example.com/assets/app.js?url={url}");
 assert.equal(farmRelays({ base: "not a host" }).length, 0);
 assert.equal(new Set(farmRelays({ base: "relay.example.com", count: 8, token: true }).map((relay) => relay.base)).size, 8);
 

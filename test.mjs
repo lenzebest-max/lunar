@@ -28,7 +28,8 @@ p.on("console", (m) => {
 });
 let click = (s) => p.getByText(s, { exact: true }).first().click(),
   nav = async (s) => {
-    const side = p.locator(".app-sidebar .side-link").filter({ hasText: s }).first();
+    const sideText = s === "Proxy" ? "Link Forge" : s;
+    const side = p.locator(".app-sidebar .side-link").filter({ hasText: sideText }).first();
     if (await side.count()) {
       await side.evaluate((el) => el.click());
       return;
@@ -48,7 +49,7 @@ let click = (s) => p.getByText(s, { exact: true }).first().click(),
   };
 async function enterSite() {
   await p
-    .locator(".shell:visible, .app-sidebar:visible, nav:visible, .desk-surface:visible, main:visible")
+    .locator(".hospital.geo:visible, .shell:visible, .app-sidebar:visible, nav:visible, .desk-surface:visible, main:visible")
     .first()
     .waitFor({ timeout: 15000 });
   // Dismiss the study-page landing gate (typing 0 unlocks LUNAR).
@@ -228,9 +229,9 @@ try {
   await p.getByText("hello from test").waitFor();
   await p
     .locator(".chat-channels button")
-    .filter({ hasText: "proxies" })
+    .filter({ hasText: "links" })
     .click();
-  await p.locator(".chat-head b").filter({ hasText: "proxies" }).waitFor();
+  await p.locator(".chat-head b").filter({ hasText: "links" }).waitFor();
   await p.reload();
   await enterSite();
   await p.waitForTimeout(1100);
@@ -290,7 +291,7 @@ try {
   await nav("Proxy");
   await p.getByText("No API key", { exact: true }).waitFor();
   await p
-    .getByRole("progressbar", { name: "Proxy generation progress" })
+    .getByRole("progressbar", { name: "Link generation progress" })
     .waitFor();
   if (!process.env.LIVE) {
     await p.locator(".forge-advanced summary").click();
@@ -304,7 +305,7 @@ try {
   await p.getByLabel("Target URL").fill("https://example.com/");
   await p.getByRole("button", { name: "Generate", exact: true }).click();
   await p.locator(".proxy-result").waitFor({ timeout: 25000 });
-  let link1 = await p.getByLabel("Generated proxy link").inputValue();
+  let link1 = await p.getByLabel("Generated link").inputValue();
   const bases = await p.getByLabel("Relay bases").inputValue();
   assert(bases.includes(new URL(link1).origin), "uses a configured relay");
   assert.notEqual(new URL(link1).hostname, "example.com");
@@ -312,21 +313,21 @@ try {
   await p.waitForFunction(
     (old) => {
       let input = document.querySelector(
-        'input[aria-label="Generated proxy link"]',
+        'input[aria-label="Generated link"]',
       );
       return input && input.value && input.value !== old;
     },
     link1,
     { timeout: 25000 },
   );
-  let link2 = await p.getByLabel("Generated proxy link").inputValue();
+  let link2 = await p.getByLabel("Generated link").inputValue();
   assert.notEqual(link2, link1);
   assert.equal(await p.locator(".proxy-url-bar").count(), 1);
-  await p.getByRole("button", { name: /Generate 32 working proxies/ }).click();
+  await p.getByRole("button", { name: /Generate 32 working links/ }).click();
   await p.locator(".proxy-batch").waitFor({ timeout: 60000 });
   assert((await p.locator(".proxy-batch .proxy-url-bar").count()) >= 32, "at least 32 verified proxies are generated");
   assert.match(
-    await p.getByRole("button", { name: /Download proxies \.txt/ }).getAttribute("title"),
+    await p.getByRole("button", { name: /Download links \.txt/ }).getAttribute("title"),
     /plain text/i,
   );
   await p.locator(".forge-advanced summary").click();

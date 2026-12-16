@@ -283,7 +283,7 @@ if (existsSync("dist/index.html")) {
       let frame = page.frames().find((candidate) => /lunar-shell=1/.test(candidate.url()));
       if (frame) {
         await frame
-          .locator(".shell:visible, .app-sidebar:visible, nav:visible")
+          .locator(".hospital.geo:visible, .shell:visible, .app-sidebar:visible, nav:visible")
           .first()
           .waitFor({ timeout: 20000 });
         return frame;

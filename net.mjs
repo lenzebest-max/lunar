@@ -324,85 +324,85 @@ export const PUBLIC_RELAYS = [
   {
     id: "relay-geo",
     name: "Study Relay - Primary",
-    base: "https://relay.geography-notes.top/api/proxy?b64={b64}",
+    base: "https://relay.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "relay-geo-hex",
     name: "Study Relay - Hex",
-    base: "https://relay.geography-notes.top/api/proxy?hex={hex}",
+    base: "https://relay.geography-notes.top/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "api-geo",
     name: "Study Relay - API",
-    base: "https://api.geography-notes.top/api/proxy?b64={b64}",
+    base: "https://api.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-b64",
     name: "Lunar Cloudflare · Shield",
-    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-hex",
     name: "Lunar Cloudflare · Hex",
-    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?hex={hex}",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "suxlkhwjwyiv-b64",
     name: "Cloud Relay 2 · Shield",
-    base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+    base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "suxlkhwjwyiv-hex",
     name: "Cloud Relay 2 · Hex",
-    base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/api/proxy?hex={hex}",
+    base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "rkdwsnnavuop-b64",
     name: "Cloud Relay 3 · Shield",
-    base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+    base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "rkdwsnnavuop-hex",
     name: "Cloud Relay 3 · Hex",
-    base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/api/proxy?hex={hex}",
+    base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker",
     name: "Lunar Cloudflare",
-    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?url={url}",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?url={url}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-u",
     name: "Lunar Cloudflare · Short",
-    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?u={url}",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?u={url}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-q",
     name: "Lunar Cloudflare · Query",
-    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?q={url}",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?q={url}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-b64",
     name: "Lunar Cloudflare · Base64",
-    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-hex",
     name: "Lunar Cloudflare · Hex",
-    base: "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?hex={hex}",
+    base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
@@ -577,10 +577,22 @@ function addProbe(relay, result) {
 
 function normalizeRelay(relay, existing) {
   if (!relay || !relay.base) return null;
+  let base = String(relay.base);
+  try {
+    const probe = new URL(base.replace(/\{[^}]+\}/g, "x"));
+    const host = probe.hostname;
+    if (
+      (host === "geography-notes.top" ||
+        host.endsWith(".geography-notes.top") ||
+        host.includes("lunar-relay")) &&
+      probe.pathname === "/api/proxy"
+    )
+      base = base.replace("/api/proxy", "/assets/app.js");
+  } catch {}
   let clean = {
-    id: relay.id || "c-" + hash(relay.base),
+    id: relay.id || "c-" + hash(base),
     name: relay.name || "Relay",
-    base: relay.base,
+    base,
     kind: relay.kind || "rewrite",
     custom: relay.custom ?? existing?.custom ?? true,
     json: relay.json ?? existing?.json,
@@ -616,7 +628,7 @@ export function selfRelay() {
   return {
     id: "self",
     name: "Lunar relay",
-    base: location.origin + "/api/proxy?url={url}",
+    base: location.origin + "/assets/app.js?url={url}",
     kind: "rewrite",
     self: true,
   };
@@ -693,7 +705,7 @@ export function relayFromBase(base, name) {
     let template = raw;
     if (!/\{(url|raw|b64|hex)\}/.test(template)) {
       if (url.pathname === "/" || !url.pathname)
-        url.pathname = "/api/proxy";
+        url.pathname = "/assets/app.js";
       template = joinQuery(url.href, "url={url}");
     }
     return {
@@ -744,7 +756,7 @@ export function farmRelays({
           .map((x) => x.toString(16).padStart(2, "0"))
           .join("")
       : prefix + String(i).padStart(pad, "0");
-    let template = "https://" + label + "." + host + "/api/proxy?url={url}";
+    let template = "https://" + label + "." + host + "/assets/app.js?url={url}";
     out.push({
       id: "farm-" + hash(template),
       name: label + "." + host,
@@ -822,7 +834,7 @@ export function candidateTemplates(relay) {
       joinQuery(base, "url={url}"),
       joinQuery(base, "u={url}"),
       joinQuery(base, "q={url}"),
-      clean + "/api/proxy?url={url}",
+      clean + "/assets/app.js?url={url}",
       clean + "/raw?url={url}",
       clean + "/fetch?url={url}",
       clean + "/{raw}",
@@ -1249,6 +1261,20 @@ function cloakedRelayUrl(relay, target) {
   }
 }
 
+let tabRotate = 0;
+function nextTabRotation(total) {
+  if (!total) return 0;
+  try {
+    const current = Number(localStorage.getItem("lunar.front.rotate") || tabRotate) || 0;
+    localStorage.setItem("lunar.front.rotate", String((current + 1) % total));
+    tabRotate = (current + 1) % total;
+    return ((current % total) + total) % total;
+  } catch {
+    const current = tabRotate++;
+    return current % total;
+  }
+}
+
 function proxyTabCandidates(target) {
   let ranked = rankRelays(savedRelays.filter((relay) => relay && relay.kind === "rewrite"));
   let chosen = rewriteRelay();
@@ -1256,10 +1282,30 @@ function proxyTabCandidates(target) {
   const add = (url) => {
     if (url && !list.includes(url)) list.push(url);
   };
-  if (chosen) add(cloakedRelayUrl(chosen, target));
-  for (let relay of ranked) add(cloakedRelayUrl(relay, target));
-  // Own fronts support the cloaked path form; keep a stealth query fallback.
-  if (!list.length && chosen) add(stealthBuild(chosen, target));
+  // Collect one cloaked URL per relay origin, then rotate the starting host on
+  // every new tab so blocked tabs do not take down every other tab/page.
+  const origins = [];
+  const seenOrigins = new Set();
+  const collect = (relay) => {
+    if (!relay) return;
+    const url = cloakedRelayUrl(relay, target);
+    if (!url) return;
+    try {
+      const origin = new URL(url).origin;
+      if (seenOrigins.has(origin)) return;
+      seenOrigins.add(origin);
+      origins.push({ relay, origin });
+    } catch {}
+  };
+  collect(chosen);
+  for (const relay of ranked) collect(relay);
+  for (const relay of PUBLIC_RELAYS) collect(relay);
+  if (origins.length) {
+    const start = nextTabRotation(origins.length);
+    const ordered = origins.slice(start).concat(origins.slice(0, start));
+    for (const item of ordered) add(cloakedRelayUrl(item.relay, target));
+  }
+  // Keep a stealth query fallback in case path-style is temporarily blocked.
   if (chosen) add(stealthBuild(chosen, target));
   return list;
 }

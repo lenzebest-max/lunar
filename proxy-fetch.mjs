@@ -142,7 +142,7 @@ export const CLOAK_PREFIX = "/assets/app.js/g/";
 
 export function isRelayPath(pathname) {
   const p = String(pathname || "");
-  return p.startsWith(CLOAK_PREFIX) || RELAY_PATH.test(p);
+  return p === "/assets/app.js" || p.startsWith(CLOAK_PREFIX) || RELAY_PATH.test(p);
 }
 
 function normalizeTarget(raw) {

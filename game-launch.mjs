@@ -250,7 +250,12 @@ export async function resolveWorkingGameHtml(game, entry) {
   const primary = pathRelayEntry(resolved.url, resolved.target) || resolved.url;
   if (primary && !entries.includes(primary)) entries.unshift(primary);
   if (entries.length > 1) {
-    const start = Math.floor(Math.random() * entries.length);
+    let start = Math.floor(Math.random() * entries.length);
+    try {
+      const current = Number(localStorage.getItem("lunar.game.front.rotate") || 0) || 0;
+      localStorage.setItem("lunar.game.front.rotate", String((current + 1) % entries.length));
+      start = ((current % entries.length) + entries.length) % entries.length;
+    } catch {}
     entries.splice(0, entries.length, ...entries.slice(start).concat(entries.slice(0, start)));
   }
   const pathUrl = entries[0] || primary;

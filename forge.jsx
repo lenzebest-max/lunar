@@ -196,7 +196,7 @@ export default function Forge({ go, recheck }) {
       found = [],
       seenRelay = new Set();
     setProgress({ done: 0, total });
-    setMessage("Checking up to " + total + " proxy candidates for " + goal + " working links…");
+    setMessage("Checking up to " + total + " link candidates for " + goal + " working links…");
     async function worker() {
       while (next < total && found.length < goal) {
         let index = next++;
@@ -258,10 +258,10 @@ export default function Forge({ go, recheck }) {
     setMessage(
       "Ready — " +
         verified.length +
-        " working proxies generated and verified. Fastest: " +
+        " working links generated and verified. Fastest: " +
         top.name +
         (top.ms ? " — " + top.ms + " ms" : "") +
-        " — active for all proxying.",
+        " — active for all routing.",
     );
   }
 
@@ -278,10 +278,10 @@ export default function Forge({ go, recheck }) {
       active: activeName,
     });
     setMessage(
-      "Proxy ready — " +
+      "Link ready — " +
         item.name +
         (item.ms ? " — " + item.ms + " ms" : "") +
-        " — active for all proxying.",
+        " — active for all routing.",
     );
   }
 
@@ -317,7 +317,7 @@ export default function Forge({ go, recheck }) {
         candidate = list[at];
       setCurrent({ name: candidate.relay, url: candidate.url });
       setProgress({ done: step, total });
-      setMessage("Testing proxy " + (step + 1) + " of " + total + "…");
+      setMessage("Testing link " + (step + 1) + " of " + total + "…");
       let probed = await probeCandidate(candidate, { timeout: 6000 });
       if (probed.ok) {
         cursor.current = at + 1;
@@ -358,10 +358,10 @@ export default function Forge({ go, recheck }) {
       active: active?.name || candidate.relay,
     });
     setMessage(
-      "Proxy ready · " +
+      "Link ready · " +
         candidate.relay +
         (probed.ms ? " · " + probed.ms + " ms" : "") +
-        " · active for all proxying.",
+        " · active for all routing.",
     );
     setGenerating(false);
     busy.current = false;
@@ -378,15 +378,15 @@ export default function Forge({ go, recheck }) {
 
   function downloadBatch() {
     if (!batch.length) {
-      setMessage("Generate a batch of working proxies first.");
+      setMessage("Generate a batch of working links first.");
       return;
     }
     let lines = batch.map((item) => item.url);
-    download(lines.join("\n") + "\n", "lunar-working-proxies.txt");
+    download(lines.join("\n") + "\n", "lunar-working-links.txt");
     setMessage(
-      "Downloaded lunar-working-proxies.txt with " +
+      "Downloaded lunar-working-links.txt with " +
         lines.length +
-        " verified proxy links for " +
+        " verified links for " +
         batch[0]?.target,
     );
   }
@@ -483,9 +483,9 @@ export default function Forge({ go, recheck }) {
     <div class="forge forge-simple">
       <div class="summary">
         {net.relays.length} saved / {net.active?.name || "No relay selected"} /
-        Proxy always on
+        Study links always on
       </div>
-      <div class="row wrap forge-badges" aria-label="Proxy Forge features">
+      <div class="row wrap forge-badges" aria-label="Link Forge features">
         <span class="badge strong">100% free</span>
         <span class="badge">No API key</span>
         <span class="badge">No signup</span>
@@ -494,7 +494,7 @@ export default function Forge({ go, recheck }) {
 
       <div class="proxy-generator">
         <label class="proxy-target">
-          Website or game URL to open through the proxy
+          Website or game URL to open through the study link
           <input
             aria-label="Target URL"
             value={target}
@@ -521,22 +521,22 @@ export default function Forge({ go, recheck }) {
           onClick={() => generateMany(32)}
           disabled={generating || batchRunning}
         >
-          {batchRunning ? "Checking proxies…" : "Generate 32 working proxies"}
+          {batchRunning ? "Checking links…" : "Generate 32 working links"}
         </button>
         {batch.length > 0 && (
           <button
             type="button"
             class="generate-btn"
             onClick={downloadBatch}
-            title="Download every verified proxy link as a plain text file"
+            title="Download every verified link as a plain text file"
           >
-            Download proxies .txt
+            Download links .txt
           </button>
         )}
         <div
           class="proxy-progress"
           role="progressbar"
-          aria-label="Proxy generation progress"
+          aria-label="Link generation progress"
           aria-valuemin="0"
           aria-valuemax={progress.total || 100}
           aria-valuenow={progress.total ? progress.done : 0}
@@ -566,7 +566,7 @@ export default function Forge({ go, recheck }) {
                 progress.total
               : result
                 ? result.url
-                : "Press Generate to create one working proxy."}
+                : "Press Generate to create one working link."}
           </code>
         </div>
       </div>
@@ -582,7 +582,7 @@ export default function Forge({ go, recheck }) {
           <div class="proxy-url-bar">
             <span class="proxy-dot ok" />
             <input
-              aria-label="Generated proxy link"
+              aria-label="Generated link"
               readOnly
               value={result.url}
               onFocus={(event) => event.currentTarget.select()}
@@ -590,9 +590,9 @@ export default function Forge({ go, recheck }) {
           </div>
           <small class="proxy-target-note">
             This link opens <b>{result.target}</b> through {result.name} — it is
-            not a proxy home page. To open a different site or game, change the
+            not a home page. To open a different site or game, change the
             URL field above and press Generate again. Every link, game and page
-            now routes through this proxy.
+            now routes through this study link.
           </small>
           <div class="row wrap">
             <button
@@ -604,7 +604,7 @@ export default function Forge({ go, recheck }) {
             >
               Open link ↗
             </button>
-            <button type="button" onClick={() => copy(result.url, "proxy link")}>
+            <button type="button" onClick={() => copy(result.url, "link")}>
               Copy link
             </button>
             <button type="button" onClick={() => go?.("Home")}>
@@ -617,11 +617,11 @@ export default function Forge({ go, recheck }) {
       {batch.length > 0 && (
         <div class="proxy-result proxy-batch">
           <div class="proxy-result-head">
-            <b>{batch.length} verified proxies ready</b>
+            <b>{batch.length} verified links ready</b>
             <span class="proxy-speed">fastest first — every link opens {batch[0]?.target}</span>
           </div>
           <small class="proxy-target-note">
-            These links are for the target URL above. To proxy a different site
+            These links are for the target URL above. To open a different site
             or game, edit the URL field and press Generate again.
           </small>
           <div class="row wrap">
@@ -631,7 +631,7 @@ export default function Forge({ go, recheck }) {
             <button
               type="button"
               onClick={() =>
-                copy(batch.map((item) => item.url).join("\n"), "all proxy links")
+                copy(batch.map((item) => item.url).join("\n"), "all links")
               }
             >
               Copy all links
@@ -641,7 +641,7 @@ export default function Forge({ go, recheck }) {
             <div class="proxy-url-bar" key={item.url + index}>
               <span class="proxy-dot ok" />
               <input
-                aria-label={"Generated proxy link " + (index + 1)}
+                aria-label={"Generated link " + (index + 1)}
                 readOnly
                 value={item.url}
                 onFocus={(event) => event.currentTarget.select()}
@@ -649,7 +649,7 @@ export default function Forge({ go, recheck }) {
               <button type="button" onClick={() => useBatchProxy(item)}>
                 {result?.url === item.url ? "In use" : "Use"}
               </button>
-              <button type="button" onClick={() => copy(item.url, "proxy link " + (index + 1))}>
+              <button type="button" onClick={() => copy(item.url, "link " + (index + 1))}>
                 Copy
               </button>
               <button
@@ -682,7 +682,7 @@ export default function Forge({ go, recheck }) {
               onInput={(event) => setBases(event.target.value)}
               spellcheck={false}
               placeholder={
-                "https://relay.example.com/api/proxy?url={url}\nhttps://r01.relay.example.com/{raw}"
+                "https://relay.example.com/assets/app.js?url={url}\nhttps://r01.relay.example.com/{raw}"
               }
             />
             <small>{relayCount} unique relay bases</small>
@@ -920,7 +920,7 @@ export default function Forge({ go, recheck }) {
       </details>
 
       <p class="forge-note">
-        Every proxy the generator accepts has just passed a live probe. It
+        Every link the generator accepts has just passed a live probe. It
         changes where the request comes from; a device agent, browser extension
         or DNS filter on this computer still applies. Use relays you own or are
         allowed to use.

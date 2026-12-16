@@ -349,7 +349,7 @@ export default function Servers({ go, p }) {
             required
             type="url"
             maxLength={300}
-            placeholder="https://relay.example.com/api/proxy?b64={b64}  (or a room / server address)"
+            placeholder="https://relay.example.com/assets/app.js?b64={b64}  (or a room / server address)"
             value={form.url}
             onInput={(e) => setForm({ ...form, url: e.currentTarget.value })}
           />

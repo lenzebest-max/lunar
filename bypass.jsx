@@ -161,7 +161,7 @@ function FiltersTab({ go }) {
             <button class="primary" onClick={() => external(target)}>
               Open through relay
             </button>
-            <button onClick={() => go("Proxy")}>Proxy Forge</button>
+            <button onClick={() => go("Proxy")}>Link Forge</button>
             <button onClick={() => go("Home")}>Browser home</button>
           </div>
           <small>Relay routing is always on. The active relay hides the destination from the tab address.</small>
@@ -231,9 +231,9 @@ function FiltersTab({ go }) {
       <h3>School-filter bypass checklist</h3>
       <ol class="checklist">
         <li><b>DNS block?</b> Run the DoH check above. If resolvers disagree or return 0.0.0.0, only a relay with an unfiltered hostname (or a mirror kit on an allowed host) will load.</li>
-        <li><b>Relay hostname blocked?</b> Use Proxy Forge → Generate to rotate through all endpoint aliases (URL, short, query, base64, hex) and cloud relays.</li>
+        <li><b>Relay hostname blocked?</b> Use Link Forge → Generate to rotate through all endpoint aliases (URL, short, query, base64, hex) and cloud relays.</li>
         <li><b>Extension watching?</b> Open the Monitoring tab to identify the extension and disable it on an unmanaged device.</li>
-        <li><b>Allowed-list network?</b> Build the cloaked mirror kit in Proxy Forge and host it on a static domain the filter already allows; the decoy page is the only address on the allowlist.</li>
+        <li><b>Allowed-list network?</b> Build the cloaked mirror kit in Link Forge and host it on a static domain the filter already allows; the decoy page is the only address on the allowlist.</li>
         <li><b>Deep-link block?</b> Use the Stealth links tab to keep the destination out of the address bar and network logs.</li>
       </ol>
     </>
@@ -308,11 +308,11 @@ function StealthTab({ p, update }) {
   return (
     <>
       <div class="widget">
-        <b>Undetectable proxy link generator</b>
+        <b>Undetectable study link generator</b>
         <div class="row wrap">
           <input
             type="url"
-            aria-label="Proxy destination"
+            aria-label="Link destination"
             value={target}
             onInput={(e) => setTarget(e.currentTarget.value)}
             style="min-width:260px;flex:1"
@@ -351,7 +351,7 @@ function StealthTab({ p, update }) {
 
       {links.length > 0 && (
         <>
-          <h3>Generated proxy links</h3>
+          <h3>Generated links</h3>
           <div class="link-list">
             {links.map((item) => (
               <div class="link-line">

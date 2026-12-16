@@ -312,8 +312,8 @@ const destinations = [
   {
     page: "Proxy",
     icon: "Proxy",
-    title: "Proxy Forge",
-    description: "Free relay generator, no API key",
+    title: "Link Forge",
+    description: "Free study link generator, no API key",
   },
   {
     page: "Favorites",
@@ -873,7 +873,7 @@ function Main() {
           eggToast("😌 Back to chill.");
           eggBuf.current = "";
         } else if (buf.endsWith("lunar")) {
-          eggToast("🌙 LUNAR egg: 12 relay fronts, 12+ verified proxies, 1,511 games.");
+          eggToast("🌙 LUNAR egg: 32 study hosts, verified links, 1,511 games.");
           eggBuf.current = "";
         }
       }
@@ -1128,6 +1128,19 @@ function Main() {
     } catch {}
     return "Invalid link";
   }
+  if (studyGate) {
+    return (
+      <Hospital
+        key="study-gate"
+        onDone={() => {
+          setStudyGate(false);
+          try {
+            window.dispatchEvent(new Event("lunar-entered"));
+          } catch {}
+        }}
+      />
+    );
+  }
   return (
     <div
       data-motion={p.reduceMotion?"reduced":"normal"} data-hide-mark={String(p.hideMark)} data-hide-title={String(p.hideTitle)}
@@ -1145,17 +1158,6 @@ function Main() {
         filter: p.contrast === 100 ? "none" : "contrast(" + p.contrast + "%)",
       }}
     >
-      {studyGate && (
-        <Hospital
-          key="study-gate"
-          onDone={() => {
-            setStudyGate(false);
-            try {
-              window.dispatchEvent(new Event("lunar-entered"));
-            } catch {}
-          }}
-        />
-      )}
       {p.wallpaper && <img alt="" class="wall" style={{opacity:1-p.wallpaperDim/100,filter:"blur("+p.wallpaperBlur+"px)"}} src={p.wallpaper} />}
       <Sky effect={p.reduceMotion?"Static":effect} season={season} />
       {p.lights && <Garland p={p}/>}
@@ -1195,7 +1197,7 @@ function Main() {
                 onClick={() => nav(name)}
               >
                 <I n={item?.icon || "Globe"} size={18} />
-                <span>{name === "Proxy" ? "Proxy Forge" : name}</span>
+                <span>{name === "Proxy" ? "Link Forge" : name}</span>
               </button>
             );
           })}
@@ -1298,12 +1300,12 @@ function Main() {
               </p>
               <div class="row wrap">
                 <button onClick={() => nav("Home")}>Go home</button>
-                <button onClick={() => nav("Proxy")}>Proxy Forge</button>
+                <button onClick={() => nav("Proxy")}>Link Forge</button>
                 <button class="primary" onClick={() => nav("Proxy")}>
-                  Generate proxy
+                  Generate link
                 </button>
                 <button class="primary" onClick={toggleGhost}>
-                  Proxy routing: always on
+                  Study routing: always on
                 </button>
               </div>
               <div class="row wrap">
@@ -1531,7 +1533,7 @@ function Main() {
               <input
                 ref={menuInput}
                 aria-label="Find a page"
-                placeholder="Jump to a page… (try games, proxy, chat)"
+                placeholder="Jump to a page… (try games, links, chat)"
                 value={menuQuery}
                 onInput={(event) => setMenuQuery(event.target.value)}
               />
@@ -1586,7 +1588,7 @@ function Main() {
               ) && (
                 <p class="nav-empty">
                   No page matches “{menuQuery}”. Try games, apps, chat, search
-                  or proxy.
+                  or links.
                 </p>
               )}
             </div>

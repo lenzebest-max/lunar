@@ -183,7 +183,7 @@ export function Frame({ win, desk, I, nav, p, closePage, children }) {
         style={{ zoom: p.scale / 100 }}
       >
         <div class="row">
-          <h2>{n === "Proxy" ? "Proxy Forge" : n}</h2>
+          <h2>{n === "Proxy" ? "Link Forge" : n}</h2>
           <button title="Close" onClick={() => closePage(n)}>
             <I n="X" />
           </button>

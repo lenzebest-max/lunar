@@ -65,9 +65,9 @@ const CHANNELS = [
   },
   {
     id: "proxies",
-    name: "proxies",
+    name: "links",
     category: "Help & Tech",
-    topic: "Free relays, status and troubleshooting",
+    topic: "Free study links, status and troubleshooting",
   },
   {
     id: "help",
@@ -121,7 +121,7 @@ function seedMessages() {
         id: "seed-4",
         author: "LUNAR",
         color: COLORS[0],
-        text: "Proxy Forge is 100% free. Press **Generate 12 working proxies** to get verified links on 12 `geography-notes.top` hosts.",
+        text: "Link Forge is 100% free. Press **Generate 32 working links** to get verified links on 32 `geography-notes.top` study hosts.",
         time: now - 1000 * 60 * 18,
       },
     ],
