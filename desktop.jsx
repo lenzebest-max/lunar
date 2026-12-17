@@ -183,7 +183,7 @@ export function Frame({ win, desk, I, nav, p, closePage, children }) {
         style={{ zoom: p.scale / 100 }}
       >
         <div class="row">
-          <h2>{{ Proxy: "Study Links", Bypass: "Study Tools", "Game tools": "Class Tools", Network: "Devices", Community: "Groups", Games: "Study Breaks", "Movies & Music": "Media", Chat: "Study Chat", Favorites: "Saved" }[n] || n}</h2>
+          <h2>{{ Proxy: "Study Links", Bypass: "Study Tools", "Game tools": "Class Tools", Network: "Devices", Community: "Groups", Games: "Study Breaks", "Movies & Music": "Media", Chat: "Study Chat", Favorites: "Saved", AI: "Bri", Credits: "Made by Anon" }[n] || n}</h2>
           <button title="Close" onClick={() => closePage(n)}>
             <I n="X" />
           </button>

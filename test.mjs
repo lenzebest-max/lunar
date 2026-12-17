@@ -339,7 +339,7 @@ try {
   await p.locator(".home-browser-panel .browser-empty").waitFor();
   await nav("Credits");
   await p.locator(".credits-page").waitFor();
-  assert.match(await p.locator(".credits-page").innerText(), /Made by Tommy/i);
+  assert.match(await p.locator(".credits-page").innerText(), /Made by Anon/i);
   if (!process.env.LIVE) assert.deepEqual(errors, []);
   else if (errors.length) console.log("LIVE console notes:", errors.length);
   console.log("Passed", url);

@@ -22,7 +22,7 @@ export function initUnveil() {
       <div class="unveil-center">
         <img src="./moon.svg" alt="" />
         <strong>LUNAR</strong>
-        <small>Ribbon cutting · Made by Tommy</small>
+        <small>Ribbon cutting · Made by Anon</small>
       </div>
       <div class="unveil-ribbon left"></div>
       <div class="unveil-ribbon right"></div>

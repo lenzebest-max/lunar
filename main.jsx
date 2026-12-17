@@ -278,7 +278,7 @@ const extras = [
   {page:"Screen mirror",icon:"Maximize",title:"Screen mirror",description:"Preview a screen, window or tab locally"},
   {page:"Site links",icon:"Link",title:"Site links",description:"Copy study site addresses"},
   {page:"Feature requests",icon:"Discord",title:"Feature requests",description:"Suggest an idea or review public issues"},
-  {page:"Credits",icon:"Heart",title:"Credits",description:"Made by Tommy"},
+  {page:"Credits",icon:"Heart",title:"Made by Anon",description:"Made by Anon"},
 ];
 const destinations = [
   {
@@ -320,8 +320,8 @@ const destinations = [
   {
     page: "AI",
     icon: "AI",
-    title: "AI",
-    description: "Free AI chat with image uploads",
+    title: "Bri",
+    description: "Free chat with image uploads",
   },
   {
     page: "Favorites",
@@ -1198,7 +1198,7 @@ function Main() {
                 onClick={() => nav(name)}
               >
                 <I n={item?.icon || "Globe"} size={18} />
-                <span>{({ Favorites: "Saved", Games: "Study Breaks", "Movies & Music": "Media", Chat: "Study Chat" }[name] || name)}</span>
+                <span>{({ Favorites: "Saved", Games: "Study Breaks", "Movies & Music": "Media", Chat: "Study Chat", AI: "Bri" }[name] || name)}</span>
               </button>
             );
           })}
@@ -1216,12 +1216,12 @@ function Main() {
                 onClick={() => nav(name)}
               >
                 <I n={item?.icon || "Globe"} size={18} />
-                <span>{({ Proxy: "Study Links", Bypass: "Study Tools", "Game tools": "Class Tools", Network: "Devices", Community: "Groups" }[name] || name)}</span>
+                <span>{({ Proxy: "Study Links", Bypass: "Study Tools", "Game tools": "Class Tools", Network: "Devices", Community: "Groups", Credits: "Made by Anon" }[name] || name)}</span>
               </button>
             );
           })}
         </div>
-        <div class="side-foot">{controls}<ClockView p={p} update={update}/><small class="credits-foot">Credits · Made by Tommy</small></div>
+        <div class="side-foot">{controls}<ClockView p={p} update={update}/><small class="credits-foot">Made by Anon</small></div>
       </aside>
 
       {announcement && <center>{announcement}</center>}
@@ -1303,8 +1303,7 @@ function Main() {
           {page==="Feature requests" && <Requests repo={repo}/>}
           {page==="Credits" && (
             <div class="credits-page">
-              <h2>Credits</h2>
-              <p>Made by Tommy</p>
+              <h2>Made by Anon</h2>
             </div>
           )}
           {page === "Customize" && <Customize {...{ p, update }} />}

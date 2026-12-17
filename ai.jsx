@@ -194,11 +194,11 @@ function renderMarkdown(text) {
 }
 
 function initialsLabel(provider) {
-  if (!provider) return "AI";
+  if (!provider) return "Bri";
   if (/puter/i.test(provider)) return "P";
   if (/pollinations/i.test(provider)) return "P";
   if (/gemini/i.test(provider)) return "G";
-  return "AI";
+  return "Bri";
 }
 
 export default function AI() {
@@ -469,7 +469,7 @@ export default function AI() {
         <div class="ai-side-foot">
           <span class="ai-free-pill">Free Â· no key needed</span>
           <button type="button" onClick={() => external("https://duckduckgo.com/?q=DuckDuckGo+AI+Chat&ia=chat&duckai=1")}>
-            Open web AI â†—
+            Open web chat â†—
           </button>
         </div>
       </div>
@@ -489,7 +489,7 @@ export default function AI() {
               <I n="AI" size={20} />
             </span>
             <div>
-              <b>Study AI</b>
+              <b>Bri</b>
               <small>{providerLabel} Â· image uploads supported</small>
             </div>
           </div>
@@ -520,7 +520,7 @@ export default function AI() {
                 <I n="AI" size={32} />
               </span>
               <h2>How can I help you today?</h2>
-              <p>Ask anything, brainstorm ideas, study, or upload an image for the AI to look at.</p>
+              <p>Ask Bri anything, brainstorm ideas, study, or upload an image.</p>
               <div class="ai-suggestions">
                 {SUGGESTIONS.map((item) => (
                   <button
@@ -545,8 +545,8 @@ export default function AI() {
               </div>
               <div class="ai-msg-body">
                 <div class="ai-msg-meta">
-                  <b>{message.role === "user" ? "You" : message.provider || "AI"}</b>
-                  {message.role === "assistant" && <span class="ai-msg-badge">AI</span>}
+                  <b>{message.role === "user" ? "You" : message.provider || "Bri"}</b>
+                  {message.role === "assistant" && <span class="ai-msg-badge">Bri</span>}
                 </div>
                 {message.images?.length > 0 && (
                   <div class="ai-msg-images">
@@ -582,11 +582,11 @@ export default function AI() {
           ))}
           {busy && (
             <article class="ai-msg assistant">
-              <div class="ai-msg-avatar" aria-hidden="true">AI</div>
+              <div class="ai-msg-avatar" aria-hidden="true">B</div>
               <div class="ai-msg-body">
                 <div class="ai-msg-meta">
-                  <b>Study AI</b>
-                  <span class="ai-msg-badge">AI</span>
+                  <b>Bri</b>
+                  <span class="ai-msg-badge">Bri</span>
                 </div>
                 <div class="ai-msg-text ai-thinking">
                   <i />
@@ -658,7 +658,7 @@ export default function AI() {
               ref={textRef}
               aria-label="Ask AI"
               rows="1"
-              placeholder="Message Study AI…"
+              placeholder="Message Bri…"
               value={prompt}
               onInput={(event) => setPrompt(event.currentTarget.value)}
               onPaste={(event) => {
