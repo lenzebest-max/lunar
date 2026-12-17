@@ -59,21 +59,39 @@ async function uploadImage(dataUrl) {
 }
 
 async function askPollinations(prompt) {
-  const response = await fetch("https://text.pollinations.ai/openai", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      model: "openai-fast",
-      messages: [{ role: "user", content: prompt }],
-    }),
-    signal: AbortSignal.timeout(45000),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok)
-    throw new Error(data?.error?.message || "Pollinations AI is busy (" + response.status + ").");
-  const text = data.choices?.[0]?.message?.content;
-  if (!text) throw new Error("Pollinations returned an empty reply.");
-  return String(text);
+  let lastError = null;
+  try {
+    const response = await fetch("https://text.pollinations.ai/openai", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "openai-fast",
+        messages: [{ role: "user", content: prompt }],
+      }),
+      signal: AbortSignal.timeout(45000),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) {
+      const text = data.choices?.[0]?.message?.content;
+      if (text) return String(text);
+    }
+    lastError = new Error(
+      data?.error?.message || "Pollinations AI is busy (" + response.status + ").",
+    );
+  } catch (error) {
+    lastError = error;
+  }
+  // Simple GET endpoint is sometimes more reliable than the chat wrapper.
+  try {
+    const response = await fetch("https://text.pollinations.ai/" + encodeURIComponent(prompt), {
+      signal: AbortSignal.timeout(45000),
+    });
+    const text = (await response.text()).trim();
+    if (response.ok && text) return text;
+  } catch (error) {
+    lastError = error;
+  }
+  throw lastError instanceof Error ? lastError : new Error("Pollinations AI is unavailable.");
 }
 
 async function askPuter(prompt, images) {
@@ -359,11 +377,13 @@ export default function AI() {
           errors.push("Gemini: " + (err?.message || err));
         }
       }
-      if (!answer && provider === "auto" && attached.length && !canGemini) {
+      if (!answer && provider === "auto" && !canGemini) {
         try {
           answer = await askPuter(question, []);
-          used = "Puter AI (text only)";
-        } catch {}
+          used = attached.length ? "Puter AI (text only)" : "Puter AI";
+        } catch (err) {
+          errors.push("Puter: " + (err?.message || err));
+        }
       }
       if (!answer) throw new Error(errors.join(" Â· ") || "All AI providers are unavailable right now.");
       setMessages((old) => [
