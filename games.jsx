@@ -496,7 +496,7 @@ export default function Games({ page, p, update, hidden }) {
           {(g.url ? embedUrl || embedHtml : !!play) && (
             <div class="embedded-game" key={g.url ? embedUrl + ":" + embedHtml.length : play}>
               <div class="embedded-game-bar">
-                <span class="badge">Cloaked relay · no host website</span>
+                <span class="badge">Study resource</span>
                 <button
                   type="button"
                   onClick={() => {

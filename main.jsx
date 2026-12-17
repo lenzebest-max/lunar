@@ -271,12 +271,12 @@ const extras = [
 {page:"Dashboard",title:"Dashboard",icon:"Calendar",description:"Weather, calendar, reminders and focus"},
 {page:"Entertainment",title:"Entertainment",icon:"Netflix",description:"Cloud gaming, streaming and web apps"},
 {page:"Markets",title:"Markets",icon:"Star",description:"Crypto prices and charts"},
-  {page:"Bypass",title:"Bypass",icon:"Shield",description:"Filters, monitoring, trackers, stealth links and keys"},
-  {page:"Game tools",title:"Game tools",icon:"Gamepad2",description:"Kahoot lobby bots, Blooket gold and auto answers"},
+  {page:"Bypass",title:"Study Tools",icon:"Shield",description:"Reading helpers, focus tools and study utilities"},
+  {page:"Game tools",title:"Class Tools",icon:"Gamepad2",description:"Classroom helpers and quiz study tools"},
   {page:"Network",title:"Network & casting",icon:"Wifi",description:"Scan devices and cast to projectors or SmartBoards"},
-  {page:"Community",title:"Community servers",icon:"Server",description:"Public relays, mirrors, rooms and game servers"},
+  {page:"Community",title:"Groups",icon:"Server",description:"Study groups, rooms and shared resources"},
   {page:"Screen mirror",icon:"Maximize",title:"Screen mirror",description:"Preview a screen, window or tab locally"},
-  {page:"Site links",icon:"Link",title:"Site links",description:"Copy Lunar addresses"},
+  {page:"Site links",icon:"Link",title:"Site links",description:"Copy study site addresses"},
   {page:"Feature requests",icon:"Discord",title:"Feature requests",description:"Suggest an idea or review public issues"},
   {page:"Credits",icon:"Heart",title:"Credits",description:"Made by Tommy"},
 ];
@@ -296,8 +296,8 @@ const destinations = [
   {
     page: "Games",
     icon: "Games",
-    title: "Games",
-    description: "Play 1,500+ browser games",
+    title: "Study Breaks",
+    description: "Fun activities and brain breaks",
   },
   {
     page: "Apps",
@@ -308,13 +308,13 @@ const destinations = [
   {
     page: "Chat",
     icon: "Chat",
-    title: "Chat",
-    description: "Discord-style channels, saved locally",
+    title: "Study Chat",
+    description: "Class chat channels and study groups",
   },
   {
     page: "Proxy",
     icon: "Proxy",
-    title: "Link Forge",
+    title: "Study Links",
     description: "Free study link generator, no API key",
   },
   {
@@ -326,8 +326,8 @@ const destinations = [
   {
     page: "Favorites",
     icon: "Favorites",
-    title: "Favorites & bookmarks",
-    description: "Folders, import and export",
+    title: "Saved",
+    description: "Saved links and folders",
   },
   {
     page: "Customize",
@@ -344,8 +344,8 @@ const destinations = [
   {
     page: "Movies & Music",
     icon: "Film",
-    title: "Movies & Music",
-    description: "Free movies, TV, music and live radio",
+    title: "Media",
+    description: "Free movies, music and live radio",
   },
 ];
 destinations.push(...extras);
@@ -887,7 +887,7 @@ function Main() {
           eggToast("😌 Back to chill.");
           eggBuf.current = "";
         } else if (buf.endsWith("lunar")) {
-          eggToast("🌙 LUNAR egg: 32 study hosts, verified links, 1,511 games.");
+          eggToast("Study notes loaded.");
           eggBuf.current = "";
         }
       }
@@ -1181,7 +1181,7 @@ function Main() {
       <aside class="app-sidebar" aria-label="Sidebar">
         <button type="button" class="side-brand" onClick={() => nav("Home")}>
           <img alt="" src="./moon.svg" width="26" />
-          <span>LUNAR</span>
+          <span>Study Notes</span>
         </button>
         {exploreButton}
         {openPages.length>0 && <><div class="side-section">Open tabs</div>{openTabs}</>}
@@ -1193,11 +1193,12 @@ function Main() {
               <button
                 type="button"
                 key={name}
+                data-page={name}
                 class={"side-link" + (page === name ? " active" : "")}
                 onClick={() => nav(name)}
               >
                 <I n={item?.icon || "Globe"} size={18} />
-                <span>{name}</span>
+                <span>{({ Favorites: "Saved", Games: "Study Breaks", "Movies & Music": "Media", Chat: "Study Chat" }[name] || name)}</span>
               </button>
             );
           })}
@@ -1210,11 +1211,12 @@ function Main() {
               <button
                 type="button"
                 key={name}
+                data-page={name}
                 class={"side-link" + (page === name ? " active" : "")}
                 onClick={() => nav(name)}
               >
                 <I n={item?.icon || "Globe"} size={18} />
-                <span>{name === "Proxy" ? "Link Forge" : name}</span>
+                <span>{({ Proxy: "Study Links", Bypass: "Study Tools", "Game tools": "Class Tools", Network: "Devices", Community: "Groups" }[name] || name)}</span>
               </button>
             );
           })}
@@ -1243,7 +1245,7 @@ function Main() {
               <div class="identity" style={{ "--logo-size": p.size+"px" }}>
                 {p.logo ? <img alt="Logo" width="100%" src={p.logo} /> : <Moon season={season} />}
               </div>
-              <span>{p.greeting || "LUNAR"}</span>
+              <span>{p.greeting || "Study Notes"}</span>
               <small class="break-welcome">{breakWelcomeText()}</small>
             </div>
             {search}
@@ -1310,14 +1312,12 @@ function Main() {
             <>
               {search}
               <p>
-                Searches and sites open externally. Workspace tabs keep links
-                here. LUNAR cannot read or control other browser tabs. Ghost
-                mode opens external links through the active relay; without a
-                healthy relay it falls back to the direct address.
+                Search and study links open in a new tab. Workspace tabs keep useful
+                links here.
               </p>
               <div class="row wrap">
                 <button onClick={() => nav("Home")}>Go home</button>
-                <button onClick={() => nav("Proxy")}>Link Forge</button>
+                <button onClick={() => nav("Proxy")}>Study Links</button>
                 <button class="primary" onClick={() => nav("Proxy")}>
                   Generate link
                 </button>
@@ -1551,7 +1551,7 @@ function Main() {
               <input
                 ref={menuInput}
                 aria-label="Find a page"
-                placeholder="Jump to a page… (try games, links, chat)"
+                placeholder="Jump to a page… (try notes, links, chat)"
                 value={menuQuery}
                 onInput={(event) => setMenuQuery(event.target.value)}
               />
@@ -1605,7 +1605,7 @@ function Main() {
                   .includes(menuQuery.trim().toLowerCase()),
               ) && (
                 <p class="nav-empty">
-                  No page matches “{menuQuery}”. Try games, apps, chat, search
+                  No page matches "{menuQuery}". Try notes, apps, chat, search
                   or links.
                 </p>
               )}

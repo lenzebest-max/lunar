@@ -28,8 +28,7 @@ p.on("console", (m) => {
 });
 let click = (s) => p.getByText(s, { exact: true }).first().click(),
   nav = async (s) => {
-    const sideText = s === "Proxy" ? "Link Forge" : s;
-    const side = p.locator(".app-sidebar .side-link").filter({ hasText: sideText }).first();
+    const side = p.locator(`.app-sidebar .side-link[data-page="${s}"]`).first();
     if (await side.count()) {
       await side.evaluate((el) => el.click());
       return;

@@ -33,7 +33,7 @@ const CHANNELS = [
     id: "announcements",
     name: "announcements",
     category: "Information",
-    topic: "LUNAR news, new features and relay status",
+    topic: "Study hub news and updates",
     locked: true,
   },
   {
@@ -50,9 +50,9 @@ const CHANNELS = [
   },
   {
     id: "games",
-    name: "games",
+    name: "breaks",
     category: "Community",
-    topic: "Share games, scores and lobbies",
+    topic: "Share study breaks and activities",
   },
   {
     id: "design",
@@ -76,7 +76,7 @@ const CHANNELS = [
     id: "help",
     name: "help",
     category: "Help & Tech",
-    topic: "Ask questions about LUNAR",
+    topic: "Ask questions about study tools",
   },
 ];
 const CATEGORIES = ["Information", "Community", "Creative", "Help & Tech"];
@@ -88,14 +88,14 @@ function seedMessages() {
     general: [
       {
         id: "seed-1",
-        author: "LUNAR",
+        author: "Study Hub",
         color: COLORS[0],
-        text: "Welcome to **LUNAR Chat**! Messages sync across open LUNAR tabs. Try `**bold**`, `*italic*`, `code`, @mentions and reactions.",
+        text: "Welcome to **Study Chat**! Messages sync across signed-in devices. Try `**bold**`, `*italic*`, `code`, @mentions and reactions.",
         time: now - 1000 * 60 * 14,
       },
       {
         id: "seed-2",
-        author: "LUNAR",
+        author: "Study Hub",
         color: COLORS[1],
         text: "Tip: press **Ctrl+K** to jump anywhere. Try typing `snow` or `santa` on the home page for winter easter eggs. ❄️",
         time: now - 1000 * 60 * 9,
@@ -104,7 +104,7 @@ function seedMessages() {
     games: [
       {
         id: "seed-3",
-        author: "LUNAR",
+        author: "Study Hub",
         color: COLORS[0],
         text: "Over 1,500 games live in the library. Use **Play embedded** or open them in an `about:blank` tab. 🎮",
         time: now - 1000 * 60 * 22,
@@ -113,7 +113,7 @@ function seedMessages() {
     music: [
       {
         id: "seed-6",
-        author: "LUNAR",
+        author: "Study Hub",
         color: COLORS[3],
         text: "Open **Movies & Music** for free films, live concerts and radio — no Spotify or Apple account needed. 🎧",
         time: now - 1000 * 60 * 31,
@@ -122,7 +122,7 @@ function seedMessages() {
     proxies: [
       {
         id: "seed-4",
-        author: "LUNAR",
+        author: "Study Hub",
         color: COLORS[0],
         text: "Link Forge is 100% free. Press **Generate 32 working links** to get verified links on 32 `geography-notes.top` study hosts.",
         time: now - 1000 * 60 * 18,
@@ -131,7 +131,7 @@ function seedMessages() {
     help: [
       {
         id: "seed-5",
-        author: "LUNAR",
+        author: "Study Hub",
         color: COLORS[0],
         text: "Need a hand? Ask here. Tip: **Escape** goes home and **Ctrl+K** opens navigation.",
         time: now - 1000 * 60 * 30,
@@ -221,7 +221,7 @@ export default function Chat() {
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [syncState, setSyncState] = useState("");
-  const name = cloud.online && auth?.name ? auth.name : data.name || "Lunar Guest";
+  const name = cloud.online && auth?.name ? auth.name : data.name || "Study Guest";
 
   async function jsonRequest(base, path, options = {}) {
     const response = await fetch(base + path, {
@@ -595,7 +595,7 @@ export default function Chat() {
             <span class="chat-auth-icon">
               <I n="Chat" size={28} />
             </span>
-            <h2>{authMode === "register" ? "Create your LUNAR Chat account" : "Sign in to LUNAR Chat"}</h2>
+            <h2>{authMode === "register" ? "Create your Study Chat account" : "Sign in to Study Chat"}</h2>
             <p>
               Sign in once and your messages sync live across every browser and
               device signed into the same account.
@@ -653,8 +653,8 @@ export default function Chat() {
         <button
           type="button"
           class="chat-server active"
-          title="LUNAR Server"
-          aria-label="LUNAR Server"
+          title="Study Hub"
+          aria-label="Study Hub"
           onClick={() => setChannel("general")}
         >
           <I n="Chat" size={22} />
@@ -664,7 +664,7 @@ export default function Chat() {
       <div class="chat-sidebar">
         <button type="button" class="chat-server-head" onClick={() => setChannel("general")}>
           <div>
-            <b>LUNAR Server</b>
+            <b>Study Hub</b>
             <small>
               {cloud.online
                 ? "Signed in - synced live"
@@ -777,7 +777,7 @@ export default function Chat() {
               This is the start of the #{active.name} channel. {active.topic}.{" "}
               {cloud.online
                 ? "Messages sync live for everyone signed in."
-                : "Messages sync live across LUNAR Server."}
+                : "Messages sync live across Study Hub."}
             </p>
           </div>
           {visibleMessages.map((message, index) => {
@@ -951,7 +951,7 @@ export default function Chat() {
                     <small class="chat-tip">
             {cloud.online
               ? "Signed in — messages sync live with every device on this account. Click a member to mention them."
-              : "Sign in to sync live across every device on LUNAR Server."}
+              : "Sign in to sync live across every device on Study Hub."}
           </small>
         </div>
       )}

@@ -103,7 +103,7 @@ export function Desk({ p, I, nav, destinations, explore }) {
       </div>
       <div class="desk-center">
         <img src={p.logo || "./moon.svg"} width={p.size * .75} alt="" />
-        <strong class={p.greeting?"greeting":""}>{p.greeting || "LUNAR"}</strong>
+        <strong class={p.greeting?"greeting":""}>{p.greeting || "Study Notes"}</strong>
         {p.showDate && <div>
           {new Date().toLocaleDateString(undefined, {
             weekday: "long",
@@ -183,7 +183,7 @@ export function Frame({ win, desk, I, nav, p, closePage, children }) {
         style={{ zoom: p.scale / 100 }}
       >
         <div class="row">
-          <h2>{n === "Proxy" ? "Link Forge" : n}</h2>
+          <h2>{{ Proxy: "Study Links", Bypass: "Study Tools", "Game tools": "Class Tools", Network: "Devices", Community: "Groups", Games: "Study Breaks", "Movies & Music": "Media", Chat: "Study Chat", Favorites: "Saved" }[n] || n}</h2>
           <button title="Close" onClick={() => closePage(n)}>
             <I n="X" />
           </button>

@@ -120,7 +120,7 @@ export default function Profiles({
         </label>
         <p>
           {account.cloud
-            ? "Synced with LUNAR Cloud — customization, theme, bookmarks and chats load on every study domain and device when you sign in."
+            ? "Synced with Study Cloud — customization, theme, bookmarks and chats load on every study domain and device when you sign in."
             : "Saved on this device. Reloading signs you out."}
         </p>
         <div class="row wrap">
@@ -191,10 +191,10 @@ export default function Profiles({
     >
       <p>
         {create
-          ? "Create a LUNAR account with just a username and password"
+          ? "Create a Study Cloud account with just a username and password"
           : "Sign in with your username and password"}{" "}
         — no email needed. Your customization, theme, bookmarks and chats sync
-        through LUNAR Cloud across different domains and devices.
+        through Study Cloud across different domains and devices.
       </p>
       <label>
         Username

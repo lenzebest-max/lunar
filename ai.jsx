@@ -489,7 +489,7 @@ export default function AI() {
               <I n="AI" size={20} />
             </span>
             <div>
-              <b>LUNAR AI</b>
+              <b>Study AI</b>
               <small>{providerLabel} Â· image uploads supported</small>
             </div>
           </div>
@@ -585,7 +585,7 @@ export default function AI() {
               <div class="ai-msg-avatar" aria-hidden="true">AI</div>
               <div class="ai-msg-body">
                 <div class="ai-msg-meta">
-                  <b>LUNAR AI</b>
+                  <b>Study AI</b>
                   <span class="ai-msg-badge">AI</span>
                 </div>
                 <div class="ai-msg-text ai-thinking">
@@ -658,7 +658,7 @@ export default function AI() {
               ref={textRef}
               aria-label="Ask AI"
               rows="1"
-              placeholder="Message LUNAR AIâ€¦"
+              placeholder="Message Study AI…"
               value={prompt}
               onInput={(event) => setPrompt(event.currentTarget.value)}
               onPaste={(event) => {
