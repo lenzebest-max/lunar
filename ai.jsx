@@ -58,6 +58,66 @@ async function uploadImage(dataUrl) {
   return data.url;
 }
 
+function completionText(data) {
+  let text = data?.choices?.[0]?.message?.content;
+  if (Array.isArray(text)) text = text.map((part) => part?.text || part?.content || "").join("");
+  return text ? String(text).trim() : "";
+}
+
+async function directFreeAI(url, model, prompt, imageUrls) {
+  const content = imageUrls.length
+    ? [
+        { type: "text", text: prompt },
+        ...imageUrls.map((src) => ({ type: "image_url", image_url: { url: src } })),
+      ]
+    : prompt;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "user", content }],
+    }),
+    signal: AbortSignal.timeout(60000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw new Error(data?.error?.message || data?.error || "Free AI is busy (" + response.status + ").");
+  const text = completionText(data);
+  if (!text) throw new Error("Free AI returned an empty reply.");
+  return text;
+}
+
+async function askFreeAI(prompt, images) {
+  const imageUrls = [];
+  for (const image of images) imageUrls.push(await uploadImage(image.dataUrl));
+  let lastError = null;
+  try {
+    const response = await fetch(apiOrigin() + "/api/ai/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt, imageUrls }),
+      signal: AbortSignal.timeout(60000),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.text) return { text: data.text, provider: data.provider || "Free AI" };
+    lastError = new Error(data.error || "Free AI is unavailable (" + response.status + ").");
+  } catch (error) {
+    lastError = error;
+  }
+  for (const [url, model, name] of [
+    ["https://api.apiaifree.com/v1/chat/completions", "free-ai", "Free AI"],
+    ["https://api.apillmfree.com/v1/chat/completions", "free-ai", "Free AI 2"],
+  ]) {
+    try {
+      return { text: await directFreeAI(url, model, prompt, imageUrls), provider: name };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Free AI is unavailable right now.");
+}
+
 async function askPollinations(prompt) {
   let lastError = null;
   try {
@@ -353,7 +413,16 @@ export default function AI() {
       if (provider === "pollinations" && attached.length)
         throw new Error("Free Pollinations is text-only. Use Auto or Puter for image uploads.");
       const errors = [];
-      if (provider === "puter" || (provider === "auto" && attached.length)) {
+      if (provider === "auto" || provider === "free") {
+        try {
+          const result = await askFreeAI(question, attached);
+          answer = result.text;
+          used = result.provider;
+        } catch (err) {
+          errors.push("Free AI: " + (err?.message || err));
+        }
+      }
+      if (!answer && provider === "puter") {
         try {
           answer = await askPuter(question, attached);
           used = "Puter AI";
@@ -361,12 +430,20 @@ export default function AI() {
           errors.push("Puter: " + (err?.message || err));
         }
       }
-      if (!answer && (provider === "pollinations" || (provider === "auto" && !attached.length))) {
+      if (!answer && provider === "pollinations") {
         try {
           answer = await askPollinations(question);
           used = "Pollinations AI";
         } catch (err) {
           errors.push("Pollinations: " + (err?.message || err));
+        }
+      }
+      if (!answer && provider === "auto" && attached.length) {
+        try {
+          answer = await askPuter(question, attached);
+          used = "Puter AI";
+        } catch (err) {
+          errors.push("Puter: " + (err?.message || err));
         }
       }
       if (!answer && canGemini) {

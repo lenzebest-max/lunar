@@ -687,6 +687,81 @@ async function handleAI(request, env) {
       },
     });
   }
+  if (url.pathname === "/api/ai/chat") {
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: "Send a JSON body." }, 400);
+    }
+    const prompt = cleanText(body.prompt, 8000);
+    if (!prompt) return json({ error: "Enter a message." }, 400);
+    const imageUrls = Array.isArray(body.imageUrls)
+      ? body.imageUrls
+          .filter((value) => /^https:\/\//i.test(String(value || "")))
+          .slice(0, 4)
+      : [];
+    const providers = [
+      {
+        name: "Free AI",
+        url: "https://api.apiaifree.com/v1/chat/completions",
+        model: "free-ai",
+        vision: true,
+      },
+      {
+        name: "Free AI 2",
+        url: "https://api.apillmfree.com/v1/chat/completions",
+        model: "free-ai",
+        vision: true,
+      },
+      {
+        name: "Free LLM",
+        url: "https://flm.stonech.at/v1/chat/completions",
+        model: "auto",
+        vision: false,
+      },
+      {
+        name: "Free AI 3",
+        url: "https://www.grexlabs.in/api/v1/chat/completions",
+        model: "auto:free",
+        vision: false,
+      },
+    ];
+    for (const item of providers) {
+      if (imageUrls.length && !item.vision) continue;
+      const content = imageUrls.length
+        ? [
+            { type: "text", text: prompt },
+            ...imageUrls.map((src) => ({ type: "image_url", image_url: { url: src } })),
+          ]
+        : prompt;
+      try {
+        const response = await fetch(item.url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+            "user-agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          },
+          body: JSON.stringify({
+            model: item.model,
+            messages: [{ role: "user", content }],
+          }),
+          signal: AbortSignal.timeout(35000),
+        });
+        if (!response.ok) continue;
+        const data = await response.json().catch(() => ({}));
+        let text = data?.choices?.[0]?.message?.content;
+        if (Array.isArray(text))
+          text = text.map((part) => part?.text || "").join("");
+        text = cleanText(text, 12000);
+        if (text) return json({ text, provider: item.name });
+      } catch {}
+    }
+    return json({ error: "Free AI is busy right now. Try again in a second." }, 502);
+  }
   if (url.pathname === "/api/ai/upload") {
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
     if (!env?.LUNAR_SERVERS) return json({ error: "Image storage unavailable." }, 503);
