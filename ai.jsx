@@ -1,9 +1,17 @@
-import { h, Fragment } from "preact";
+﻿import { h, Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { I, external } from "./main";
 
 const KEY_STORE = "lunar.ai.gemini";
+const CHATS_STORE = "lunar.ai.chats.v1";
 let puterPromise = null;
+
+const SUGGESTIONS = [
+  { title: "Explain a topic", text: "Explain photosynthesis in simple terms with an example." },
+  { title: "Describe an image", text: "Describe this image in detail and point out anything important." },
+  { title: "Help with homework", text: "Help me understand this math problem step by step: " },
+  { title: "Write study notes", text: "Make short, clear study notes about plate tectonics with key terms." },
+];
 
 function loadPuter() {
   if (typeof window === "undefined") return Promise.reject(new Error("No browser."));
@@ -108,13 +116,101 @@ async function askGemini(prompt, images, key) {
   return text;
 }
 
+function newChat() {
+  return {
+    id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    title: "New chat",
+    createdAt: Date.now(),
+    messages: [],
+  };
+}
+
+function loadChatStore() {
+  try {
+    const data = JSON.parse(localStorage.getItem(CHATS_STORE) || "null");
+    if (data && Array.isArray(data.chats) && data.chats.length) {
+      const chats = data.chats
+        .filter((chat) => chat && chat.id && Array.isArray(chat.messages))
+        .slice(0, 30);
+      if (chats.length)
+        return {
+          chats,
+          activeId: chats.some((chat) => chat.id === data.activeId) ? data.activeId : chats[0].id,
+        };
+    }
+  } catch {}
+  const chat = newChat();
+  return { chats: [chat], activeId: chat.id };
+}
+
+function persistChats(store) {
+  try {
+    localStorage.setItem(CHATS_STORE, JSON.stringify(store));
+  } catch {
+    try {
+      const slim = {
+        ...store,
+        chats: store.chats.map((chat) => ({
+          ...chat,
+          messages: chat.messages.map((message) => ({ ...message, images: undefined })),
+        })),
+      };
+      localStorage.setItem(CHATS_STORE, JSON.stringify(slim));
+    } catch {}
+  }
+}
+
+function escapeHtml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderMarkdown(text) {
+  let source = escapeHtml(text || "");
+  const blocks = [];
+  source = source.replace(/```([\w-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    blocks.push(
+      '<pre class="ai-code"><code>' + code.replace(/^\n|\n$/g, "") + "</code></pre>",
+    );
+    return "\u0000BLOCK" + (blocks.length - 1) + "\u0000";
+  });
+  source = source
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|\s)\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    .replace(/^### (.+)$/gm, "<h4>$1</h4>")
+    .replace(/^## (.+)$/gm, "<h3>$1</h3>")
+    .replace(/^# (.+)$/gm, "<h3>$1</h3>")
+    .replace(/^&gt; (.+)$/gm, "<blockquote>$1</blockquote>")
+    .replace(/^\s*[-*] (.+)$/gm, "<li>$1</li>")
+    .replace(/(<li>[\s\S]*?<\/li>)/g, "<ul>$1</ul>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\n/g, "<br>");
+  source = source.replace(/\u0000BLOCK(\d+)\u0000/g, (_, index) => blocks[Number(index)] || "");
+  return source;
+}
+
+function initialsLabel(provider) {
+  if (!provider) return "AI";
+  if (/puter/i.test(provider)) return "P";
+  if (/pollinations/i.test(provider)) return "P";
+  if (/gemini/i.test(provider)) return "G";
+  return "AI";
+}
+
 export default function AI() {
-  const [messages, setMessages] = useState([]);
+  const [store, setStore] = useState(loadChatStore);
   const [prompt, setPrompt] = useState("");
   const [images, setImages] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [provider, setProvider] = useState("auto");
+  const [sideOpen, setSideOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [copied, setCopied] = useState(-1);
   const [geminiKey, setGeminiKey] = useState(() => {
     try {
       return localStorage.getItem(KEY_STORE) || "";
@@ -124,10 +220,25 @@ export default function AI() {
   });
   const listRef = useRef();
   const fileRef = useRef();
+  const textRef = useRef();
+  const chats = store.chats;
+  const active = chats.find((chat) => chat.id === store.activeId) || chats[0];
+  const messages = active?.messages || [];
+
+  useEffect(() => {
+    persistChats(store);
+  }, [store]);
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [messages, busy]);
+  }, [messages.length, busy, active?.id]);
+
+  useEffect(() => {
+    if (textRef.current) {
+      textRef.current.style.height = "auto";
+      textRef.current.style.height = Math.min(150, textRef.current.scrollHeight) + "px";
+    }
+  }, [prompt]);
 
   function saveGeminiKey(value) {
     setGeminiKey(value);
@@ -136,11 +247,58 @@ export default function AI() {
     } catch {}
   }
 
+  function updateActive(change) {
+    setStore((old) => ({
+      ...old,
+      chats: old.chats.map((chat) =>
+        chat.id === old.activeId ? { ...chat, ...change(chat), updatedAt: Date.now() } : chat,
+      ),
+    }));
+  }
+
+  function setMessages(change) {
+    updateActive((chat) => ({
+      messages: typeof change === "function" ? change(chat.messages || []) : change,
+    }));
+  }
+
+  function startNewChat() {
+    const chat = newChat();
+    setStore((old) => ({ chats: [chat, ...old.chats].slice(0, 30), activeId: chat.id }));
+    setPrompt("");
+    setImages([]);
+    setError("");
+    setSideOpen(false);
+    setTimeout(() => textRef.current?.focus(), 30);
+  }
+
+  function selectChat(id) {
+    setStore((old) => ({ ...old, activeId: id }));
+    setError("");
+    setImages([]);
+    setSideOpen(false);
+  }
+
+  function deleteChat(id) {
+    setStore((old) => {
+      const rest = old.chats.filter((chat) => chat.id !== id);
+      if (!rest.length) {
+        const chat = newChat();
+        return { chats: [chat], activeId: chat.id };
+      }
+      return {
+        chats: rest,
+        activeId: old.activeId === id ? rest[0].id : old.activeId,
+      };
+    });
+  }
+
   function addFiles(files) {
     const list = Array.from(files || []).filter((file) => /^image\//.test(file.type));
     if (!list.length) return;
     setError("");
-    for (const file of list.slice(0, Math.max(0, 4 - images.length))) {
+    const room = Math.max(0, 4 - images.length);
+    for (const file of list.slice(0, room)) {
       if (file.size > 4_500_000) {
         setError(file.name + " is too large (max 4.5 MB).");
         continue;
@@ -150,26 +308,22 @@ export default function AI() {
         setImages((old) =>
           old.length >= 4
             ? old
-            : [...old, { id: Date.now() + Math.random(), name: file.name, dataUrl: String(reader.result) }],
+            : [
+                ...old,
+                {
+                  id: Date.now() + Math.random(),
+                  name: file.name || "image.png",
+                  size: file.size,
+                  dataUrl: String(reader.result),
+                },
+              ],
         );
       };
       reader.readAsDataURL(file);
     }
   }
 
-  async function send(event) {
-    event?.preventDefault();
-    const text = prompt.trim();
-    if (!text && !images.length) return;
-    if (busy) return;
-    const attached = images;
-    const question = text || "Describe these images in detail.";
-    setMessages((old) => [
-      ...old,
-      { role: "user", text: question, images: attached.map((image) => image.dataUrl) },
-    ]);
-    setPrompt("");
-    setImages([]);
+  async function runPrompt(question, attached) {
     setError("");
     setBusy(true);
     try {
@@ -184,7 +338,7 @@ export default function AI() {
       if (provider === "puter" || (provider === "auto" && attached.length)) {
         try {
           answer = await askPuter(question, attached);
-          used = "Puter AI (free)";
+          used = "Puter AI";
         } catch (err) {
           errors.push("Puter: " + (err?.message || err));
         }
@@ -192,7 +346,7 @@ export default function AI() {
       if (!answer && (provider === "pollinations" || (provider === "auto" && !attached.length))) {
         try {
           answer = await askPollinations(question);
-          used = "Pollinations AI (free)";
+          used = "Pollinations AI";
         } catch (err) {
           errors.push("Pollinations: " + (err?.message || err));
         }
@@ -208,11 +362,14 @@ export default function AI() {
       if (!answer && provider === "auto" && attached.length && !canGemini) {
         try {
           answer = await askPuter(question, []);
-          used = "Puter AI (text, images unavailable)";
+          used = "Puter AI (text only)";
         } catch {}
       }
-      if (!answer) throw new Error(errors.join(" · ") || "All AI providers are unavailable right now.");
-      setMessages((old) => [...old, { role: "assistant", text: answer, provider: used }]);
+      if (!answer) throw new Error(errors.join(" Â· ") || "All AI providers are unavailable right now.");
+      setMessages((old) => [
+        ...old,
+        { role: "assistant", text: answer, provider: used, time: Date.now() },
+      ]);
     } catch (err) {
       setError(String(err?.message || err));
     } finally {
@@ -220,114 +377,335 @@ export default function AI() {
     }
   }
 
+  async function send(event) {
+    event?.preventDefault();
+    const text = prompt.trim();
+    if (!text && !images.length) return;
+    if (busy) return;
+    const attached = images;
+    const question = text || "Describe these images in detail.";
+    setMessages((old) => [
+      ...old,
+      {
+        role: "user",
+        text: question,
+        images: attached.map((image) => image.dataUrl),
+        imageNames: attached.map((image) => image.name),
+        time: Date.now(),
+      },
+    ]);
+    updateActive((chat) => ({
+      title:
+        (chat.title && chat.title !== "New chat" ? chat.title : question).slice(0, 44) +
+        (question.length > 44 ? "â€¦" : ""),
+    }));
+    setPrompt("");
+    setImages([]);
+    await runPrompt(question, attached);
+  }
+
+  async function regenerate() {
+    if (busy) return;
+    let lastUserIndex = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") {
+        lastUserIndex = i;
+        break;
+      }
+    }
+    if (lastUserIndex === -1) return;
+    const user = messages[lastUserIndex];
+    const attached = (user.images || []).map((dataUrl, index) => ({
+      id: index,
+      name: user.imageNames?.[index] || "image.png",
+      dataUrl,
+    }));
+    setMessages((old) => old.slice(0, lastUserIndex + 1));
+    await runPrompt(user.text, attached);
+  }
+
+  async function copyMessage(text, index) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(index);
+      setTimeout(() => setCopied((old) => (old === index ? -1 : old)), 1600);
+    } catch {}
+  }
+
+  const providerLabel =
+    provider === "puter"
+      ? "Puter Â· free images"
+      : provider === "pollinations"
+        ? "Pollinations Â· free text"
+        : provider === "gemini"
+          ? "Gemini key"
+          : "Auto Â· free";
+
   return (
-    <div class="ai-page">
-      <div class="ai-head">
-        <div>
-          <b>AI Assistant</b>
-          <small>Free chat with image uploads — no API key needed (Puter may ask for a free sign-in on first use).</small>
+    <div class={"ai-page ai-v2" + (sideOpen ? " ai-side-open" : "")}>
+      <div class="ai-side" aria-label="AI chats">
+        <button type="button" class="ai-new-chat" onClick={startNewChat}>
+          <I n="Plus" size={17} /> New chat
+        </button>
+        <div class="ai-chat-list">
+          {chats.map((chat) => (
+            <div class={"ai-chat-item" + (chat.id === active?.id ? " active" : "")} key={chat.id}>
+              <button type="button" onClick={() => selectChat(chat.id)} title={chat.title}>
+                <I n="MessageCircle" size={15} />
+                <span>{chat.title || "New chat"}</span>
+              </button>
+              <button
+                type="button"
+                class="ai-chat-del"
+                aria-label={"Delete chat " + (chat.title || "New chat")}
+                title="Delete chat"
+                onClick={() => deleteChat(chat.id)}
+              >
+                Ã—
+              </button>
+            </div>
+          ))}
         </div>
-        <div class="row wrap">
-          <select aria-label="AI provider" value={provider} onChange={(event) => setProvider(event.currentTarget.value)}>
-            <option value="auto">Auto (free)</option>
-            <option value="puter">Puter AI (free · images)</option>
-            <option value="pollinations">Pollinations (free · text)</option>
-            <option value="gemini">Gemini key</option>
-          </select>
+        <div class="ai-side-foot">
+          <span class="ai-free-pill">Free Â· no key needed</span>
           <button type="button" onClick={() => external("https://duckduckgo.com/?q=DuckDuckGo+AI+Chat&ia=chat&duckai=1")}>
-            Open free web AI ↗
+            Open web AI â†—
           </button>
         </div>
       </div>
 
-      <div class="ai-messages" ref={listRef} role="log" aria-live="polite">
-        {!messages.length && (
-          <div class="ai-welcome">
-            <span class="ai-icon"><I n="Bot" size={30} /></span>
-            <h3>Ask anything or upload an image</h3>
-            <p>Type a question, attach up to 4 pictures, and get an answer. Free providers are used automatically.</p>
-          </div>
-        )}
-        {messages.map((message, index) => (
-          <div class={"ai-msg " + message.role} key={index}>
-            <div class="ai-msg-role">{message.role === "user" ? "You" : message.provider || "AI"}</div>
-            {message.images?.length > 0 && (
-              <div class="ai-msg-images">
-                {message.images.map((src, i) => <img key={i} src={src} alt="Uploaded attachment" />)}
-              </div>
-            )}
-            <div class="ai-msg-text">{message.text}</div>
-          </div>
-        ))}
-        {busy && <div class="ai-msg assistant"><div class="ai-msg-role">AI</div><div class="ai-msg-text ai-thinking">Thinking…</div></div>}
-      </div>
-
-      {error && <p class="ai-error" role="alert">{error}</p>}
-
-      <form class="ai-composer" onSubmit={send}>
-        {images.length > 0 && (
-          <div class="ai-attachments">
-            {images.map((image) => (
-              <div class="ai-attachment" key={image.id}>
-                <img src={image.dataUrl} alt={image.name} />
-                <button
-                  type="button"
-                  aria-label={"Remove " + image.name}
-                  onClick={() => setImages((old) => old.filter((item) => item.id !== image.id))}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        <div class="ai-input-row">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            multiple
-            aria-label="Upload images"
-            style="display:none"
-            onChange={(event) => {
-              addFiles(event.currentTarget.files);
-              event.currentTarget.value = "";
-            }}
-          />
-          <button type="button" class="ai-attach" aria-label="Attach images" title="Upload images" onClick={() => fileRef.current?.click()}>
-            <I n="Plus" size={18} /> Image
+      <div class="ai-main">
+        <div class="ai-head">
+          <button
+            type="button"
+            class="ai-menu-btn"
+            aria-label="Toggle chat list"
+            onClick={() => setSideOpen(!sideOpen)}
+          >
+            <I n="Menu" size={18} />
           </button>
-          <textarea
-            aria-label="Ask AI"
-            rows="1"
-            placeholder="Ask anything… (Shift+Enter for a new line)"
-            value={prompt}
-            onInput={(event) => setPrompt(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                send(event);
-              }
-            }}
-          />
-          <button type="submit" class="primary" disabled={busy || (!prompt.trim() && !images.length)}>
-            {busy ? "…" : "Send"}
-          </button>
+          <div class="ai-head-title">
+            <span class="ai-avatar-badge">
+              <I n="AI" size={20} />
+            </span>
+            <div>
+              <b>LUNAR AI</b>
+              <small>{providerLabel} Â· image uploads supported</small>
+            </div>
+          </div>
+          <div class="ai-head-actions">
+            <label class="ai-provider-wrap">
+              <span>Provider</span>
+              <select
+                aria-label="AI provider"
+                value={provider}
+                onChange={(event) => setProvider(event.currentTarget.value)}
+              >
+                <option value="auto">Auto Â· Free</option>
+                <option value="puter">Puter AI Â· Free images</option>
+                <option value="pollinations">Pollinations Â· Free text</option>
+                <option value="gemini">Gemini key</option>
+              </select>
+            </label>
+            <button type="button" class="ai-head-new" onClick={startNewChat} title="New chat">
+              <I n="Plus" size={17} />
+            </button>
+          </div>
         </div>
-        <div class="ai-foot">
-          <label>
-            Optional free Gemini key
+
+        <div class="ai-messages" ref={listRef} role="log" aria-live="polite">
+          {!messages.length && (
+            <div class="ai-welcome">
+              <span class="ai-welcome-icon">
+                <I n="AI" size={32} />
+              </span>
+              <h2>How can I help you today?</h2>
+              <p>Ask anything, brainstorm ideas, study, or upload an image for the AI to look at.</p>
+              <div class="ai-suggestions">
+                {SUGGESTIONS.map((item) => (
+                  <button
+                    type="button"
+                    key={item.title}
+                    onClick={() => {
+                      setPrompt(item.text);
+                      textRef.current?.focus();
+                    }}
+                  >
+                    <b>{item.title}</b>
+                    <span>{item.text}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {messages.map((message, index) => (
+            <article class={"ai-msg " + message.role} key={index}>
+              <div class="ai-msg-avatar" aria-hidden="true">
+                {message.role === "user" ? "You" : initialsLabel(message.provider)}
+              </div>
+              <div class="ai-msg-body">
+                <div class="ai-msg-meta">
+                  <b>{message.role === "user" ? "You" : message.provider || "AI"}</b>
+                  {message.role === "assistant" && <span class="ai-msg-badge">AI</span>}
+                </div>
+                {message.images?.length > 0 && (
+                  <div class="ai-msg-images">
+                    {message.images.map((src, i) => (
+                      <a key={i} href={src} target="_blank" rel="noopener noreferrer">
+                        <img src={src} alt={message.imageNames?.[i] || "Uploaded attachment"} />
+                      </a>
+                    ))}
+                  </div>
+                )}
+                {message.role === "assistant" ? (
+                  <div
+                    class="ai-msg-text ai-markdown"
+                    dangerouslySetInnerHTML={{ __html: renderMarkdown(message.text) }}
+                  />
+                ) : (
+                  <div class="ai-msg-text">{message.text}</div>
+                )}
+                {message.role === "assistant" && (
+                  <div class="ai-msg-actions">
+                    <button type="button" onClick={() => copyMessage(message.text, index)}>
+                      {copied === index ? "Copied!" : "Copy"}
+                    </button>
+                    {index === messages.length - 1 && (
+                      <button type="button" onClick={regenerate} disabled={busy}>
+                        Regenerate
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+          {busy && (
+            <article class="ai-msg assistant">
+              <div class="ai-msg-avatar" aria-hidden="true">AI</div>
+              <div class="ai-msg-body">
+                <div class="ai-msg-meta">
+                  <b>LUNAR AI</b>
+                  <span class="ai-msg-badge">AI</span>
+                </div>
+                <div class="ai-msg-text ai-thinking">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </div>
+            </article>
+          )}
+        </div>
+
+        {error && <p class="ai-error" role="alert">{error}</p>}
+
+        <form
+          class={"ai-composer" + (dragging ? " dragging" : "")}
+          onSubmit={send}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            addFiles(event.dataTransfer.files);
+          }}
+        >
+          {images.length > 0 && (
+            <div class="ai-attachments">
+              {images.map((image) => (
+                <div class="ai-attachment" key={image.id}>
+                  <img src={image.dataUrl} alt={image.name} />
+                  <span>{image.name}</span>
+                  <button
+                    type="button"
+                    aria-label={"Remove " + image.name}
+                    onClick={() => setImages((old) => old.filter((item) => item.id !== image.id))}
+                  >
+                    Ã—
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div class="ai-input-row">
             <input
-              type="password"
-              aria-label="Optional Gemini API key"
-              value={geminiKey}
-              onInput={(event) => saveGeminiKey(event.currentTarget.value)}
-              placeholder="Leave blank to use free providers"
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              aria-label="Upload images"
+              style="display:none"
+              onChange={(event) => {
+                addFiles(event.currentTarget.files);
+                event.currentTarget.value = "";
+              }}
             />
-          </label>
-          <small>Uploads are compressed to PNG/JPG/WEBP/GIF under 4.5 MB; temporary image links expire after 1 hour.</small>
-        </div>
-      </form>
+            <button
+              type="button"
+              class="ai-attach"
+              aria-label="Attach images"
+              title="Upload images (or paste / drag & drop)"
+              onClick={() => fileRef.current?.click()}
+            >
+              <I n="Plus" size={18} />
+              <span>Image</span>
+            </button>
+            <textarea
+              ref={textRef}
+              aria-label="Ask AI"
+              rows="1"
+              placeholder="Message LUNAR AIâ€¦"
+              value={prompt}
+              onInput={(event) => setPrompt(event.currentTarget.value)}
+              onPaste={(event) => {
+                const files = Array.from(event.clipboardData?.files || []).filter((file) =>
+                  /^image\//.test(file.type),
+                );
+                if (files.length) {
+                  event.preventDefault();
+                  addFiles(files);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  send(event);
+                }
+              }}
+            />
+            <button
+              type="submit"
+              class="ai-send"
+              aria-label="Send message"
+              disabled={busy || (!prompt.trim() && !images.length)}
+            >
+              {busy ? <span class="ai-spinner" /> : <I n="Send" size={18} />}
+            </button>
+          </div>
+          <div class="ai-foot">
+            <label class="ai-key">
+              <span>Optional Gemini key</span>
+              <input
+                type="password"
+                aria-label="Optional Gemini API key"
+                value={geminiKey}
+                onInput={(event) => saveGeminiKey(event.currentTarget.value)}
+                placeholder="Leave blank for free providers"
+              />
+            </label>
+            <small>
+              {dragging
+                ? "Drop images to attach"
+                : "Paste or drag images here Â· PNG/JPG/WEBP/GIF under 4.5 MB Â· temp links expire in 1h"}
+            </small>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
+
