@@ -1100,11 +1100,12 @@ function Main() {
         </button>
 
   </div>;
+  const pageLabel = (n) => ({ Proxy: "Study Links", Bypass: "Study Tools", "Game tools": "Class Tools", Network: "Devices", Community: "Groups", Games: "Study Breaks", "Movies & Music": "Media", Chat: "Study Chat", Favorites: "Saved", AI: "Bri", Credits: "Made by Anon" }[n] || n);
   const openTabs = <div class="open-tabs" aria-label="Open tabs">
     {(p.desktop?desk.windows.map(w=>w.name):openPages).map(name=>
       <div key={name} class={page===name?"current":""}>
-        <button onClick={()=>nav(name)} aria-current={page===name?"page":undefined}>{name}</button>
-        <button aria-label={"Close "+name} onClick={()=>closePage(name)}><I n="X" size={14}/></button>
+        <button onClick={()=>nav(name)} aria-current={page===name?"page":undefined}>{pageLabel(name)}</button>
+        <button aria-label={"Close "+pageLabel(name)} onClick={()=>closePage(name)}><I n="X" size={14}/></button>
       </div>
     )}
   </div>;

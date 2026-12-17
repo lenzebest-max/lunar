@@ -246,7 +246,7 @@ try {
   await click("Basket Random");
   await p.getByRole("button", { name: /Favorite$/ }).click();
   const firstPopupPromise = p.context().waitForEvent("page");
-  await p.getByRole("button", { name: /Play in about:blank tab/ }).click();
+  await p.getByRole("button", { name: /Open activity tab/ }).click();
   const firstPopup = await firstPopupPromise;
   await firstPopup.waitForFunction(
     () => {
@@ -267,12 +267,12 @@ try {
   await nav("Favorites");
   await p.getByText("Basket Random").filter({ visible: true }).first().waitFor();
   await p.getByText("Basket Random").filter({ visible: true }).first().click();
-  await p.getByRole("button", { name: /Library$/ }).click();
+  await p.getByRole("button", { name: /Activities$/ }).click();
   await nav("Games");
   const tabsBeforeGame = p.context().pages().length;
   const secondPopupPromise = p.context().waitForEvent("page");
   await p
-    .getByRole("button", { name: /Open direct tab/ })
+    .getByRole("button", { name: /Open in new tab/ })
     .filter({ visible: true })
     .first()
     .click();

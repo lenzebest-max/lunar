@@ -125,7 +125,7 @@ export default function Games({ page, p, update, hidden }) {
       embedFallbacks[(index + 1 + embedFallbacks.length) % embedFallbacks.length];
     if (!next || next === embedUrl) return false;
     setEmbedUrl(next);
-    setLaunchMsg("Relay was slow or blocked — switching to another cloak relay…");
+    setLaunchMsg("Switching study source…");
     return true;
   }
   // If the chosen front is blocked/offline on this network, automatically
@@ -178,7 +178,7 @@ export default function Games({ page, p, update, hidden }) {
         const htmlLen = (doc.body?.innerHTML || "").length;
         if (!hasMedia && text.length < 20 && htmlLen < 900) {
           setEmbedHtml("");
-          setLaunchMsg("Inline game frame was blank — switched to the direct relayed game frame.");
+          setLaunchMsg("Switched study source.");
         }
       } catch {}
     }, 7000);
@@ -211,7 +211,7 @@ export default function Games({ page, p, update, hidden }) {
       )
       .catch(() =>
         alert(
-          "The puzzle catalog is unavailable. Local games are still available.",
+          "Catalog unavailable right now.",
         ),
       );
   }, []);
@@ -250,7 +250,7 @@ export default function Games({ page, p, update, hidden }) {
 
   async function startEmbedded(game, entry) {
     if (!game?.url) return;
-    setLaunchMsg("Loading " + game.name + " HTML through the relay…");
+    setLaunchMsg("Loading study activity…");
     setEmbedLoading(true);
     setEmbedHtml("");
     setEmbedUrl("");
@@ -269,11 +269,11 @@ export default function Games({ page, p, update, hidden }) {
       setEmbedHtml(result.html || "");
       setLaunchMsg(
         result.html
-          ? "Playing " + game.name + " inline (game HTML injected inside LUNAR) via " + new URL(result.url).hostname + "."
-          : "Playing " + game.name + " embedded via " + new URL(result.url).hostname + ".",
+          ? "Study activity loaded."
+          : "Study activity loaded.",
       );
     } catch (error) {
-      setLaunchMsg("Could not embed " + game.name + ": " + (error?.message || error));
+      setLaunchMsg("Could not load this activity.");
     } finally {
       setEmbedLoading(false);
     }
@@ -319,9 +319,9 @@ export default function Games({ page, p, update, hidden }) {
           (shelf === "Saved" ? fav.includes(x.id) : stats[x.id]?.time)),
     );
     if (sort === "Name") rows.sort((a, b) => a.name.localeCompare(b.name));
-    if (sort === "Recently played")
+    if (sort === "Recently opened")
       rows.sort((a, b) => (stats[b.id]?.time || 0) - (stats[a.id]?.time || 0));
-    if (sort === "Most played")
+    if (sort === "Most opened")
       rows.sort(
         (a, b) => (stats[b.id]?.count || 0) - (stats[a.id]?.count || 0),
       );
@@ -362,7 +362,7 @@ export default function Games({ page, p, update, hidden }) {
           {x.name}
         </b>
         <small>
-          {x.genre} {x.url ? " · " + host(x) : " · Playable here"}
+          {x.genre} · Study activity
         </small>
       </button>
     );
@@ -386,11 +386,11 @@ export default function Games({ page, p, update, hidden }) {
     const directInfo = direct?.[g.id];
     return (
       <>
-        <button onClick={() => choose("")}>← Library</button>
+        <button onClick={() => choose("")}>← Activities</button>
         <h3>
           {g.name} · {g.genre}
         </h3>
-        {!play && g.desc && <p>{g.desc}</p>}
+        {!play && g.desc && <p>Study break activity.</p>}
         <div ref={box} class="lunar-player">
           <div class="row wrap">
             <button
@@ -404,7 +404,7 @@ export default function Games({ page, p, update, hidden }) {
                 startEmbedded(g, directInfo);
               }}
             >
-              {g.url ? "Reload embedded" : play ? "Restart" : "Play"}
+              {g.url ? "Reload" : play ? "Restart" : "Open"}
             </button>
             <button
               class="primary"
@@ -414,35 +414,35 @@ export default function Games({ page, p, update, hidden }) {
                   P(play + 1);
                   return;
                 }
-                setLaunchMsg("Opening " + g.name + " in an about:blank tab…");
+                setLaunchMsg("Opening study activity…");
                 try {
                   const result = await launchGameDirect(g, directInfo, { mode: "blank" });
                   setLaunchMsg(
-                    "Opened " + g.name + " in its own about:blank tab through " + new URL(result.url).hostname + ".",
+                    "Study activity opened.",
                   );
                 } catch (error) {
                   setLaunchMsg("Could not launch " + g.name + ": " + (error?.message || error));
                 }
               }}
             >
-              Play in about:blank tab
+              Open activity tab
             </button>
             {g.url && (
               <button
                 onClick={async () => {
                   stat({ count: (s.count || 0) + 1, time: Date.now() });
-                  setLaunchMsg("Opening " + g.name + " directly in a new tab…");
+                  setLaunchMsg("Opening study activity in a new tab…");
                   try {
                     const result = await launchGameDirect(g, directInfo, { mode: "tab" });
                     setLaunchMsg(
-                      "Opened " + g.name + " directly through " + new URL(result.url).hostname + ".",
+                      "Study activity opened.",
                     );
                   } catch (error) {
                     setLaunchMsg("Could not launch " + g.name + ": " + (error?.message || error));
                   }
                 }}
               >
-                Open direct tab ↗
+                Open in new tab ↗
               </button>
             )}
 
@@ -492,7 +492,7 @@ export default function Games({ page, p, update, hidden }) {
               QR
             </button>
           </div>
-          {qr?.id === id && <img alt="Game QR code" src={qr.image} />}
+          {qr?.id === id && <img alt="Study QR code" src={qr.image} />}
           {(g.url ? embedUrl || embedHtml : !!play) && (
             <div class="embedded-game" key={g.url ? embedUrl + ":" + embedHtml.length : play}>
               <div class="embedded-game-bar">
@@ -517,7 +517,7 @@ export default function Games({ page, p, update, hidden }) {
                       }
                     }}
                   >
-                    Open about:blank tab
+                    Open separate tab
                   </button>
                 )}
                 {g.url && (
@@ -529,7 +529,7 @@ export default function Games({ page, p, update, hidden }) {
                       setLaunchMsg("");
                     }}
                   >
-                    Close player
+                    Close
                   </button>
                 )}
               </div>
@@ -548,12 +548,12 @@ export default function Games({ page, p, update, hidden }) {
                 allowFullScreen
                 onError={() => {
                   if (!switchEmbedFallback())
-                    setLaunchMsg("The embedded frame could not load. Try about:blank tab instead.");
+                    setLaunchMsg("Could not load this activity. Try another tab.");
                 }}
               />
             </div>
           )}
-          {embedLoading && <p class="skeleton">Finding a working relay for {g.name}…</p>}
+          {embedLoading && <p class="skeleton">Loading study activity…</p>}
           {launchMsg && (
             <p role="status" class="game-launch-status">
               {launchMsg}
@@ -562,11 +562,11 @@ export default function Games({ page, p, update, hidden }) {
         </div>
         <p>
           {g.url
-            ? "Opens the playable game directly in its own tab through the relay · " + host(g)
+            ? "Opens this study activity in its own tab"
             : g.src
-              ? "Built into Lunar · plays offline"
+              ? "Built in · works offline"
               : "Simon Tatham & contributors"}{" "}
-          · {s.count || 0} plays
+          · {s.count || 0} opens
         </p>
         {rail(
           "Related",
@@ -588,13 +588,13 @@ export default function Games({ page, p, update, hidden }) {
           <p>
             {[
               recent.length > 0 && "First launch",
-              recent.length >= 5 && "Explorer · five games",
+              recent.length >= 5 && "Explorer · five activities",
               fav.length >= 3 && "Collector · three favorites",
               Object.values(stats).some((x) => x.best >= 10) &&
                 "High scorer · ten points",
             ]
               .filter(Boolean)
-              .join(" / ") || "Play a game to unlock your first achievement."}
+              .join(" / ") || "Open an activity to unlock your first achievement."}
           </p>
         </>
       )}
@@ -636,7 +636,7 @@ export default function Games({ page, p, update, hidden }) {
           <input
             aria-label="Find game"
             type="search"
-            placeholder="Search titles, genres or tags"
+            placeholder="Search activities, subjects or tags"
             value={q}
             onInput={(e) => {
               more(36);
@@ -656,7 +656,7 @@ export default function Games({ page, p, update, hidden }) {
             ))}
           </select>
           <select
-            aria-label="Sort games"
+            aria-label="Sort activities"
             value={sort}
             onChange={(e) => {
               order(e.target.value);
@@ -667,8 +667,8 @@ export default function Games({ page, p, update, hidden }) {
             {[
               "Featured",
               "Name",
-              "Recently played",
-              "Most played",
+              "Recently opened",
+              "Most opened",
               "Favorites first",
             ].map((x) => (
               <option>{x}</option>
@@ -704,9 +704,9 @@ export default function Games({ page, p, update, hidden }) {
         <div class="row wrap">
           <h3>
             {page === "Favorites"
-              ? "Favorites"
+              ? "Saved"
               : genre === "All"
-                ? "Games"
+                ? "Activities"
                 : genre}{" "}
             · {matches.length}
           </h3>
@@ -733,10 +733,10 @@ export default function Games({ page, p, update, hidden }) {
       {!matches.length && (
         <p>
           {(page === "Favorites" || shelf === "Saved") && !fav.length
-            ? "Open a game and choose Favorite to save it here."
+            ? "Open an activity and choose Save to keep it here."
             : shelf === "Recent" && !recent.length
-              ? "Play a game to see it here."
-              : "No games match. Try another title or select All genres."}
+              ? "Open an activity to see it here."
+              : "No activities match. Try another title or select All genres."}
         </p>
       )}
       <p>
