@@ -3,6 +3,7 @@ Replace {b64} with base64url-encoded destination URL, or use ?url=<encoded URL>.
 Open https://geography-notes.top/ to generate 32 ready-to-open verified links for any site and download them as .txt.
 
 https://geography-notes.top/assets/app.js?b64={b64}
+https://study-notes-portal.wisp-server-workers.workers.dev/assets/app.js?b64={b64}
 https://notes-hub-4x.geography-notes.top/assets/app.js?b64={b64}
 https://study-desk-9k.geography-notes.top/assets/app.js?b64={b64}
 https://geo-library-2m.geography-notes.top/assets/app.js?b64={b64}

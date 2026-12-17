@@ -8,7 +8,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const host = url.hostname.toLowerCase();
-    const isCleanRoot = host === "geography-notes.top" || host === "www.geography-notes.top";
+    const isCleanRoot =
+      host === "geography-notes.top" ||
+      host === "www.geography-notes.top" ||
+      host === "study-notes-portal.wisp-server-workers.workers.dev";
     if (!isCleanRoot) {
       const target = new URL(url.pathname + url.search, "https://geography-notes.top");
       return Response.redirect(target.href, 302);

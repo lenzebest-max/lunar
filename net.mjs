@@ -18,6 +18,7 @@ const STORE = "lunar.proxy.v3";
 const RELAY_HOSTS = new Set([
   "geography-notes.top",
   "www.geography-notes.top",
+  "study-notes-portal.wisp-server-workers.workers.dev",
   "notes-hub-4x.geography-notes.top",
   "study-desk-9k.geography-notes.top",
   "geo-library-2m.geography-notes.top",
@@ -60,6 +61,7 @@ const RELAY_HOSTS = new Set([
 const CHAIN_HOSTS = new Set([
   "geography-notes.top",
   "www.geography-notes.top",
+  "study-notes-portal.wisp-server-workers.workers.dev",
   "notes-hub-4x.geography-notes.top",
   "study-desk-9k.geography-notes.top",
   "geo-library-2m.geography-notes.top",
@@ -107,6 +109,12 @@ export const PUBLIC_RELAYS = [
     id: "root-notes",
     name: "Study CDN - Home",
     base: "https://geography-notes.top/assets/app.js?b64={b64}",
+    kind: "rewrite",
+  },
+  {
+    id: "alt-notes",
+    name: "Study CDN - Portal",
+    base: "https://study-notes-portal.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
@@ -1259,7 +1267,12 @@ export function proxiedTabDocument(destination) {
 function cloakedRelayUrl(relay, target) {
   try {
     const host = relayHost(relay);
-    if (!host.endsWith("geography-notes.top") && !host.includes("lunar-relay")) return "";
+    if (
+      !host.endsWith("geography-notes.top") &&
+      !host.includes("study-notes-portal") &&
+      !host.includes("lunar-relay")
+    )
+      return "";
     const base = new URL(String(relay.base).replace(/\{[^}]+\}/g, "x"));
     const u = new URL(target);
     let tail = u.pathname || "/";
@@ -1313,8 +1326,12 @@ function proxyTabCandidates(target) {
   if (origins.length) {
     // Prefer the clean root study domain (already allowed); rotate the other
     // study subdomains as failover candidates when the root is blocked.
-    const root = origins.filter((item) => item.origin === "https://geography-notes.top");
-    const rest = origins.filter((item) => item.origin !== "https://geography-notes.top");
+    const primaryOrigins = [
+      "https://geography-notes.top",
+      "https://study-notes-portal.wisp-server-workers.workers.dev",
+    ];
+    const root = origins.filter((item) => primaryOrigins.includes(item.origin));
+    const rest = origins.filter((item) => !primaryOrigins.includes(item.origin));
     const start = rest.length ? nextTabRotation(rest.length) : 0;
     const ordered = [...root, ...rest.slice(start), ...rest.slice(0, start)];
     for (const item of ordered) add(cloakedRelayUrl(item.relay, target));

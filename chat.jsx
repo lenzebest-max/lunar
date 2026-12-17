@@ -5,6 +5,7 @@ import { I } from "./main";
 const STORE = "lunar.chat.v1";
 const AUTH_STORE = "lunar.chat.auth.v1";
 const CHAT_API_BASES = [
+  "https://study-notes-portal.wisp-server-workers.workers.dev",
   "https://relay.geography-notes.top",
   "https://api.geography-notes.top",
   "https://lunar-relay.wisp-server-workers.workers.dev",

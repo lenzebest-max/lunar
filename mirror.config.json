@@ -2,7 +2,8 @@
   "site": "https://geography-notes.top/",
   "mirrors": [
     "https://geography-notes.top/",
-    "https://www.geography-notes.top/"
+    "https://study-notes-portal.wisp-server-workers.workers.dev/",
+    "https://lenzebest-max.github.io/study-notes/"
   ],
   "relay": "https://relay.geography-notes.top",
   "repo": "lenzebest-max/lunar",

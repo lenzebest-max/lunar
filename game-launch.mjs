@@ -13,6 +13,7 @@ const SITE_ORIGIN =
     : "";
 export const API_BASES = [
   SITE_ORIGIN,
+  "https://study-notes-portal.wisp-server-workers.workers.dev",
   "https://relay.geography-notes.top",
   "https://api.geography-notes.top",
   CONFIG_RELAY,
@@ -20,6 +21,7 @@ export const API_BASES = [
 
 const GAME_RELAY_ORDER = [
   "root-notes",
+  "alt-notes",
   "front-lab4x",
   "front-pad6k",
   "front-guide2m",
@@ -249,7 +251,12 @@ export async function resolveWorkingGameHtml(game, entry) {
   const entries = [];
   for (const relay of gameRelays()) {
     try {
-      if (!new URL(relay.base).hostname.endsWith("geography-notes.top")) continue;
+      const relayHost = new URL(relay.base).hostname;
+      if (
+        !relayHost.endsWith("geography-notes.top") &&
+        !relayHost.includes("study-notes-portal")
+      )
+        continue;
       const candidate = pathRelayEntry(relay, resolved.target);
       if (candidate && !entries.includes(candidate)) entries.push(candidate);
     } catch {}
@@ -261,7 +268,8 @@ export async function resolveWorkingGameHtml(game, entry) {
     // fallbacks if the root is ever blocked.
     const root = entries.filter((entry) => {
       try {
-        return new URL(entry).hostname === "geography-notes.top";
+        const host = new URL(entry).hostname;
+        return host === "geography-notes.top" || host.includes("study-notes-portal");
       } catch {
         return false;
       }
