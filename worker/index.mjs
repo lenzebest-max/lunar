@@ -668,6 +668,52 @@ async function handleChat(request, env) {
   return json({ error: "Not found." }, 404);
 }
 
+/* ---------- Temporary image host for the AI assistant (/api/ai/*) ---------- */
+
+async function handleAI(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const url = new URL(request.url);
+  if (url.pathname === "/api/ai/image" || url.pathname.startsWith("/api/ai/image/")) {
+    const id = url.pathname.split("/").filter(Boolean).pop();
+    if (!/^[a-f0-9]{8,40}$/.test(id || "")) return json({ error: "Invalid image id." }, 400);
+    if (!env?.LUNAR_SERVERS) return json({ error: "Image storage unavailable." }, 503);
+    const data = await env.LUNAR_SERVERS.get("ai:img:" + id, "json");
+    if (!data?.data || !data?.type) return json({ error: "Image expired." }, 404);
+    return new Response(base64ToBytes(data.data), {
+      headers: {
+        "content-type": data.type,
+        "cache-control": "public, max-age=1800",
+        "access-control-allow-origin": "*",
+      },
+    });
+  }
+  if (url.pathname === "/api/ai/upload") {
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    if (!env?.LUNAR_SERVERS) return json({ error: "Image storage unavailable." }, 503);
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: "Send a JSON body." }, 400);
+    }
+    const match = String(body.dataUrl || "").match(
+      /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i,
+    );
+    if (!match) return json({ error: "Upload a PNG, JPG, WEBP or GIF image." }, 400);
+    let base64 = match[2].replace(/\s+/g, "");
+    if (base64.length > 6_000_000) return json({ error: "Image is too large (max ~4.5 MB)." }, 413);
+    const id = randomHex(12);
+    const type = match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
+    await env.LUNAR_SERVERS.put(
+      "ai:img:" + id,
+      JSON.stringify({ type, data: base64, createdAt: Date.now() }),
+      { expirationTtl: 3600 },
+    );
+    return json({ id, url: url.origin + "/api/ai/image/" + id, expiresIn: 3600 }, 201);
+  }
+  return json({ error: "Not found." }, 404);
+}
+
 export default {
   async fetch(request, env) {
     let url = new URL(request.url);
@@ -681,6 +727,8 @@ export default {
       return handleEagler(request);
     if (url.pathname === "/api/servers" || url.pathname === "/api/servers/")
       return handleServers(request, env);
+    if (url.pathname === "/api/ai" || url.pathname.startsWith("/api/ai/"))
+      return handleAI(request, env);
     if (url.pathname === "/api/game") return handleGame(request, env);
     if (
       url.pathname === "/api/chat/health" ||

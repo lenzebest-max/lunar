@@ -78,6 +78,7 @@ const Profiles = lazy(() => import("./profiles")),
   Games = lazy(() => import("./games")),
   Forge = lazy(() => import("./forge")),
   Chat = lazy(() => import("./chat")),
+  AI = lazy(() => import("./ai")),
   Bypass = lazy(() => import("./bypass")),
   GameTools = lazy(() => import("./gaming")),
   Network = lazy(() => import("./network")),
@@ -128,6 +129,7 @@ const icons = {
   "Text editor": FilePen,
   "File viewer": FileSearch,
   "AI assistant": Bot,
+  AI: Bot,
   Markdown: FileText,
   Ambient: Waves,
   Browser: Globe,
@@ -314,6 +316,12 @@ const destinations = [
     icon: "Proxy",
     title: "Link Forge",
     description: "Free study link generator, no API key",
+  },
+  {
+    page: "AI",
+    icon: "AI",
+    title: "AI",
+    description: "Free AI chat with image uploads",
   },
   {
     page: "Favorites",
@@ -644,7 +652,13 @@ function Main() {
     return data;
   });
   let [account, login] = useState(null),
-    [studyGate, setStudyGate] = useState(true),
+    [studyGate, setStudyGate] = useState(() => {
+      try {
+        return sessionStorage.getItem("lunar.unlocked") !== "1";
+      } catch {
+        return true;
+      }
+    }),
     prior = useRef(),
     [addons, setAddons] = useState(loadAddons),
     [net, setNet] = useState(() => netStatus());
@@ -1133,6 +1147,9 @@ function Main() {
       <Hospital
         key="study-gate"
         onDone={() => {
+          try {
+            sessionStorage.setItem("lunar.unlocked", "1");
+          } catch {}
           setStudyGate(false);
           try {
             window.dispatchEvent(new Event("lunar-entered"));
@@ -1170,7 +1187,7 @@ function Main() {
         {openPages.length>0 && <><div class="side-section">Open tabs</div>{openTabs}</>}
         <div class="side-section">Browse</div>
         <div class="side-nav">
-          {["Home", "Search", "Favorites", "Games", "Movies & Music", "Apps", "Chat"].map((name) => {
+          {["Home", "Search", "AI", "Favorites", "Games", "Movies & Music", "Apps", "Chat"].map((name) => {
             const item = destinations.find((d) => d.page === name);
             return (
               <button
@@ -1458,6 +1475,7 @@ function Main() {
             )}
             {page === "Proxy" && <Forge go={nav} recheck={recheck} />}
             {page === "Chat" && <Chat />}
+          {page === "AI" && <AI />}
             {page === "Bypass" && <Bypass {...{ p, update, go: nav }} />}
             {page === "Game tools" && <GameTools />}
             {page === "Network" && <Network go={nav} />}

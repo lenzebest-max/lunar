@@ -97,11 +97,36 @@ export async function cloudAuthRequest(mode, name, password) {
   return auth;
 }
 
+let activeCloud = null;
+let lastPrefsJson = "";
+
+function flushActiveCloud(keepalive = true) {
+  if (!activeCloud || !cachedBase) return;
+  try {
+    const body = JSON.stringify({ token: activeCloud.token, prefs: activeCloud.latest });
+    if (body.length > 1_500_000) return;
+    fetch(cachedBase + "/api/account/profile", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+      keepalive,
+    }).catch(() => {});
+  } catch {}
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => flushActiveCloud(true));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushActiveCloud(true);
+  });
+}
+
 export function makeCloudAccount(auth) {
   let timer = null;
   let latest = null;
   let pending = Promise.resolve();
   let deleted = false;
+  lastPrefsJson = "";
   async function push() {
     if (deleted || !latest) return;
     const base = await findCloudBase();
@@ -112,12 +137,24 @@ export function makeCloudAccount(auth) {
       timeout: 20000,
     });
   }
-  return {
+  const handle = {
     name: auth.name,
     cloud: true,
     token: auth.token,
+    get latest() {
+      return latest;
+    },
+    set latest(value) {
+      latest = value;
+    },
     save(prefs) {
       latest = prefs;
+      activeCloud = handle;
+      try {
+        const encoded = JSON.stringify(prefs);
+        if (encoded === lastPrefsJson) return Promise.resolve();
+        lastPrefsJson = encoded;
+      } catch {}
       if (timer) clearTimeout(timer);
       pending = new Promise((resolve, reject) => {
         timer = setTimeout(async () => {
@@ -128,7 +165,7 @@ export function makeCloudAccount(auth) {
           } catch (error) {
             reject(error);
           }
-        }, 650);
+        }, 300);
       });
       // Avoid unhandled rejection when the UI does not await every debounce.
       pending.catch(() => {});
@@ -170,6 +207,7 @@ export function makeCloudAccount(auth) {
       writeCloudAuth(null);
     },
   };
+  return handle;
 }
 
 export async function loadCloudPrefs(auth) {

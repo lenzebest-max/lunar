@@ -1,3 +1,5 @@
+import { h, render } from "preact";
+import Browser from "./browser";
 import "./browser-home.css";
 import { initUnveil } from "./unveil.js";
 
@@ -5,23 +7,97 @@ import { initUnveil } from "./unveil.js";
 // screen never exposes LUNAR to content filters or a quick glance.
 window.addEventListener("lunar-entered", () => initUnveil(), { once: true });
 
-// Home is the browser: keep the centered big-logo + search layout marker on the
-// start page. No embedded browser panel/toggle is shown; submitting a search or
-// URL opens a new proxied tab through the relay like games.
+// Mounts the embedded browser into the website-mode Home start page. It stays
+// collapsed until opened with the small toggle under the search shortcuts or
+// via window.__lunarOpenBrowser.
+function goLinkForge() {
+  const click = () => {
+    const links = [...document.querySelectorAll(".app-sidebar .side-link")];
+    const target = links.find((el) => /forge/i.test(el.textContent || ""));
+    if (target) target.click();
+  };
+  click();
+  setTimeout(click, 60);
+}
+
 let mountedMain = null;
+let mountedPanel = null;
+let mountedToggle = null;
+let openRequested = false;
+
+function updateToggle() {
+  if (!mountedMain || !mountedToggle) return;
+  const open = mountedMain.classList.contains("browser-open");
+  mountedToggle.textContent = open ? "Hide embedded browser" : "Open embedded browser";
+  mountedToggle.setAttribute("aria-expanded", String(open));
+}
+
+function openBrowser() {
+  openRequested = true;
+  if (mountedMain) {
+    mountedMain.classList.add("browser-open");
+    updateToggle();
+  }
+}
+
+function toggleBrowser() {
+  if (!mountedMain) return;
+  openRequested = mountedMain.classList.toggle("browser-open");
+  updateToggle();
+}
+
+if (typeof window !== "undefined") {
+  window.__lunarOpenBrowser = openBrowser;
+  window.__lunarCloseBrowser = () => {
+    openRequested = false;
+    if (mountedMain) {
+      mountedMain.classList.remove("browser-open");
+      updateToggle();
+    }
+  };
+}
+
+function cleanup() {
+  if (mountedPanel) {
+    try {
+      render(null, mountedPanel);
+    } catch {}
+    mountedPanel.remove();
+  }
+  mountedToggle?.remove();
+  mountedMain?.classList.remove("browser-home", "browser-open");
+  mountedMain = null;
+  mountedPanel = null;
+  mountedToggle = null;
+}
 
 function sync() {
   const main = document.querySelector("main.start-page");
   if (!main) {
-    mountedMain = null;
+    if (mountedMain) cleanup();
     return;
   }
-  if (!main.classList.contains("browser-home")) main.classList.add("browser-home");
-  // Clean up any stale embedded-browser nodes from older cached markup.
-  main
-    .querySelectorAll(".home-browser-panel, .embedded-browser-toggle")
-    .forEach((node) => node.remove());
+  if (main === mountedMain && main.querySelector(".home-browser-panel")) return;
+  cleanup();
+  main.classList.add("browser-home");
+  const panel = document.createElement("div");
+  panel.className = "home-browser-panel";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "embedded-browser-toggle";
+  toggle.setAttribute("aria-label", "Toggle embedded browser");
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.textContent = "Open embedded browser";
+  toggle.addEventListener("click", toggleBrowser);
+  main.appendChild(toggle);
+  main.appendChild(panel);
+  render(h(Browser, { go: goLinkForge }), panel);
   mountedMain = main;
+  mountedPanel = panel;
+  mountedToggle = toggle;
+  if (openRequested) main.classList.add("browser-open");
+  openRequested = false;
+  updateToggle();
 }
 
 const observer = new MutationObserver(() => sync());

@@ -90,8 +90,8 @@ try {
     .locator("main.start-page.browser-home .search, main.home-browser-mode .search")
     .first()
     .waitFor();
-  assert.equal(await p.locator(".home-browser-panel").count(), 0);
-  assert.equal(await p.locator(".embedded-browser-toggle").count(), 0);
+  await p.locator(".embedded-browser-toggle").click();
+  await p.locator(".home-browser-panel .browser-empty").waitFor();
   assert.equal(
     await p.evaluate(
       () => JSON.parse(localStorage["lunar.proxy.v3"] || "{}").active,
@@ -337,8 +337,7 @@ try {
   );
   await click("Open browser");
   await p.locator("main.start-page.browser-home .search").waitFor();
-  assert.equal(await p.locator(".home-browser-panel").count(), 0);
-  assert.equal(await p.locator(".embedded-browser-toggle").count(), 0);
+  await p.locator(".home-browser-panel .browser-empty").waitFor();
   await nav("Credits");
   await p.locator(".credits-page").waitFor();
   assert.match(await p.locator(".credits-page").innerText(), /Made by Tommy/i);

@@ -601,7 +601,13 @@ export default function Forge({ go, recheck }) {
             <button type="button" onClick={() => copy(result.url, "link")}>
               Copy link
             </button>
-            <button type="button" onClick={() => go?.("Home")}>
+            <button
+              type="button"
+              onClick={() => {
+                window.__lunarOpenBrowser?.();
+                go?.("Home");
+              }}
+            >
               Open browser
             </button>
           </div>
