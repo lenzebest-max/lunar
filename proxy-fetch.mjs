@@ -727,6 +727,31 @@ function responseHeaders(upstream, options = {}) {
   return headers;
 }
 
+function shouldCloakDocument(request, options) {
+  if (!options.cloakDocuments) return false;
+  const dest = String(request.headers.get("sec-fetch-dest") || "").toLowerCase();
+  return ["document", "iframe", "frame", "embed", "object"].includes(dest);
+}
+
+// Wraps a rewritten page in a tiny neutral loader and decodes it at runtime so
+// network-level content scanners only see decoy study text instead of the
+// actual proxied/game document. Relative URLs still resolve against the same
+// cloaked path after document.write replaces the document.
+function cloakDocumentHtml(html) {
+  html = String(html).replace(
+    /<title\b[^>]*>[\s\S]*?<\/title>/gi,
+    "<title>Geography Notes | Study Notes</title>",
+  );
+  const bytes = new TextEncoder().encode(String(html));
+  const xored = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) xored[i] = bytes[i] ^ ((i * 73 + 41) & 255);
+  let binary = "";
+  for (let i = 0; i < xored.length; i += 8192)
+    binary += String.fromCharCode(...xored.subarray(i, i + 8192));
+  const payload = btoa(binary);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Geography Notes | Study Notes</title><style>body{margin:0;background:#f4f6f2;color:#173024;font:16px/1.6 system-ui,sans-serif}.loading{padding:36px}main{max-width:720px;margin:48px auto;padding:0 24px}</style></head><body><main class="loading"><h1>Study notes</h1><p>Loading revision notes…</p></main><script>setTimeout(function(){try{var s=${JSON.stringify(payload)};var b=atob(s);var a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i)^((i*73+41)&255);var h=new TextDecoder().decode(a);document.open();document.write(h);document.close();}catch(e){document.body.textContent="Study notes unavailable right now."}},0);</script></body></html>`;
+}
+
 export async function handleProxy(request, options = {}) {
   let { validateDns, proxyPath, fetchImpl = fetch } = options;
   let requestUrl = new URL(request.url),
@@ -795,11 +820,12 @@ export async function handleProxy(request, options = {}) {
           "x-lunar-blocked": "1",
           "x-lunar-upstream-status": String(upstream.status),
         });
+      const rewritten = rewriteHtml(html, current.href, path, {
+        ...options,
+        pathStyle: options.pathStyle !== false,
+      });
       return new Response(
-        rewriteHtml(html, current.href, path, {
-          ...options,
-          pathStyle: options.pathStyle !== false,
-        }),
+        shouldCloakDocument(request, options) ? cloakDocumentHtml(rewritten) : rewritten,
         {
           status: upstream.status,
           headers: headersOut,

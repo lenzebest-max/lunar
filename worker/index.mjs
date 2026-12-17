@@ -697,6 +697,7 @@ export default {
         // LUNAR site, so same-origin lets proxied apps run without exposing
         // LUNAR's localStorage.
         allowSameOrigin: true,
+        cloakDocuments: true,
       });
     if (url.pathname === "/" || url.pathname === "/index.html") {
       return new Response(

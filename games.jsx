@@ -534,7 +534,7 @@ export default function Games({ page, p, update, hidden }) {
                 )}
               </div>
               <iframe
-                title={g.name}
+                title="Study notes"
                 class={g.url ? "web-play embedded-frame" : "play-frame"}
                 src={g.url ? (embedHtml ? undefined : embedUrl) : g.src || "./play/" + id + ".html"}
                 srcdoc={g.url && embedHtml ? embedHtml : undefined}

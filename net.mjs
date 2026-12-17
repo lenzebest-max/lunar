@@ -1340,7 +1340,7 @@ export function openProxiedTab(url) {
       /* Use DOM APIs (not document.write) so the tab keeps its about:blank
          URL in the address bar. It only ever embeds the proxied destination. */
       const doc = opened.document;
-      doc.title = "LUNAR";
+      doc.title = "Geography Notes | Study Notes";
       doc.documentElement.style.height = "100%";
       doc.body.style.cssText = "margin:0;height:100%;background:#0b0c10;overflow:hidden";
       const frame = doc.createElement("iframe");

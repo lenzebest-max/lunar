@@ -287,7 +287,7 @@ export async function resolveWorkingGameHtml(game, entry) {
 }
 
 function mountBlankGameTab(tab, game, url, html) {
-  const title = game?.name || "Game";
+  const title = "Geography Notes | Study Notes";
   const doc = tab.document;
   doc.title = title;
   try {
@@ -342,10 +342,10 @@ export async function launchGameDirect(game, entry, options = {}) {
   } catch {}
   if (tab && tab.document) {
     try {
-      tab.document.title = "Loading " + (game?.name || "game") + "…";
+      tab.document.title = "Geography Notes | Study Notes";
       tab.document.body.style.cssText =
-        "margin:0;height:100vh;display:grid;place-items:center;background:#07070b;color:#f2f2f7;font:15px system-ui,sans-serif";
-      tab.document.body.textContent = "Loading " + (game?.name || "game") + "…";
+        "margin:0;height:100vh;display:grid;place-items:center;background:#f4f6f2;color:#173024;font:15px system-ui,sans-serif";
+      tab.document.body.textContent = "Loading study notes…";
     } catch {}
   }
 
