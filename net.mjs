@@ -426,19 +426,19 @@ export const PUBLIC_RELAYS = [
   {
     id: "cors-dev",
     name: "cors.dev",
-    base: "https://proxy.cors.dev/?url={url}",
+    base: "https://proxy.cors.dev/{raw}",
     kind: "cors",
   },
   {
     id: "reef-proxy",
-    name: "Reef Proxy",
-    base: "https://reef-proxy.onrender.com/get?url={url}",
+    name: "CodeTabs App",
+    base: "https://www.codetabs.app/v1/proxy?quest={url}",
     kind: "cors",
   },
   {
     id: "allorigins-raw",
-    name: "AllOrigins Raw",
-    base: "https://api.allorigins.win/raw?url={url}",
+    name: "AllOrigins Dev",
+    base: "https://allorigins.dev/raw/{raw}",
     kind: "cors",
   },
   {

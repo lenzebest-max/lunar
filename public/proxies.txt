@@ -40,3 +40,6 @@ https://relay.geography-notes.top/assets/app.js?b64={b64}
 https://api.geography-notes.top/assets/app.js?b64={b64}
 https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?b64={b64}
 https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?hex={hex}
+https://proxy.cors.dev/{raw}
+https://www.codetabs.app/v1/proxy?quest={url}
+https://allorigins.dev/raw/{raw}

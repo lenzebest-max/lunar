@@ -135,7 +135,12 @@ export default function Forge({ go, recheck }) {
     if (!parsed.length) parsed = defaults;
     return parsed
       .map((relay) => byBase.get(relay.base) || relay)
-      .filter((relay) => relay.kind === "rewrite" || relay.kind === "reader")
+      .filter(
+        (relay) =>
+          relay.kind === "rewrite" ||
+          relay.kind === "reader" ||
+          relay.kind === "cors",
+      )
       .sort(
         (a, b) =>
           (a.kind === "rewrite" ? 0 : 1) - (b.kind === "rewrite" ? 0 : 1) ||
