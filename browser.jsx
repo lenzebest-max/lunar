@@ -94,8 +94,12 @@ export default function BrowserView({ start = "", go: navigate }) {
       if (!frame.current || event.source !== frame.current.contentWindow)
         return;
       let data = event.data;
-      if (!data || data.source !== "lunar-page" || typeof data.url !== "string")
+      if (!data || typeof data.url !== "string") return;
+      if (data.source === "lunar-retry") {
+        go(data.url, false);
         return;
+      }
+      if (data.source !== "lunar-page") return;
       if (data.type === "navigate") go(data.url);
       else if (data.type === "open") open(data.url, true);
     }

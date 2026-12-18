@@ -624,18 +624,42 @@ function Customize({ p, update }) {
     </div>
   );
 }
+function autoReloadSoon() {
+  try {
+    const last = Number(sessionStorage.getItem("lunar.autoReloadAt") || 0);
+    if (Date.now() - last < 1800) return false;
+    sessionStorage.setItem("lunar.autoReloadAt", String(Date.now()));
+  } catch {}
+  setTimeout(() => {
+    try {
+      location.reload();
+    } catch {}
+  }, 80);
+  return true;
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("vite:preloadError", (event) => {
+    try {
+      event.preventDefault();
+    } catch {}
+    autoReloadSoon();
+  });
+}
 class PageBoundary extends Component {
   componentDidCatch(error) {
     console.error("Unable to open", this.props.name, error);
     this.setState({ failed: true });
+    if (!autoReloadSoon()) {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => autoReloadSoon(), 2200);
+    }
   }
-  render({ children, name }, { failed }) {
+  componentWillUnmount() {
+    clearTimeout(this.timer);
+  }
+  render({ children }, { failed }) {
     if (!failed) return children;
-    return <div role="alert">
-      <h3>Couldn�t load {name}</h3>
-      <p>Other tabs are still available. Save any work before reloading Lunar.</p>
-      <button onClick={() => location.reload()}>Reload Lunar</button>
-    </div>;
+    return <div class="skeleton" role="status">Loading…</div>;
   }
 }
 

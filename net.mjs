@@ -1512,14 +1512,18 @@ export async function proxiedPage(url) {
     }
     if (!worked) deadHosts.add(relayHost(relay));
   }
-  /* Every relay failed. Stay proxied: show an in-frame notice instead of
-     leaking the destination with a direct request. */
+  /* Every relay failed. Stay proxied and keep quietly retrying instead of
+     showing a dead error page that forces a manual refresh. */
   return {
     mode: "srcdoc",
     html:
-      '<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0b0d10;color:#d7dee6;font:15px system-ui,sans-serif">' +
-      '<div style="max-width:420px;padding:24px;text-align:center"><h3 style="margin:0 0 8px">Could not load this page through the relay</h3>' +
-      "<p style=\"margin:0;color:#8b98a8;line-height:1.5\">All relays in the pool failed or timed out. Try again in a moment, or generate a fresh relay in Proxy Forge.</p></div></body>",
+      '<!doctype html><meta charset="utf-8"><title>Geography Notes | Study Notes</title>' +
+      '<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#f4f6f2;color:#173024;font:15px system-ui,sans-serif">' +
+      '<div style="max-width:460px;padding:24px;text-align:center"><h2 style="margin:0 0 8px">Geography Notes</h2>' +
+      '<p style="margin:0;color:#5b6c62;line-height:1.5">Loading revision notes…</p></div>' +
+      '<script>setTimeout(function(){try{parent.postMessage({source:"lunar-retry",url:' +
+      JSON.stringify(target) +
+      '},"*")}catch(e){}},1800)</script></body>',
     relay: null,
     target,
     failed: true,
