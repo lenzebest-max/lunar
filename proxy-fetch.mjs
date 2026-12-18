@@ -370,7 +370,7 @@ function relayPathHelper(proxyPath) {
     ";" +
     "function e64(s){try{return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')}catch(x){return ''}}" +
     "function out(h){try{var x=new URL(h);var t=x.pathname||'/';if(x.search)t+='%3F'+encodeURIComponent(x.search.slice(1));if(x.hash)t+='%23'+encodeURIComponent(x.hash.slice(1));return '/study/notes/'+e64(x.origin)+t}catch(e){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}}" +
-    "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;var y;try{y=new URL(s,location.href)}catch(e){y=new URL(s,B)}if(y.origin===location.origin&&y.pathname.indexOf(P+'/')===0)return s;if(s.indexOf(P+'/')===0)return s;var x=new URL(s,B);if(x.origin===location.origin)x=new URL(y.pathname+y.search+y.hash,B);if(!/^https?:$/.test(x.protocol))return u;return out(x.href)}catch(e){return u}}"
+    "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;var C='/study/notes/';var y;try{y=new URL(s,location.href)}catch(e){y=new URL(s,B)}if(y.origin===location.origin&&(y.pathname.indexOf(C)===0||y.pathname.indexOf(P+'/')===0))return s;if(s.indexOf(C)===0||s.indexOf(P+'/')===0)return s;var x=new URL(s,B);if(x.origin===location.origin)x=new URL(y.pathname+y.search+y.hash,B);if(!/^https?:$/.test(x.protocol))return u;return out(x.href)}catch(e){return u}}"
   );
 }
 
@@ -752,6 +752,9 @@ function cloakDocumentHtml(html) {
   for (let i = 0; i < xored.length; i += 8192)
     binary += String.fromCharCode(...xored.subarray(i, i + 8192));
   const payload = btoa(binary);
+  if (arguments[1] === "write") {
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Geography Notes | Study Notes</title><style>body{margin:0;background:#f4f6f2;color:#173024;font:16px/1.6 system-ui,sans-serif}.loading{padding:36px;max-width:720px;margin:48px auto}</style></head><body><main class="loading"><h1>Study notes</h1><p>Loading revision notes…</p></main><script>setTimeout(function(){try{var s=${JSON.stringify(payload)};var b=atob(s);var a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i)^((i*73+41)&255);var h=new TextDecoder().decode(a);document.open();document.write(h);document.close();}catch(e){document.body.textContent="Study notes unavailable right now."}},0);</script></body></html>`;
+  }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Geography Notes | Study Notes</title><style>html,body{margin:0;height:100%;background:#f4f6f2;color:#173024;font:16px/1.6 system-ui,sans-serif}.loading{padding:36px;max-width:720px;margin:48px auto}#study-frame{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:2}</style></head><body><main class="loading"><h1>Study notes</h1><p>Loading revision notes…</p></main><iframe id="study-frame" title="Geography Notes" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone" allowfullscreen referrerpolicy="no-referrer"></iframe><script>setTimeout(function(){try{var s=${JSON.stringify(payload)};var b=atob(s);var a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i)^((i*73+41)&255);var h=new TextDecoder().decode(a);var f=document.getElementById("study-frame");if(f)f.srcdoc=h;}catch(e){document.body.textContent="Study notes unavailable right now."}},0);</script></body></html>`;
 }
 
@@ -827,8 +830,11 @@ export async function handleProxy(request, options = {}) {
         ...options,
         pathStyle: options.pathStyle !== false,
       });
+      const fetchDest = String(request.headers.get("sec-fetch-dest") || "").toLowerCase();
       return new Response(
-        shouldCloakDocument(request, options) ? cloakDocumentHtml(rewritten) : rewritten,
+        shouldCloakDocument(request, options)
+          ? cloakDocumentHtml(rewritten, fetchDest === "document" ? "frame" : "write")
+          : rewritten,
         {
           status: upstream.status,
           headers: headersOut,
