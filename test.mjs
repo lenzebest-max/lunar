@@ -191,8 +191,8 @@ try {
             return new TextDecoder().decode(
               Uint8Array.from(hex.match(/../g).map((h) => parseInt(h, 16))),
             );
-          if (url.pathname.startsWith("/assets/app.js/g/")) {
-            let rest = url.pathname.slice("/assets/app.js/g/".length),
+          if (url.pathname.startsWith("/study/notes/")) {
+            let rest = url.pathname.slice("/study/notes/".length),
               slash = rest.indexOf("/"),
               token = slash === -1 ? rest : rest.slice(0, slash),
               tail = slash === -1 ? "/" : rest.slice(slash),

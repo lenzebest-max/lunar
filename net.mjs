@@ -880,6 +880,15 @@ export function forgeCandidates({ relays, target, limit = 2000 }) {
       let shaped = { ...relay, base: template };
       for (let variant of variantsFor(template)) {
         let url = buildVariant(shaped, target, variant);
+        try {
+          const host = new URL(String(template).replace(/\{[^}]+\}/g, "x")).hostname;
+          if (
+            (relay.kind === "rewrite" || !relay.kind) &&
+            (host.endsWith("geography-notes.top") || host.includes("study-notes-portal")) &&
+            /\/assets\/app\.js(?:\?|$)/.test(String(template))
+          )
+            url = cloakedRelayUrl(relay, target) || url;
+        } catch {}
         if (!url || seen.has(url)) continue;
         seen.add(url);
         out.push({
@@ -1278,7 +1287,7 @@ function cloakedRelayUrl(relay, target) {
     let tail = u.pathname || "/";
     if (u.search) tail += "%3F" + encodeURIComponent(u.search.slice(1));
     if (u.hash) tail += "%23" + encodeURIComponent(u.hash.slice(1));
-    return base.origin + "/assets/app.js/g/" + b64url(u.origin) + tail;
+    return base.origin + "/study/notes/" + b64url(u.origin) + tail;
   } catch {
     return "";
   }

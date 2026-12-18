@@ -328,7 +328,7 @@ assert.equal(response.headers.get("access-control-allow-origin"), "*");
 assert(response.headers.get("content-security-policy").includes("sandbox"));
 assert(body.includes("data-lunar-relay"));
 assert(
-  /\/assets\/app\.js\/g\/[A-Za-z0-9_-]+\/next/.test(body),
+  /\/study\/notes\/[A-Za-z0-9_-]+\/next/.test(body),
   "server relay rewrites pages to camouflaged cloaked path-style URLs so modules and workers resolve relative URLs without exposing the host",
 );
 assert(!response.headers.get("content-security-policy").includes("allow-same-origin"));

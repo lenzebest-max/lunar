@@ -176,7 +176,7 @@ export function pathRelayEntry(relayOrOrigin, target) {
     let tail = u.pathname || "/";
     if (u.search) tail += "%3F" + encodeURIComponent(u.search.slice(1));
     if (u.hash) tail += "%23" + encodeURIComponent(u.hash.slice(1));
-    return relayOrigin + "/assets/app.js/g/" + b64url(u.origin) + tail;
+    return relayOrigin + "/study/notes/" + b64url(u.origin) + tail;
   } catch {
     return "";
   }
@@ -228,6 +228,7 @@ function makeInlineHtml(html, relayUrl) {
   out = out.replace(/(var P\s*=\s*["'])\/assets\/app\.js(["'])/g, `$1${origin}/assets/app.js$2`);
   out = out.replace(/(var P\s*=\s*["'])\/api\/proxy(["'])/g, `$1${origin}/api/proxy$2`);
   out = out.replace(/(["'(=\s])\/api\/proxy(?=[/?#])/g, `$1${origin}/api/proxy`);
+  out = out.replace(/(["'(=\s])\/study\/notes\//g, `$1${origin}/study/notes/`);
   out = out.replace(/(["'(=\s])\/assets\//g, `$1${origin}/assets/`);
   out = out.replace(/(["'(=\s])\/__lunar\//g, `$1${origin}/__lunar/`);
   return out;

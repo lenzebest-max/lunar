@@ -138,11 +138,12 @@ function blockedHost(host) {
 
 // Camouflaged path-style prefix: looks like a static JS asset directory so
 // blocking filters do not key on words like "proxy" in relayed URLs.
-export const CLOAK_PREFIX = "/assets/app.js/g/";
+export const CLOAK_PREFIX = "/study/notes/";
+const LEGACY_CLOAK_PREFIX = "/assets/app.js/g/";
 
 export function isRelayPath(pathname) {
   const p = String(pathname || "");
-  return p === "/assets/app.js" || p.startsWith(CLOAK_PREFIX) || RELAY_PATH.test(p);
+  return p === "/assets/app.js" || p.startsWith(CLOAK_PREFIX) || p.startsWith(LEGACY_CLOAK_PREFIX) || RELAY_PATH.test(p);
 }
 
 function normalizeTarget(raw) {
@@ -183,7 +184,9 @@ export function targetFromRequest(requestUrl) {
     let path = url.pathname,
       rest = path.startsWith(CLOAK_PREFIX)
         ? "g/" + path.slice(CLOAK_PREFIX.length)
-        : "";
+        : path.startsWith(LEGACY_CLOAK_PREFIX)
+          ? "g/" + path.slice(LEGACY_CLOAK_PREFIX.length)
+          : "";
     if (!rest) {
       let match = path.match(RELAY_PATH);
       rest = match && match[1] ? match[1] : "";
@@ -366,7 +369,7 @@ function relayPathHelper(proxyPath) {
     safeJson(String(proxyPath || "/assets/app.js").replace(/\/$/, "")) +
     ";" +
     "function e64(s){try{return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')}catch(x){return ''}}" +
-    "function out(h){try{var x=new URL(h);var t=x.pathname||'/';if(x.search)t+='%3F'+encodeURIComponent(x.search.slice(1));if(x.hash)t+='%23'+encodeURIComponent(x.hash.slice(1));return P+'/g/'+e64(x.origin)+t}catch(e){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}}" +
+    "function out(h){try{var x=new URL(h);var t=x.pathname||'/';if(x.search)t+='%3F'+encodeURIComponent(x.search.slice(1));if(x.hash)t+='%23'+encodeURIComponent(x.hash.slice(1));return '/study/notes/'+e64(x.origin)+t}catch(e){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}}" +
     "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;var y;try{y=new URL(s,location.href)}catch(e){y=new URL(s,B)}if(y.origin===location.origin&&y.pathname.indexOf(P+'/')===0)return s;if(s.indexOf(P+'/')===0)return s;var x=new URL(s,B);if(x.origin===location.origin)x=new URL(y.pathname+y.search+y.hash,B);if(!/^https?:$/.test(x.protocol))return u;return out(x.href)}catch(e){return u}}"
   );
 }
@@ -380,7 +383,7 @@ function cloakedPathFor(href, base) {
     let tail = u.pathname || "/";
     if (u.search) tail += "%3F" + encodeURIComponent(u.search.slice(1));
     if (u.hash) tail += "%23" + encodeURIComponent(u.hash.slice(1));
-    return base + "/g/" + encodeBase64Url(u.origin) + tail;
+    return "/study/notes/" + encodeBase64Url(u.origin) + tail;
   } catch {
     return base + "/" + String(href).replace(/\?/g, "%3F").replace(/#/g, "%23");
   }
@@ -712,7 +715,7 @@ function responseHeaders(upstream, options = {}) {
   headers.set("cache-control", "no-store");
   headers.set("x-content-type-options", "nosniff");
   headers.set("referrer-policy", "no-referrer");
-  headers.set("x-lunar-relay", "1");
+  
   // Cross-origin relay deployments (such as the Lunar Worker) may opt into
   // allow-same-origin so modern sites can use storage and render scripts.
   // Same-origin deployments keep the opaque-origin sandbox so proxied pages

@@ -21,6 +21,7 @@ export default {
       url.pathname === "/__lunar/health" ||
       url.pathname === "/assets/app.js" ||
       url.pathname.startsWith("/assets/app.js/") ||
+      url.pathname.startsWith("/study/notes/") ||
       url.pathname === "/assets/offline" ||
       url.pathname.startsWith("/assets/offline/") ||
       url.pathname.startsWith("/api/proxy")
