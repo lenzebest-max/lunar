@@ -7,8 +7,35 @@
     <meta name="description" content="Free geography revision notes, quizzes, case studies and map skills for students and teachers." />
     <title>Geography Notes | Study Guides, Quizzes &amp; Map Skills</title>
     <link rel="icon" href="./geo.svg" />
+    <style>
+      html, body { margin: 0; background: #f4f6f2; color: #1f2a24; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+      #study-page header { padding: 16px 26px; background: #fff; border-bottom: 1px solid #e1e8e1; font-weight: 700; display: flex; gap: 12px; align-items: center; }
+      #study-page main { max-width: 760px; margin: 38px auto; padding: 0 24px; }
+      #study-page h1 { font-size: 30px; letter-spacing: -.5px; margin: 0 0 8px; }
+      #study-page .search { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #c9d9cc; border-radius: 10px; font: inherit; margin: 14px 0 22px; }
+      #study-page .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+      #study-page article { border: 1px solid #dbe5dc; border-radius: 12px; padding: 14px; background: #fff; }
+      #study-page article b { display: block; margin-bottom: 4px; }
+      #study-page article small { color: #5b6c62; }
+    </style>
   </head>
-  <body style="margin: 0; background: #050505">
+  <body style="margin: 0; background: #f4f6f2">
+    <div id="study-page">
+      <header>Geography Notes · Revision guides, quizzes &amp; map skills</header>
+      <main>
+        <h1>Geography notes, quizzes and map skills in one place.</h1>
+        <p>Clear study guides, printable revision notes and quick quizzes covering physical and human geography.</p>
+        <input class="search" placeholder="Search topics, capitals, rivers, case studies..." aria-label="Search study topics" />
+        <div class="grid">
+          <article><b>Continents &amp; Oceans</b><small>Locate continents, oceans, latitude and longitude.</small></article>
+          <article><b>Capital Cities</b><small>Country guides, capitals and quick quizzes.</small></article>
+          <article><b>Rivers &amp; Lakes</b><small>Major rivers, lakes and drainage basins.</small></article>
+          <article><b>Climate Zones</b><small>Weather, climate graphs and biome examples.</small></article>
+          <article><b>Tectonic Hazards</b><small>Plate boundaries, volcanoes and earthquakes.</small></article>
+          <article><b>Map Skills</b><small>Grid references, scale, contours and compass directions.</small></article>
+        </div>
+      </main>
+    </div>
     <div id="root"></div>
     <script type="module" src="./main.jsx"></script>
   </body>

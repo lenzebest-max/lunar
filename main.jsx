@@ -1742,4 +1742,52 @@ function Main() {
     </div>
   );
 }
-render(<Main />, document.querySelector("#root"));
+const rootElement = document.querySelector("#root");
+let mountRoot = rootElement;
+try {
+  if (rootElement?.attachShadow) {
+    const shadow = rootElement.attachShadow({ mode: "open" });
+    rootElement.style.cssText =
+      "position:fixed;inset:0;z-index:10000;display:block;background:#050505;";
+    const cloneCss = (node) => {
+      if (!node || node.nodeType !== 1) return;
+      try {
+        if (node.tagName === "LINK" && /stylesheet/i.test(node.rel)) {
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = node.href;
+          link.setAttribute("data-shadow-copy", "1");
+          shadow.appendChild(link);
+        } else if (node.tagName === "STYLE" && !node.hasAttribute("data-shadow-copy")) {
+          const style = document.createElement("style");
+          style.textContent = node.textContent;
+          style.setAttribute("data-shadow-copy", "1");
+          shadow.appendChild(style);
+        }
+      } catch {}
+    };
+    document
+      .querySelectorAll('head link[rel="stylesheet"], head style')
+      .forEach(cloneCss);
+    try {
+      const cs = getComputedStyle(document.documentElement);
+      const props = [];
+      for (let i = 0; i < cs.length; i++) {
+        const name = cs[i];
+        if (name.startsWith("--")) props.push(name + ":" + cs.getPropertyValue(name));
+      }
+      props.push("font-family:Geist Variable,Inter Variable,system-ui,sans-serif");
+      const hostStyle = document.createElement("style");
+      hostStyle.textContent = ":host{" + props.join(";") + "}";
+      shadow.appendChild(hostStyle);
+    } catch {}
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) cloneCss(node);
+      }
+    }).observe(document.head, { childList: true });
+    window.__lunarShadow = shadow;
+    mountRoot = shadow;
+  }
+} catch {}
+render(<Main />, mountRoot);

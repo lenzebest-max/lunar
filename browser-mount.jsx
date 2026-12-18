@@ -10,10 +10,14 @@ window.addEventListener("lunar-entered", () => initUnveil(), { once: true });
 // Mounts the embedded browser into the website-mode Home start page. It stays
 // collapsed until opened with the small toggle under the search shortcuts or
 // via window.__lunarOpenBrowser.
+function appRoot() {
+  return window.__lunarShadow || document;
+}
+
 function goLinkForge() {
   const click = () => {
-    const links = [...document.querySelectorAll(".app-sidebar .side-link")];
-    const target = links.find((el) => /forge/i.test(el.textContent || ""));
+    const links = [...appRoot().querySelectorAll(".app-sidebar .side-link")];
+    const target = links.find((el) => /Study Links|Link Forge|forge/i.test(el.textContent || ""));
     if (target) target.click();
   };
   click();
@@ -72,7 +76,7 @@ function cleanup() {
 }
 
 function sync() {
-  const main = document.querySelector("main.start-page");
+  const main = appRoot().querySelector("main.start-page");
   if (!main) {
     if (mountedMain) cleanup();
     return;
@@ -101,9 +105,26 @@ function sync() {
 }
 
 const observer = new MutationObserver(() => sync());
+let observedShadow = null;
 observer.observe(document.documentElement, { childList: true, subtree: true });
+function attachShadowObserver() {
+  const shadow = window.__lunarShadow;
+  if (shadow && observedShadow !== shadow) {
+    observedShadow = shadow;
+    observer.observe(shadow, { childList: true, subtree: true });
+    sync();
+  }
+}
 if (document.readyState === "loading")
   document.addEventListener("DOMContentLoaded", sync, { once: true });
 else sync();
-setTimeout(sync, 150);
-setTimeout(sync, 600);
+attachShadowObserver();
+setTimeout(() => {
+  attachShadowObserver();
+  sync();
+}, 150);
+setTimeout(() => {
+  attachShadowObserver();
+  sync();
+}, 600);
+setInterval(attachShadowObserver, 400);

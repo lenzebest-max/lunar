@@ -311,9 +311,8 @@ try {
   await p.getByRole("button", { name: "Generate", exact: true }).click();
   await p.waitForFunction(
     (old) => {
-      let input = document.querySelector(
-        'input[aria-label="Generated link"]',
-      );
+      const root = document.querySelector("#root")?.shadowRoot || document;
+      let input = root.querySelector('input[aria-label="Generated link"]');
       return input && input.value && input.value !== old;
     },
     link1,
