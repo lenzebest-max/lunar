@@ -213,7 +213,15 @@ export default function Forge({ go, recheck }) {
       Array.from({ length: Math.min(6, total) }, () => worker()),
     );
     let verified = found
-      .sort((a, b) => (a.probed.ms || 99999) - (b.probed.ms || 99999))
+      .sort((a, b) => {
+        const clean = (item) =>
+          /^https:\/\/(?:geography-notes\.top|study-notes-portal\.wisp-server-workers\.workers\.dev)\//.test(
+            item.candidate.url,
+          )
+            ? 0
+            : 1;
+        return clean(a) - clean(b) || (a.probed.ms || 99999) - (b.probed.ms || 99999);
+      })
       .slice(0, goal)
       .map(({ candidate, probed }) => ({
         name: candidate.relay,
