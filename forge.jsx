@@ -8,6 +8,7 @@ import {
   defaultRelays,
   farmRelays,
   forgeCandidates,
+  isPrimaryRelay,
   onChange as onNetChange,
   parseBases,
   probeCandidate,
@@ -58,8 +59,15 @@ export default function Forge({ go, recheck }) {
   let [saved] = useState(readSettings),
     [target, setTarget] = useState(() => initialTarget(saved)),
     [bases, setBases] = useState(() => {
-      let current = status().relays.filter(isStealthRelay);
-      return (current.length ? current : defaultRelays().filter(isStealthRelay))
+      let pick = (list) =>
+        list.filter(
+          (relay) =>
+            isStealthRelay(relay) &&
+            (isPrimaryRelay(relay) ||
+              /^(c-|farm-|community-)/.test(String(relay.id || ""))),
+        );
+      let current = pick(status().relays);
+      return (current.length ? current : pick(defaultRelays()))
         .map((relay) => relay.base)
         .join("\n");
     }),
@@ -139,12 +147,16 @@ export default function Forge({ go, recheck }) {
       .filter(
         (relay) =>
           isStealthRelay(relay) &&
+          (isPrimaryRelay(relay) ||
+            /^(c-|farm-|community-)/.test(String(relay.id || ""))) &&
           (relay.kind === "rewrite" ||
             relay.kind === "reader" ||
             relay.kind === "cors"),
       )
       .sort(
         (a, b) =>
+          Number(!isPrimaryRelay(a)) - Number(!isPrimaryRelay(b)) ||
+          (a.id === "root-notes" ? -1 : 0) - (b.id === "root-notes" ? -1 : 0) ||
           (a.kind === "rewrite" ? 0 : 1) - (b.kind === "rewrite" ? 0 : 1) ||
           (order.get(a.base) ?? 9999) - (order.get(b.base) ?? 9999),
       );
@@ -202,10 +214,7 @@ export default function Forge({ go, recheck }) {
       while (next < total && found.length < goal) {
         let index = next++;
         let candidate = list[index];
-        let key = candidate.relayId || candidate.base;
-        try {
-          key = new URL(candidate.base.replace(/\{[^}]+\}/g, "x")).hostname;
-        } catch {}
+        let key = candidate.url || candidate.base;
         if (seenRelay.has(key)) continue;
         seenRelay.add(key);
         setCurrent({ name: candidate.relay, url: candidate.url });

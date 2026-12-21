@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { I, safe } from "./main";
 import {
   activateRelay,
+  isPrimaryRelay,
   isStealthRelay,
   onChange as onNetChange,
   open,
@@ -119,7 +120,9 @@ export default function BrowserView({ start = "", go: navigate }) {
 
   let active = !!(src || doc),
     direct = !doc && !!src && src === display,
-    relays = (net.relays || []).filter(isStealthRelay);
+    relays = (net.relays || []).filter(
+      (item) => isStealthRelay(item) && isPrimaryRelay(item),
+    );
 
   function switchProvider(item) {
     activateRelay(item);

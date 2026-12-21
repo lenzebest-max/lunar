@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { I, external, download } from "./main";
 import {
   PUBLIC_RELAYS,
+  isPrimaryRelay,
   isStealthRelay,
   activeRelay,
   activateRelay,
@@ -251,7 +252,7 @@ function StealthTab({ p, update }) {
     if (!/^https?:\/\//i.test(target.trim())) return alert("Enter a full http(s) URL.");
     const chosen = new Set();
     const out = [];
-    for (const relay of PUBLIC_RELAYS.filter(isStealthRelay)) {
+    for (const relay of PUBLIC_RELAYS.filter((r) => isStealthRelay(r) && isPrimaryRelay(r))) {
       if (out.length >= 10) break;
       const key = relay.name;
       if (chosen.has(key)) continue;
@@ -261,11 +262,11 @@ function StealthTab({ p, update }) {
     setLinks(out);
   }
 
-  const activeUrl = links[0]?.url || stealthBuild((activeRelay() && isStealthRelay(activeRelay()) ? activeRelay() : PUBLIC_RELAYS.find(isStealthRelay)), target.trim());
+  const activeUrl = links[0]?.url || stealthBuild((activeRelay() && isStealthRelay(activeRelay()) && isPrimaryRelay(activeRelay()) ? activeRelay() : PUBLIC_RELAYS.find((r) => isStealthRelay(r) && isPrimaryRelay(r))), target.trim());
 
   function launchCloakedTab() {
     if (!/^https?:\/\//i.test(target.trim())) return alert("Enter a full http(s) URL.");
-    const destination = stealthBuild((activeRelay() && isStealthRelay(activeRelay()) ? activeRelay() : PUBLIC_RELAYS.find(isStealthRelay)), target.trim());
+    const destination = stealthBuild((activeRelay() && isStealthRelay(activeRelay()) && isPrimaryRelay(activeRelay()) ? activeRelay() : PUBLIC_RELAYS.find((r) => isStealthRelay(r) && isPrimaryRelay(r))), target.trim());
     openCloaked(destination, profile);
   }
 
@@ -669,9 +670,9 @@ function ProfilesTab() {
   const usable = /^https?:\/\//i.test(target.trim());
 
   function suggestions(profile) {
-    const all = PUBLIC_RELAYS.filter(isStealthRelay).filter((r, i, arr) => arr.findIndex((x) => x.base === r.base) === i);
-    if (profile.relay === "worker") return all.filter((r) => /desk|lab|portal|cloud/i.test(r.name) || /study-desk|study-lab/.test(r.base)).slice(0, 5);
-    if (profile.relay === "front") return all.filter((r) => r.id.startsWith("front")).slice(0, 5);
+    const all = PUBLIC_RELAYS.filter((r) => isStealthRelay(r) && isPrimaryRelay(r)).filter((r, i, arr) => arr.findIndex((x) => x.base === r.base) === i);
+    if (profile.relay === "worker") return all.filter((r) => r.id === "alt-notes").slice(0, 5);
+    if (profile.relay === "front") return all.filter((r) => r.id === "root-notes").slice(0, 5);
     return all.slice(0, 5);
   }
 

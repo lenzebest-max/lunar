@@ -124,6 +124,15 @@ export function isStealthRelay(relay) {
   }
 }
 
+// The working provider is the same clean root site the app is served from
+// (or the root when viewed from a mirror). Old relay subdomains stay internal
+// fallbacks only and are never shown or generated.
+export function isPrimaryRelay(relay) {
+  return !!relay && (relay.id === "root-notes" || relay.id === "alt-notes");
+}
+
+export const PRIMARY_STUDY_ORIGIN = "https://geography-notes.top";
+
 // Only relays verified to respond are built in. The first three are our
 // double-hop fronts on geography-notes.top; the rest are fallbacks.
 export const PUBLIC_RELAYS = [
@@ -690,7 +699,9 @@ function metaRelay() {
 export function defaultRelays() {
   let out = metaRelay() ? [selfRelay()] : [];
   return out.concat(
-    PUBLIC_RELAYS.filter(isStealthRelay).map((relay) => ({ ...relay })),
+    PUBLIC_RELAYS.filter((relay) => isStealthRelay(relay) && isPrimaryRelay(relay)).map(
+      (relay) => ({ ...relay }),
+    ),
   );
 }
 
@@ -900,12 +911,87 @@ export function variantsFor(template) {
   return ["enc"];
 }
 
+// Verified working links on the clean root domain only. Each format reaches
+// the same relay endpoint through a normal-looking study path or app asset URL.
+export function rootStudyLinkVariants(originValue, target, limit = 64) {
+  let origin = String(originValue || PRIMARY_STUDY_ORIGIN).replace(/\/+$/, ""),
+    u;
+  try {
+    u = new URL(target);
+  } catch {
+    return [];
+  }
+  if (!/^https?:$/.test(u.protocol)) return [];
+  let originToken = b64url(u.origin),
+    encodedTail = (u.pathname || "/")
+      .split("/")
+      .map((segment) => (segment ? "~" + b64url(segment) : ""))
+      .join("/"),
+    plainTail = u.pathname || "/";
+  if (u.search) {
+    let q = "%3F~" + b64url(u.search.slice(1));
+    encodedTail += q;
+    plainTail += q;
+  }
+  if (u.hash) {
+    let h = "%23~" + b64url(u.hash.slice(1));
+    encodedTail += h;
+    plainTail += h;
+  }
+  let b64 = b64url(u.href),
+    hx = hex(u.href),
+    encoded = encodeURIComponent(u.href),
+    max = Math.max(1, Math.min(256, Number(limit) || 64)),
+    out = [],
+    seen = new Set();
+  for (let tag = 0; out.length < max && tag < 32; tag++) {
+    let q = tag ? "?v=" + tag : "",
+      a = tag ? "&v=" + tag : "",
+      forms = [
+        `${origin}/study/notes/${originToken}${encodedTail}${q}`,
+        `${origin}/study/notes/${originToken}${plainTail}${q}`,
+        `${origin}/assets/app.js?b64=${b64}${a}`,
+        `${origin}/assets/app.js?hex=${hx}${a}`,
+        `${origin}/assets/app.js?base64=${b64}${a}`,
+        `${origin}/assets/app.js?b64url=${b64}${a}`,
+        `${origin}/assets/app.js?url=${encoded}${a}`,
+        `${origin}/assets/app.js?u=${encoded}${a}`,
+        `${origin}/assets/app.js?q=${encoded}${a}`,
+      ];
+    for (let url of forms) {
+      if (seen.has(url)) continue;
+      seen.add(url);
+      out.push(url);
+      if (out.length >= max) break;
+    }
+  }
+  return out;
+}
+
 export function forgeCandidates({ relays, target, limit = 2000 }) {
   let out = [],
     seen = new Set(),
     max = Math.max(1, Math.min(10000, Number(limit) || 2000));
   for (let relay of relays || []) {
     if (!relay || !relay.base) continue;
+    if (isPrimaryRelay(relay) && isStealthRelay(relay)) {
+      for (let url of rootStudyLinkVariants(PRIMARY_STUDY_ORIGIN, target, 128)) {
+        if (!url || seen.has(url)) continue;
+        seen.add(url);
+        out.push({
+          index: out.length + 1,
+          relay: relay.name || "Study Notes · Home",
+          relayId: relay.id,
+          base: relay.base,
+          kind: "rewrite",
+          variant: "study link",
+          target,
+          url,
+        });
+        if (out.length >= max) return out;
+      }
+      continue;
+    }
     for (let template of candidateTemplates(relay)) {
       let shaped = { ...relay, base: template };
       for (let variant of variantsFor(template)) {
@@ -1149,9 +1235,14 @@ export async function initNet() {
   // available. This makes the pool self-healing without fighting the user.
   if (chosen && best && recentFailure(chosen) && best.score > chosen.score)
     chosen = best;
-  // Never keep an old relay/api host active when a clean study host exists.
+  // Always use the clean root provider (or the portal backup) by default.
+  // Old saved subdomain choices are migrated automatically.
+  let savedActive = savedRelays.find((relay) => relay.id === saved.active),
+    rootRelay = savedRelays.find((relay) => relay.id === "root-notes" && isStealthRelay(relay)),
+    portalRelay = savedRelays.find((relay) => relay.id === "alt-notes" && isStealthRelay(relay));
+  if (!savedActive || !isPrimaryRelay(savedActive)) chosen = rootRelay || portalRelay || chosen;
   if (chosen && !isStealthRelay(chosen) && cleanBest) chosen = cleanBest;
-  if (!chosen) chosen = cleanBest || best;
+  if (!chosen) chosen = rootRelay || portalRelay || cleanBest || best;
   if (chosen) active = chosen;
   // A self-hosted deployment announces its relay with a meta tag. This avoids
   // a boot-time network request (and avoids probing public relays on load).
@@ -1164,7 +1255,8 @@ export async function initNet() {
       PUBLIC_RELAYS.map((relay) => normalizeRelay(relay)).filter(Boolean),
     );
     active =
-      savedRelays.find((relay) => relay.id === "front-notes" && isStealthRelay(relay)) ||
+      savedRelays.find((relay) => relay.id === "root-notes" && isStealthRelay(relay)) ||
+      savedRelays.find((relay) => relay.id === "alt-notes" && isStealthRelay(relay)) ||
       savedRelays.find((relay) => isStealthRelay(relay)) ||
       savedRelays[0] ||
       null;
@@ -1198,7 +1290,13 @@ export function rewriteRelay() {
       (relay) => relay && relay.kind === "rewrite" && isStealthRelay(relay),
     ),
   );
-  let chain = ranked.filter((relay) => CHAIN_HOSTS.has(relayHost(relay)));
+  let chain = ranked
+    .filter((relay) => CHAIN_HOSTS.has(relayHost(relay)))
+    .sort(
+      (a, b) =>
+        Number(!isPrimaryRelay(a)) - Number(!isPrimaryRelay(b)) ||
+        (a.id === "root-notes" ? -1 : 0) - (b.id === "root-notes" ? -1 : 0),
+    );
   if (
     active &&
     active.kind === "rewrite" &&

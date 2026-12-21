@@ -98,8 +98,8 @@ try {
     await p.evaluate(
       () => JSON.parse(localStorage["lunar.proxy.v3"] || "{}").active,
     ),
-    "front-notes",
-    "free built-in relay is active on first visit",
+    "root-notes",
+    "clean root study host is active on first visit",
   );
   await p.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
@@ -407,7 +407,7 @@ try {
   await p.locator(".forge-advanced summary").click();
   assert.match(
     await p.getByLabel("Study host bases").inputValue(),
-    /notes-hub-4x\.geography-notes\.top/,
+    /https:\/\/geography-notes\.top\/assets\/app\.js/,
   );
   await click("Open browser");
   await p.locator("main.start-page.browser-home .search").waitFor();
