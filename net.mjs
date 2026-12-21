@@ -1,4 +1,4 @@
-// Client-side proxy engine. A relay is a URL template containing {url},
+﻿// Client-side proxy engine. A relay is a URL template containing {url},
 // {raw}, {b64} or {hex}. The active relay is used synchronously for external
 // launches; the browser view and Forge use the same pool. Kinds:
 //   rewrite   - HTML/CSS rewriting relay, framed directly
@@ -96,12 +96,40 @@ const CHAIN_HOSTS = new Set([
   "study-lab-9k.geography-notes.top",
 ]);
 
+// Study hosts shown in the app and link generator: only neutral
+// geography-notes.top fronts, the root domain and the portal Worker. Internal
+// fallbacks (relay/api hosts, CORS readers, direct workers) stay hidden.
+export function isStealthRelay(relay) {
+  if (!relay || typeof relay.base !== "string" || !relay.base) return false;
+  const masked = relay.base.replace(/\{[^}]+\}/g, "x");
+  if (
+    /(^|[./_-])(relay|relays|proxy|proxies|cors|allorigins|codetabs|jina)([./_-]|$)/i.test(
+      masked,
+    )
+  )
+    return false;
+  const userCustom =
+    relay.self || /^(c-|farm-|community-)/.test(String(relay.id || ""));
+  if (userCustom) return true;
+  if (relay.kind && relay.kind !== "rewrite") return false;
+  try {
+    const host = new URL(masked).hostname.toLowerCase();
+    if (host === "study-notes-portal.wisp-server-workers.workers.dev") return true;
+    if (host === "geography-notes.top" || host === "www.geography-notes.top") return true;
+    return (
+      host.endsWith(".geography-notes.top") && !/^(relay|api|proxy)\./i.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Only relays verified to respond are built in. The first three are our
 // double-hop fronts on geography-notes.top; the rest are fallbacks.
 export const PUBLIC_RELAYS = [
   {
     id: "front-notes",
-    name: "Study CDN · Notes",
+    name: "Study CDN Â· Notes",
     base: "https://notes-hub-4x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
@@ -119,13 +147,13 @@ export const PUBLIC_RELAYS = [
   },
   {
     id: "front-study",
-    name: "Study CDN · Desk",
+    name: "Study CDN Â· Desk",
     base: "https://study-desk-9k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-geo",
-    name: "Study CDN · Geo",
+    name: "Study CDN Â· Geo",
     base: "https://geo-library-2m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
@@ -341,85 +369,85 @@ export const PUBLIC_RELAYS = [
   },
   {
     id: "relay-geo",
-    name: "Study Relay - Primary",
+    name: "Study CDN - Backup",
     base: "https://relay.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "relay-geo-hex",
-    name: "Study Relay - Hex",
+    name: "Study CDN - Backup Hex",
     base: "https://relay.geography-notes.top/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "api-geo",
-    name: "Study Relay - API",
+    name: "Study CDN - Backup 2",
     base: "https://api.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-b64",
-    name: "Lunar Cloudflare · Shield",
+    name: "Study CDN - Cloud Â· Shield",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-hex",
-    name: "Lunar Cloudflare · Hex",
+    name: "Study CDN - Cloud Â· Hex",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "suxlkhwjwyiv-b64",
-    name: "Cloud Relay 2 · Shield",
+    name: "Study CDN - Cloud 2 Â· Shield",
     base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "suxlkhwjwyiv-hex",
-    name: "Cloud Relay 2 · Hex",
+    name: "Study CDN - Cloud 2 Â· Hex",
     base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "rkdwsnnavuop-b64",
-    name: "Cloud Relay 3 · Shield",
+    name: "Study CDN - Cloud 3 Â· Shield",
     base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "rkdwsnnavuop-hex",
-    name: "Cloud Relay 3 · Hex",
+    name: "Study CDN - Cloud 3 Â· Hex",
     base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker",
-    name: "Lunar Cloudflare",
+    name: "Study CDN - Cloud",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?url={url}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-u",
-    name: "Lunar Cloudflare · Short",
+    name: "Study CDN - Cloud Â· Short",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?u={url}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-q",
-    name: "Lunar Cloudflare · Query",
+    name: "Study CDN - Cloud Â· Query",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?q={url}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-b64",
-    name: "Lunar Cloudflare · Base64",
+    name: "Study CDN - Cloud Â· Base64",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-hex",
-    name: "Lunar Cloudflare · Hex",
+    name: "Study CDN - Cloud Â· Hex",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
@@ -645,7 +673,7 @@ function activate(relay) {
 export function selfRelay() {
   return {
     id: "self",
-    name: "Lunar relay",
+    name: "Study Notes Â· Local",
     base: location.origin + "/assets/app.js?url={url}",
     kind: "rewrite",
     self: true,
@@ -656,12 +684,14 @@ function metaRelay() {
   if (typeof document === "undefined") return null;
   let meta = document.querySelector('meta[name="lunar-relay"]');
   if (!meta || !meta.content) return null;
-  return relayFromBase(meta.content, "Lunar relay");
+  return relayFromBase(meta.content, "Study Notes Â· Local");
 }
 
 export function defaultRelays() {
   let out = metaRelay() ? [selfRelay()] : [];
-  return out.concat(PUBLIC_RELAYS.map((relay) => ({ ...relay })));
+  return out.concat(
+    PUBLIC_RELAYS.filter(isStealthRelay).map((relay) => ({ ...relay })),
+  );
 }
 
 export function defaultBaseLines() {
@@ -1088,7 +1118,7 @@ export async function initNet() {
   if (initialized) return active;
   initialized = true;
   let saved = readStore();
-  /* Proxy routing is permanently on — all pages, games and external links go
+  /* Proxy routing is permanently on â€” all pages, games and external links go
      through the relay pool. A stored "ghost: false" is ignored. */
   ghost = true;
   savedRelays = Array.isArray(saved.relays)
@@ -1113,12 +1143,15 @@ export async function initNet() {
   }
   savedRelays = rankRelays(savedRelays);
   let chosen = savedRelays.find((relay) => relay.id === saved.active),
-    best = savedRelays[0];
+    best = savedRelays[0],
+    cleanBest = savedRelays.find((relay) => isStealthRelay(relay));
   // Keep an explicit choice unless it recently failed and a healthier relay is
   // available. This makes the pool self-healing without fighting the user.
   if (chosen && best && recentFailure(chosen) && best.score > chosen.score)
     chosen = best;
-  if (!chosen) chosen = best;
+  // Never keep an old relay/api host active when a clean study host exists.
+  if (chosen && !isStealthRelay(chosen) && cleanBest) chosen = cleanBest;
+  if (!chosen) chosen = cleanBest || best;
   if (chosen) active = chosen;
   // A self-hosted deployment announces its relay with a meta tag. This avoids
   // a boot-time network request (and avoids probing public relays on load).
@@ -1131,7 +1164,8 @@ export async function initNet() {
       PUBLIC_RELAYS.map((relay) => normalizeRelay(relay)).filter(Boolean),
     );
     active =
-      savedRelays.find((relay) => relay.id === "front-notes") ||
+      savedRelays.find((relay) => relay.id === "front-notes" && isStealthRelay(relay)) ||
+      savedRelays.find((relay) => isStealthRelay(relay)) ||
       savedRelays[0] ||
       null;
     persist();
@@ -1160,7 +1194,9 @@ export function activeRelay() {
    the active pool entry is a raw CORS/reader relay. */
 export function rewriteRelay() {
   let ranked = rankRelays(
-    savedRelays.filter((relay) => relay && relay.kind === "rewrite"),
+    savedRelays.filter(
+      (relay) => relay && relay.kind === "rewrite" && isStealthRelay(relay),
+    ),
   );
   let chain = ranked.filter((relay) => CHAIN_HOSTS.has(relayHost(relay)));
   if (
@@ -1180,7 +1216,7 @@ export function rewriteRelay() {
   }
   return (
     ranked[0] ||
-    (active && active.kind === "rewrite" ? active : null) ||
+    (active && active.kind === "rewrite" && isStealthRelay(active) ? active : null) ||
     normalizeRelay(PUBLIC_RELAYS[0])
   );
 }
@@ -1276,11 +1312,7 @@ export function proxiedTabDocument(destination) {
 function cloakedRelayUrl(relay, target) {
   try {
     const host = relayHost(relay);
-    if (
-      !host.endsWith("geography-notes.top") &&
-      !host.includes("study-notes-portal") &&
-      !host.includes("lunar-relay")
-    )
+    if (!isStealthRelay(relay) || !(host.endsWith("geography-notes.top") || host.includes("study-notes-portal")))
       return "";
     const base = new URL(String(relay.base).replace(/\{[^}]+\}/g, "x"));
     const u = new URL(target);
@@ -1455,9 +1487,10 @@ export async function proxiedPage(url) {
   let target = validUrl(url);
   if (!target || !ghost)
     return { mode: "url", url: target || url, relay: null, direct: true };
-  let ranked = rankRelays(savedRelays),
+  let ranked = rankRelays(savedRelays).filter(isStealthRelay),
     order = [],
     seen = new Set();
+  if (!ranked.length) ranked = rankRelays(savedRelays);
   function add(relay) {
     if (!relay || !relay.base || seen.has(relay.id)) return;
     seen.add(relay.id);
@@ -1523,7 +1556,7 @@ export async function proxiedPage(url) {
       '<!doctype html><meta charset="utf-8"><title>Geography Notes | Study Notes</title>' +
       '<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#f4f6f2;color:#173024;font:15px system-ui,sans-serif">' +
       '<div style="max-width:460px;padding:24px;text-align:center"><h2 style="margin:0 0 8px">Geography Notes</h2>' +
-      '<p style="margin:0;color:#5b6c62;line-height:1.5">Loading revision notes…</p></div>' +
+      '<p style="margin:0;color:#5b6c62;line-height:1.5">Loading revision notesâ€¦</p></div>' +
       '<script>setTimeout(function(){try{parent.postMessage({source:"lunar-retry",url:' +
       JSON.stringify(target) +
       '},"*")}catch(e){}},1800)</script></body>',
@@ -1537,10 +1570,11 @@ export async function fetchJson(url, options = {}) {
   let target = validUrl(url);
   if (!target) throw Error("Invalid URL");
   if (ghost) {
-    let ranked = rankRelays(savedRelays),
-      order = active
+    let ranked = rankRelays(savedRelays).filter(isStealthRelay),
+      order = active && isStealthRelay(active)
         ? [active, ...ranked.filter((relay) => relay.id !== active.id)]
-        : ranked,
+        : ranked;
+    if (!order.length) order = rankRelays(savedRelays);
       candidates = order
         .filter(
           (relay) =>

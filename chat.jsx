@@ -5,16 +5,19 @@ import { I } from "./main";
 const STORE = "lunar.chat.v1";
 const AUTH_STORE = "lunar.chat.auth.v1";
 const CHAT_API_BASES = [
+  "https://geography-notes.top",
   "https://study-notes-portal.wisp-server-workers.workers.dev",
-  "https://relay.geography-notes.top",
-  "https://api.geography-notes.top",
-  "https://lunar-relay.wisp-server-workers.workers.dev",
 ];
 function chatApiBases() {
   const host = location.hostname;
   if (/^(localhost|127\.0\.0\.1)$/.test(host)) return [""];
-  if (/(^|\.)geography-notes\.top$/i.test(host))
-    return [location.origin, ...CHAT_API_BASES];
+  if (
+    /(^|\.)geography-notes\.top$/i.test(host) ||
+    host === "study-notes-portal.wisp-server-workers.workers.dev"
+  )
+    return [location.origin, ...CHAT_API_BASES].filter(
+      (value, index, list) => value && list.indexOf(value) === index,
+    );
   return CHAT_API_BASES;
 }
 function readChatAuth() {
@@ -124,7 +127,7 @@ function seedMessages() {
         id: "seed-4",
         author: "Study Hub",
         color: COLORS[0],
-        text: "Link Forge is 100% free. Press **Generate 32 working links** to get verified links on 32 `geography-notes.top` study hosts.",
+        text: "Study Links is 100% free. Press **Generate 32 working links** to get verified links on 32 `geography-notes.top` study hosts.",
         time: now - 1000 * 60 * 18,
       },
     ],
@@ -645,7 +648,7 @@ export default function Chat() {
                 ? "Already have an account? Sign in"
                 : "New here? Create an account"}
             </button>
-            <small>No email needed — passwords are stored as salted hashes on the relay.</small>
+            <small>No email needed - passwords are stored as salted hashes on Study Cloud.</small>
           </form>
         </div>
       )}

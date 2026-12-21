@@ -4,18 +4,21 @@
 const ACCOUNT_KEY = "lunar.account.auth.v1";
 const CHAT_KEY = "lunar.chat.auth.v1";
 const API_BASES = [
+  "https://geography-notes.top",
   "https://study-notes-portal.wisp-server-workers.workers.dev",
-  "https://relay.geography-notes.top",
-  "https://api.geography-notes.top",
-  "https://lunar-relay.wisp-server-workers.workers.dev",
 ];
 let cachedBase = "";
 
 function apiBases() {
   const host = location.hostname;
   if (/^(localhost|127\.0\.0\.1)$/.test(host)) return [""];
-  if (/(^|\.)geography-notes\.top$/i.test(host))
-    return [location.origin, ...API_BASES];
+  if (
+    /(^|\.)geography-notes\.top$/i.test(host) ||
+    host === "study-notes-portal.wisp-server-workers.workers.dev"
+  )
+    return [location.origin, ...API_BASES].filter(
+      (value, index, list) => value && list.indexOf(value) === index,
+    );
   return API_BASES;
 }
 

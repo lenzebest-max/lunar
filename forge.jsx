@@ -4,6 +4,7 @@ import { download, safe } from "./main";
 import {
   activateRelay,
   defaultBaseLines,
+  isStealthRelay,
   defaultRelays,
   farmRelays,
   forgeCandidates,
@@ -57,8 +58,8 @@ export default function Forge({ go, recheck }) {
   let [saved] = useState(readSettings),
     [target, setTarget] = useState(() => initialTarget(saved)),
     [bases, setBases] = useState(() => {
-      let current = status().relays;
-      return (current.length ? current : defaultRelays())
+      let current = status().relays.filter(isStealthRelay);
+      return (current.length ? current : defaultRelays().filter(isStealthRelay))
         .map((relay) => relay.base)
         .join("\n");
     }),
@@ -137,9 +138,10 @@ export default function Forge({ go, recheck }) {
       .map((relay) => byBase.get(relay.base) || relay)
       .filter(
         (relay) =>
-          relay.kind === "rewrite" ||
-          relay.kind === "reader" ||
-          relay.kind === "cors",
+          isStealthRelay(relay) &&
+          (relay.kind === "rewrite" ||
+            relay.kind === "reader" ||
+            relay.kind === "cors"),
       )
       .sort(
         (a, b) =>
@@ -180,7 +182,7 @@ export default function Forge({ go, recheck }) {
       limit: 400,
     });
     if (!list.length) {
-      setMessage("Add at least one relay base in Advanced.");
+      setMessage("Add at least one study host in Advanced.");
       return;
     }
     batchBusy.current = true;
@@ -244,7 +246,7 @@ export default function Forge({ go, recheck }) {
     batchBusy.current = false;
     if (!verified.length) {
       setMessage(
-        "No relay responded for that target. Check the URL or add a custom relay in Advanced.",
+        "No connection responded for that target. Check the URL or add a custom host in Advanced.",
       );
       return;
     }
@@ -268,7 +270,7 @@ export default function Forge({ go, recheck }) {
         " working links generated and verified. Fastest: " +
         top.name +
         (top.ms ? " — " + top.ms + " ms" : "") +
-        " — active for all routing.",
+        " — active for all study links.",
     );
   }
 
@@ -288,7 +290,7 @@ export default function Forge({ go, recheck }) {
       "Link ready — " +
         item.name +
         (item.ms ? " — " + item.ms + " ms" : "") +
-        " — active for all routing.",
+        " — active for all study links.",
     );
   }
 
@@ -308,7 +310,7 @@ export default function Forge({ go, recheck }) {
       limit: 100,
     });
     if (!list.length) {
-      setMessage("Add at least one relay base in Advanced.");
+      setMessage("Add at least one study host in Advanced.");
       return;
     }
     busy.current = true;
@@ -338,7 +340,7 @@ export default function Forge({ go, recheck }) {
       setGenerating(false);
       busy.current = false;
       setMessage(
-        "No relay responded. Check the target URL or add a custom relay in Advanced.",
+        "No connection responded. Check the target URL or add a custom host in Advanced.",
       );
       return;
     }
@@ -368,7 +370,7 @@ export default function Forge({ go, recheck }) {
       "Link ready · " +
         candidate.relay +
         (probed.ms ? " · " + probed.ms + " ms" : "") +
-        " · active for all routing.",
+        " · active for all study links.",
     );
     setGenerating(false);
     busy.current = false;
@@ -389,7 +391,7 @@ export default function Forge({ go, recheck }) {
       return;
     }
     let lines = batch.map((item) => item.url);
-    download(lines.join("\n") + "\n", "lunar-working-links.txt");
+    download(lines.join("\n") + "\n", "study-working-links.txt");
     setMessage(
       "Downloaded lunar-working-links.txt with " +
         lines.length +
@@ -407,7 +409,7 @@ export default function Forge({ go, recheck }) {
       token: random,
     });
     if (!generated.length) {
-      setMessage("Enter a wildcard host such as relay.example.com.");
+      setMessage("Enter a wildcard host such as study.example.com.");
       return;
     }
     let lines = bases
@@ -419,7 +421,7 @@ export default function Forge({ go, recheck }) {
     setMessage(
       "Added " +
         generated.length +
-        " relay hosts. Point wildcard DNS at the relay before generating.",
+        " study hosts. Point wildcard DNS at the host before generating.",
     );
   }
 
@@ -463,7 +465,7 @@ export default function Forge({ go, recheck }) {
     }
     download(kit.files[name], name);
     setMirrorMessage(
-      "Downloaded " + name + " · decoy profile: " + kit.profile + ".",
+      "Downloaded " + name + " · page style: " + kit.profile + ".",
     );
   }
 
@@ -481,26 +483,26 @@ export default function Forge({ go, recheck }) {
         null,
         2,
       ),
-      "lunar-relays.json",
+      "study-hosts.json",
     );
-    setMessage("Exported " + relays.length + " saved relays.");
+    setMessage("Exported " + relays.length + " saved hosts.");
   }
 
   return (
     <div class="forge forge-simple">
       <div class="summary">
-        {net.relays.length} saved / {net.active?.name || "No relay selected"} /
+        {net.relays.filter(isStealthRelay).length} study hosts ready / {net.active?.name || "Study CDN"} /
         Study links always on
       </div>
-      <div class="row wrap forge-badges" aria-label="Link Forge features">
+      <div class="row wrap forge-badges" aria-label="Study link features">
         <span class="badge strong">100% free</span>
         <span class="badge">No API key</span>
         <span class="badge">No signup</span>
         <span class="badge">Verified working only</span>
       </div>
 
-      <div class="proxy-generator">
-        <label class="proxy-target">
+      <div class="link-generator">
+        <label class="link-target">
           Website or game URL to open through the study link
           <input
             aria-label="Target URL"
@@ -541,7 +543,7 @@ export default function Forge({ go, recheck }) {
           </button>
         )}
         <div
-          class="proxy-progress"
+          class="link-progress"
           role="progressbar"
           aria-label="Link generation progress"
           aria-valuemin="0"
@@ -556,10 +558,10 @@ export default function Forge({ go, recheck }) {
             }}
           />
         </div>
-        <div class="proxy-bar" aria-live="polite">
+        <div class="link-bar" aria-live="polite">
           <span
             class={
-              "proxy-dot " +
+              "route-dot " +
               (generating ? "busy" : result ? "ok" : "idle")
             }
           />
@@ -579,15 +581,15 @@ export default function Forge({ go, recheck }) {
       </div>
 
       {result && (
-        <div class="proxy-result">
-          <div class="proxy-result-head">
+        <div class="link-result">
+          <div class="link-result-head">
             <b>{result.name}</b>
-            <span class="proxy-speed">
+            <span class="link-speed">
               {result.ms ? result.ms + " ms" : "working"} · active
             </span>
           </div>
-          <div class="proxy-url-bar">
-            <span class="proxy-dot ok" />
+          <div class="link-url-bar">
+            <span class="route-dot ok" />
             <input
               aria-label="Generated link"
               readOnly
@@ -595,7 +597,7 @@ export default function Forge({ go, recheck }) {
               onFocus={(event) => event.currentTarget.select()}
             />
           </div>
-          <small class="proxy-target-note">
+          <small class="link-target-note">
             This link opens <b>{result.target}</b> through {result.name} — it is
             not a home page. To open a different site or game, change the
             URL field above and press Generate again. Every link, game and page
@@ -628,12 +630,12 @@ export default function Forge({ go, recheck }) {
       )}
 
       {batch.length > 0 && (
-        <div class="proxy-result proxy-batch">
-          <div class="proxy-result-head">
+        <div class="link-result link-batch">
+          <div class="link-result-head">
             <b>{batch.length} verified links ready</b>
-            <span class="proxy-speed">fastest first — every link opens {batch[0]?.target}</span>
+            <span class="link-speed">fastest first — every link opens {batch[0]?.target}</span>
           </div>
-          <small class="proxy-target-note">
+          <small class="link-target-note">
             These links are for the target URL above. To open a different site
             or game, edit the URL field and press Generate again.
           </small>
@@ -651,8 +653,8 @@ export default function Forge({ go, recheck }) {
             </button>
           </div>
           {batch.map((item, index) => (
-            <div class="proxy-url-bar" key={item.url + index}>
-              <span class="proxy-dot ok" />
+            <div class="link-url-bar" key={item.url + index}>
+              <span class="route-dot ok" />
               <input
                 aria-label={"Generated link " + (index + 1)}
                 readOnly
@@ -684,21 +686,21 @@ export default function Forge({ go, recheck }) {
       </p>
 
       <details class="forge-advanced">
-        <summary>Advanced · custom relays &amp; wildcard farm</summary>
+        <summary>Advanced · custom study hosts &amp; host setup</summary>
         <div class="forge-grid">
           <label class="forge-wide">
-            Relay bases · one per line
+            Study host bases · one per line
             <textarea
-              aria-label="Relay bases"
+              aria-label="Study host bases"
               rows="6"
               value={bases}
               onInput={(event) => setBases(event.target.value)}
               spellcheck={false}
               placeholder={
-                "https://relay.example.com/assets/app.js?url={url}\nhttps://r01.relay.example.com/{raw}"
+                "https://study.example.com/assets/app.js?url={url}\nhttps://r01.study.example.com/{raw}"
               }
             />
-            <small>{relayCount} unique relay bases</small>
+            <small>{relayCount} unique study hosts</small>
           </label>
         </div>
         <div class="row wrap">
@@ -706,7 +708,7 @@ export default function Forge({ go, recheck }) {
             type="button"
             onClick={() => {
               setBases(defaultBaseLines().join("\n"));
-              setMessage("Restored the built-in working relay list.");
+              setMessage("Restored the built-in study host list.");
             }}
           >
             Built-in list
@@ -721,17 +723,17 @@ export default function Forge({ go, recheck }) {
           >
             Clear
           </button>
-          <button type="button" onClick={() => copy(bases, "relay bases")}>
-            Copy bases
+          <button type="button" onClick={() => copy(bases, "study hosts")}>
+            Copy hosts
           </button>
           <button type="button" onClick={exportPool}>
-            Export saved pool
+            Export saved hosts
           </button>
         </div>
 
-        <h3>Wildcard farm</h3>
+        <h3>Extra hosts</h3>
         <p class="forge-note">
-          A Cloudflare Worker deployed on <code>*.relay.example.com</code> can
+          A Cloudflare Worker deployed on <code>*.study.example.com</code> can
           answer every subdomain. Generate hosts here, add the wildcard DNS
           record and Worker route, then press Generate above.
         </p>
@@ -742,7 +744,7 @@ export default function Forge({ go, recheck }) {
               aria-label="Wildcard host"
               value={farm}
               onInput={(event) => setFarm(event.target.value)}
-              placeholder="relay.example.com"
+              placeholder="study.example.com"
             />
           </label>
           <label>
@@ -801,7 +803,7 @@ export default function Forge({ go, recheck }) {
               });
               copy(
                 generated.map((relay) => relay.base).join("\n"),
-                generated.length + " farm relays",
+                generated.length + " farm hosts",
               );
             }}
             disabled={!farm}
@@ -812,12 +814,12 @@ export default function Forge({ go, recheck }) {
       </details>
 
       <details class="forge-mirror">
-        <summary>Mirror kit · link farm &amp; stealth wrapper</summary>
+        <summary>Mirror kit · backup links &amp; wrapper</summary>
         <p class="forge-note">
-          Generates a deployable decoy launcher, SVG wrapper, iframe shell and
-          service-worker mirror loader. Upload them to a static host or S3
-          bucket you own; the worker serves the LUNAR app from the first
-          reachable mirror base below. Download the files (or run
+          Generates a deployable study launcher, SVG wrapper, iframe shell and
+          mirror loader. Upload them to a static host or S3 bucket you own;
+          the worker serves the Study Notes app from the first reachable
+          mirror base below. Download the files (or run
           <code>npm run kit</code>) and list the resulting links here. Only
           point these at infrastructure you control.
         </p>
@@ -836,9 +838,9 @@ export default function Forge({ go, recheck }) {
             />
           </label>
           <label>
-            Decoy profile
+            Page style
             <select
-              aria-label="Decoy profile"
+              aria-label="Page style"
               value={mirrorProfile}
               onChange={(event) => setMirrorProfile(event.currentTarget.value)}
             >
@@ -855,7 +857,7 @@ export default function Forge({ go, recheck }) {
               aria-label="S3 bucket"
               value={mirrorBucket}
               onInput={(event) => setMirrorBucket(event.target.value)}
-              placeholder="lunar-kit"
+              placeholder="study-kit"
               spellcheck={false}
             />
           </label>
@@ -933,10 +935,9 @@ export default function Forge({ go, recheck }) {
       </details>
 
       <p class="forge-note">
-        Every link the generator accepts has just passed a live probe. It
-        changes where the request comes from; a device agent, browser extension
-        or DNS filter on this computer still applies. Use relays you own or are
-        allowed to use.
+        Every link has just passed a live check. A device policy,
+        browser extension or DNS setting on this computer still applies. Use
+        hosts you own or are allowed to use.
       </p>
     </div>
   );

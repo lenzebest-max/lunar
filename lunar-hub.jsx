@@ -199,7 +199,7 @@ export function Dashboard({ p, update, nav, compact = false }) {
       </div>
       {!compact && (
         <div class="widget">
-          <b>About Lunar</b>
+          <b>About Study Notes</b>
           <span>
             {p.desktop ? "Desktop" : "Website"} · {p.scene}
           </span>
@@ -248,7 +248,7 @@ export function Entertainment() {
         <h2>GeForce NOW · native integration</h2>
         <p>
           Stream your library with your NVIDIA account. LUNAR can hand off to the
-          native desktop client, open a game's deep link through the relay, or
+          native desktop client, open a game's deep link, or
           generate a native launcher shortcut.
         </p>
         <GeForceNow />

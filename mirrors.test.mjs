@@ -164,10 +164,10 @@ assert(groups.some((group) => group.id === "s3-lunar-kit" && group.links.length 
 assert(groups.some((group) => group.id === "cdn" && group.links.length === 12));
 assert(groups.some((group) => group.id === "relay" && group.links.length === 6));
 let hub = buildProxiesHubPage(config);
-assert(hub.includes("LUNAR · Proxies &amp; mirrors"));
+assert(hub.includes("Study Notes · Study links &amp; mirrors"));
 assert(hub.includes("https://s3.us-west-2.amazonaws.com/lunar-kit/index.html"));
 assert(hub.includes("https://lunar-kit.s3.dualstack.us-west-2.amazonaws.com/index.svg"));
-assert(hub.includes("makeRelayLinks"));
+assert(hub.includes("makeStudyLinks"));
 assert(hub.includes("navigator.serviceWorker") === false);
 
 // CLI: writes kit files and the S3 link list.
@@ -330,14 +330,14 @@ if (existsSync("dist/index.html")) {
 
     await page.goto("http://localhost:8812/lunar/proxies/", { waitUntil: "domcontentloaded" });
     await page.locator("h1").waitFor();
-    assert.match(await page.locator("h1").innerText(), /Proxies & mirrors/);
+    assert.match(await page.locator("h1").innerText(), /Study links & mirrors/);
     let rows = await page.locator(".row").count();
-    assert(rows >= 20, "proxy hub rendered links: " + rows);
-    await page.getByLabel("Target URL for relay links").fill("https://example.org/");
-    await page.getByRole("button", { name: "Generate relay links" }).click();
-    await page.getByText("Relay links · https://example.org/").waitFor();
+    assert(rows >= 20, "study link hub rendered links: " + rows);
+    await page.getByLabel("Target URL for study links").fill("https://example.org/");
+    await page.getByRole("button", { name: "Generate study links" }).click();
+    await page.getByText(/Study links .*https:\/\/example\.org\//).waitFor();
     let rowsAfter = await page.locator(".row").count();
-    assert(rowsAfter > rows, "dynamic relay links generated");
+    assert(rowsAfter > rows, "dynamic study links generated");
     console.log("kit e2e: /proxies/ hub OK (" + rowsAfter + " links)");
     await page.close();
     assert.deepEqual(errors, [], "browser page errors: " + errors.join("; "));

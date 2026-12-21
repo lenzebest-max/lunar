@@ -1,14 +1,14 @@
 import { h, Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { I, external } from "./main";
-import { PUBLIC_RELAYS, activateRelay, activeRelay } from "./net.mjs";
+import { PUBLIC_RELAYS, activateRelay, activeRelay, isStealthRelay } from "./net.mjs";
 import config from "./mirror.config.json";
 
 const REGISTRY = String(config.relay || "").replace(/\/+$/, "");
 const LOCAL_KEY = "lunar.servers.local.v1";
 const KINDS = [
   ["all", "All"],
-  ["relay", "Relays"],
+  ["relay", "Study links"],
   ["mirror", "Mirrors"],
   ["room", "Rooms"],
   ["game", "Game servers"],
@@ -167,7 +167,7 @@ export default function Servers({ go, p }) {
 
   function connect(server) {
     if (server.kind === "relay") {
-      const known = PUBLIC_RELAYS.find((r) => r.base === server.url);
+      const known = PUBLIC_RELAYS.filter(isStealthRelay).find((r) => r.base === server.url);
       const relay = known || {
         id: "community-" + server.id,
         name: server.name,
@@ -175,7 +175,7 @@ export default function Servers({ go, p }) {
         kind: server.relayKind || "rewrite",
       };
       activateRelay(relay);
-      setNotice(`Active relay: ${server.name}. Opening the browser home.`);
+      setNotice(`Active connection: ${server.name}. Opening the browser home.`);
       go("Home");
     } else {
       external(server.url);
@@ -244,9 +244,8 @@ export default function Servers({ go, p }) {
   return (
     <>
       <p>
-        Public servers shared by the community: Lunar relays, site mirrors, game servers and chat rooms. Entries in the
-        public directory live in the Lunar Cloudflare Worker and are visible to every visitor; local entries stay on
-        this device.
+        Community shared resources: study links, site mirrors, game servers and chat rooms. Entries in the
+        public directory are visible to every visitor; local entries stay on this device.
       </p>
       <div class="row wrap">
         {KINDS.map(([id, label]) => (
@@ -270,7 +269,7 @@ export default function Servers({ go, p }) {
       {notice && <p role="status">{notice}</p>}
       {activeRelay() && (
         <small>
-          Active relay: <b>{activeRelay().name}</b>
+          Active connection: <b>{activeRelay().name}</b>
         </small>
       )}
       {loading && <p>Loading servers…</p>}
@@ -287,7 +286,7 @@ export default function Servers({ go, p }) {
                   {server.official && <span class="badge">Official</span>}{" "}
                   {server.local && <span class="badge">This device</span>}{" "}
                   {server.community && <span class="badge">Community</span>}{" "}
-                  <span class="badge">{server.kind}</span>
+                  <span class="badge">{server.kind === "relay" ? "study link" : server.kind}</span>
                 </div>
                 <small>{server.region || "Global"}</small>
               </div>
@@ -302,7 +301,7 @@ export default function Servers({ go, p }) {
               </div>
               <div class="row wrap">
                 <button class="primary" onClick={() => connect(server)}>
-                  {server.kind === "relay" ? "Use as active relay" : "Open"}
+                  {server.kind === "relay" ? "Use as active connection" : "Open"}
                 </button>
                 <button onClick={() => checkOne(server)}>Check health</button>
                 <button
@@ -332,7 +331,7 @@ export default function Servers({ go, p }) {
           <label>
             Kind
             <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.currentTarget.value })}>
-              <option value="relay">Relay</option>
+              <option value="relay">Study link</option>
               <option value="mirror">Mirror</option>
               <option value="room">Public room</option>
               <option value="game">Game server</option>
@@ -349,7 +348,7 @@ export default function Servers({ go, p }) {
             required
             type="url"
             maxLength={300}
-            placeholder="https://relay.example.com/assets/app.js?b64={b64}  (or a room / server address)"
+            placeholder="https://study.example.com/assets/app.js?b64={b64}  (or a room / server address)"
             value={form.url}
             onInput={(e) => setForm({ ...form, url: e.currentTarget.value })}
           />
@@ -378,7 +377,7 @@ export default function Servers({ go, p }) {
           <button class="primary" disabled={submitting}>{submitting ? "Publishing…" : "Publish to directory"}</button>
           <small>
             Public entries must be reachable on the public internet. Never post private addresses, tokens or personal
-            information. Relay entries can use <code>{"{url}"}</code>, <code>{"{b64}"}</code> or <code>{"{hex}"}</code>{" "}
+            information. Study link entries can use <code>{"{url}"}</code>, <code>{"{b64}"}</code> or <code>{"{hex}"}</code>{" "}
             placeholders.
           </small>
         </div>

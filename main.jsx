@@ -1553,20 +1553,23 @@ function Main() {
       {toast && <div class="egg-toast" role="status">{toast}</div>}
       <nav class={p.position + (p.autoHide ? " auto" : "")}>
         {exploreButton}
-        {(p.desktop?[...new Set([...p.dock,...desk.windows.map(w=>w.name)].filter(n=>n!=="Browser"))]:[...new Set(["Home",...openPages,"Games","Apps","Chat","Customize"])]).map((n, i) => (
+        {(p.desktop?[...new Set([...p.dock,...desk.windows.map(w=>w.name)].filter(n=>n!=="Browser"))]:[...new Set(["Home",...openPages,"Games","Apps","Chat","Customize"])]).map((n, i) => {
+          const dockLabel = pageLabel(n);
+          return (
           <button
-            aria-label={n}
-            data-label={n}
-            title={n} class={page===n?"selected":desk.windows.some(w=>w.name===n)?"running":""}
+            aria-label={dockLabel}
+            data-label={dockLabel}
+            title={dockLabel} class={page===n?"selected":desk.windows.some(w=>w.name===n)?"running":""}
             {...(p.desktop && i<p.dock.length?draggable(p.dock, i, (dock) => update({ dock })): {})}
             onClick={() => p.desktop && page===n ? desk.hide(n) : nav(n)}
           >
             <I n={glyph(n,destinations)} size={22} />
             <span class="dock-label" aria-hidden="true">
-              {n}
+              {dockLabel}
             </span>
           </button>
-        ))}
+          );
+        })}
       </nav>
       {menuOpen && (
         <div

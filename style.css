@@ -2542,20 +2542,20 @@ section.chat-section {
 }
 
 /* Simple one-at-a-time proxy generator */
-.proxy-generator {
+.link-generator {
   display: flex;
   flex-direction: column;
   gap: 12px;
   margin: 18px 0 10px;
 }
-.proxy-target {
+.link-target {
   display: flex;
   flex-direction: column;
   gap: 8px;
   color: #bdbdbd;
   font-size: 13px;
 }
-.proxy-target input {
+.link-target input {
   padding: 13px 15px;
   font-size: 15px;
 }
@@ -2579,22 +2579,22 @@ section.chat-section {
 .generate-btn:disabled {
   opacity: 0.65;
 }
-.proxy-progress {
+.link-progress {
   height: 10px;
   overflow: hidden;
   border: 1px solid #ffffff14;
   border-radius: 999px;
   background: #ffffff12;
 }
-.proxy-progress i {
+.link-progress i {
   display: block;
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, #5865f2, var(--accent));
   transition: width 0.25s;
 }
-.proxy-bar,
-.proxy-url-bar {
+.link-bar,
+.link-url-bar {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2604,7 +2604,7 @@ section.chat-section {
   border-radius: 14px;
   background: #0d0d0f;
 }
-.proxy-bar code {
+.link-bar code {
   flex: 1;
   min-width: 0;
   overflow: auto;
@@ -2614,30 +2614,30 @@ section.chat-section {
   font-size: 12px;
   white-space: nowrap;
 }
-.proxy-dot {
+.route-dot {
   width: 10px;
   height: 10px;
   flex-shrink: 0;
   border-radius: 50%;
   background: #555;
 }
-.proxy-dot.ok {
+.route-dot.ok {
   background: #23a55a;
   box-shadow: 0 0 12px #23a55a99;
 }
-.proxy-dot.busy {
+.route-dot.busy {
   background: #faa61a;
-  animation: proxyPulse 0.8s infinite alternate;
+  animation: linkPulse 0.8s infinite alternate;
 }
-.proxy-dot.idle {
+.route-dot.idle {
   background: #555;
 }
-@keyframes proxyPulse {
+@keyframes linkPulse {
   to {
     opacity: 0.3;
   }
 }
-.proxy-result {
+.link-result {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2647,21 +2647,21 @@ section.chat-section {
   border-radius: 16px;
   background: #121318;
 }
-.proxy-result-head {
+.link-result-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
-.proxy-result-head b {
+.link-result-head b {
   font-size: 15px;
 }
-.proxy-speed {
+.link-speed {
   color: #7ee2a8;
   font-size: 12px;
 }
-.proxy-url-bar input {
+.link-url-bar input {
   flex: 1;
   min-width: 0;
   padding: 2px 0;
@@ -2672,7 +2672,7 @@ section.chat-section {
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
-.proxy-target-note {
+.link-target-note {
   color: #9a9a9a;
 }
 .forge-advanced,
@@ -2697,7 +2697,7 @@ section.chat-section {
   margin-top: 10px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .proxy-dot.busy {
+  .route-dot.busy {
     animation: none;
   }
 }

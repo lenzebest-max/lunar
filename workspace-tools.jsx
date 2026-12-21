@@ -92,7 +92,7 @@ export function Links() {
   return (
     <div>
       <p>
-        Save a Lunar address for later. These links leave out the current game
+        Save a Study Notes address for later. These links leave out the current activity
         and search.
       </p>
       {links.map((url, i) => (
@@ -131,7 +131,7 @@ export function Requests({ repo }) {
   return (
     <div class="idea-form">
       <p>
-        Describe what you’d like to do in Lunar. Review your draft on GitHub
+        Describe what you'd like to do in Study Notes. Review your draft on GitHub
         before posting it publicly. Leave out personal information.
       </p>
       <label>

@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-15",
+  "updated": "2026-12-21",
   "servers": [
     {
       "id": "official-front-revision-desk-7k",
@@ -8,13 +8,11 @@
       "region": "Global",
       "url": "https://revision-desk-7k.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://revision-desk-7k.geography-notes.top/",
-      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -24,13 +22,11 @@
       "region": "Global",
       "url": "https://class-hub-9x.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://class-hub-9x.geography-notes.top/",
-      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -40,13 +36,11 @@
       "region": "Global",
       "url": "https://geo-guide-2m.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://geo-guide-2m.geography-notes.top/",
-      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -56,13 +50,11 @@
       "region": "Global",
       "url": "https://notes-pad-6k.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://notes-pad-6k.geography-notes.top/",
-      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -72,44 +64,11 @@
       "region": "Global",
       "url": "https://study-lab-4x.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://study-lab-4x.geography-notes.top/",
-      "description": "Study-themed relay front on geography-notes.top for games and browsing.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
-      "official": true
-    },
-    {
-      "id": "official-api-geo",
-      "name": "Study Relay - API",
-      "kind": "relay",
-      "region": "Global",
-      "url": "https://api.geography-notes.top/api/proxy?b64={b64}",
-      "health": "https://api.geography-notes.top/__lunar/health",
-      "description": "Second hostname for the Lunar Worker relay.",
-      "tags": [
-        "official",
-        "cloudflare"
-      ],
-      "owner": "LUNAR",
-      "official": true
-    },
-    {
-      "id": "official-relay-geo",
-      "name": "Study Relay - Primary",
-      "kind": "relay",
-      "region": "Global",
-      "url": "https://relay.geography-notes.top/api/proxy?b64={b64}",
-      "health": "https://relay.geography-notes.top/__lunar/health",
-      "description": "Lunar Worker relay on the geography-notes.top domain, with direct game builds and tracker termination.",
-      "tags": [
-        "official",
-        "cloudflare",
-        "direct-games"
-      ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -119,13 +78,11 @@
       "region": "Global",
       "url": "https://class-notes-5x.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://class-notes-5x.geography-notes.top/",
-      "description": "Additional study-themed relay front.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -135,13 +92,11 @@
       "region": "Global",
       "url": "https://geo-notes-8m.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://geo-notes-8m.geography-notes.top/",
-      "description": "Additional study-themed relay front.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -151,13 +106,11 @@
       "region": "Global",
       "url": "https://notes-desk-3x.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://notes-desk-3x.geography-notes.top/",
-      "description": "Additional study-themed relay front.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -167,29 +120,11 @@
       "region": "Global",
       "url": "https://study-hub-7k.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://study-hub-7k.geography-notes.top/",
-      "description": "New study-themed relay front for games and browsing.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
-      "official": true
-    },
-    {
-      "id": "official-lunar-relay",
-      "name": "Lunar Relay · Primary",
-      "kind": "relay",
-      "region": "Global",
-      "url": "https://lunar-relay.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
-      "health": "https://lunar-relay.wisp-server-workers.workers.dev/__lunar/health",
-      "description": "Official Cloudflare Worker relay with tracker termination, URL rewriting and base64/hex endpoint aliases.",
-      "tags": [
-        "official",
-        "cloudflare",
-        "worker"
-      ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -199,13 +134,11 @@
       "region": "Global",
       "url": "https://notes-hub-4x.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://notes-hub-4x.geography-notes.top/",
-      "description": "Static-looking study CDN front that chains to the relay service server-side.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -215,13 +148,11 @@
       "region": "Global",
       "url": "https://study-desk-9k.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://study-desk-9k.geography-notes.top/",
-      "description": "Second study-themed relay front. Rotate between fronts when one hostname is filtered.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
@@ -231,117 +162,27 @@
       "region": "Global",
       "url": "https://geo-library-2m.geography-notes.top/assets/app.js?b64={b64}",
       "health": "https://geo-library-2m.geography-notes.top/",
-      "description": "Third study-themed relay front.",
+      "description": "Study CDN host for study pages and links.",
       "tags": [
-        "official",
-        "front",
-        "cloaked"
+        "official"
       ],
-      "owner": "LUNAR",
-      "official": true
-    },
-    {
-      "id": "official-cloud-2",
-      "name": "Cloud Relay 2",
-      "kind": "relay",
-      "region": "Global",
-      "url": "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
-      "health": "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/__lunar/health",
-      "description": "Secondary Cloudflare Worker relay for failover.",
-      "tags": [
-        "official",
-        "cloudflare",
-        "failover"
-      ],
-      "owner": "LUNAR",
-      "official": true
-    },
-    {
-      "id": "official-cloud-3",
-      "name": "Cloud Relay 3",
-      "kind": "relay",
-      "region": "Global",
-      "url": "https://rkdwsnnavuop.wisp-server-workers.workers.dev/api/proxy?b64={b64}",
-      "health": "https://rkdwsnnavuop.wisp-server-workers.workers.dev/__lunar/health",
-      "description": "Tertiary Cloudflare Worker relay for failover.",
-      "tags": [
-        "official",
-        "cloudflare",
-        "failover"
-      ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
     },
     {
       "id": "official-site-mirror",
-      "name": "Lunar on GitHub Pages",
+      "name": "Study CDN",
       "kind": "mirror",
       "region": "Global",
       "url": "https://lenzebest-max.github.io/lunar/",
-      "description": "Primary static mirror of the Lunar app.",
+      "description": "Static Study Notes site mirror.",
       "tags": [
         "official",
         "mirror",
         "github-pages"
       ],
-      "owner": "LUNAR",
+      "owner": "Study Notes",
       "official": true
-    },
-    {
-      "id": "community-allorigins",
-      "name": "AllOrigins Raw",
-      "kind": "relay",
-      "region": "Global",
-      "url": "https://api.allorigins.win/raw?url={url}",
-      "description": "Free public CORS relay. Raw HTML is rewritten client-side with tracker termination.",
-      "tags": [
-        "public",
-        "cors"
-      ],
-      "owner": "community",
-      "relayKind": "cors"
-    },
-    {
-      "id": "community-cors-dev",
-      "name": "cors.dev",
-      "kind": "relay",
-      "region": "Global",
-      "url": "https://proxy.cors.dev/?url={url}",
-      "description": "Public CORS proxy used as a raw fallback in Lunar's relay pool.",
-      "tags": [
-        "public",
-        "cors"
-      ],
-      "owner": "community",
-      "relayKind": "cors"
-    },
-    {
-      "id": "community-reef",
-      "name": "Reef Proxy",
-      "kind": "relay",
-      "region": "Global",
-      "url": "https://reef-proxy.onrender.com/get?url={url}",
-      "description": "Public CORS proxy hosted on Render.",
-      "tags": [
-        "public",
-        "cors"
-      ],
-      "owner": "community",
-      "relayKind": "cors"
-    },
-    {
-      "id": "community-jina",
-      "name": "Jina Reader",
-      "kind": "relay",
-      "region": "Global",
-      "url": "https://r.jina.ai/{raw}",
-      "description": "Reader-mode relay that returns clean text for blocked pages.",
-      "tags": [
-        "public",
-        "reader"
-      ],
-      "owner": "community",
-      "relayKind": "reader"
     }
   ]
 }

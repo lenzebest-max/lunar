@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { I, safe } from "./main";
 import {
   activateRelay,
+  isStealthRelay,
   onChange as onNetChange,
   open,
   proxiedPage,
@@ -54,11 +55,7 @@ export default function BrowserView({ start = "", go: navigate }) {
     setNote("");
     let page = await proxiedPage(url);
     if (page.direct && status().ghost)
-      setNote(
-        status().active
-          ? "No relay could load this page, so it opened directly."
-          : "No relay is active, so this page opened directly.",
-      );
+      setNote("This page opened directly.");
     setDisplay(url);
     if (page.mode === "srcdoc") {
       setSrc("");
@@ -122,12 +119,12 @@ export default function BrowserView({ start = "", go: navigate }) {
 
   let active = !!(src || doc),
     direct = !doc && !!src && src === display,
-    relays = net.relays || [];
+    relays = (net.relays || []).filter(isStealthRelay);
 
   function switchProvider(item) {
     activateRelay(item);
     setProvidersOpen(false);
-    setNote("Provider set to " + prettyName(item.name) + ".");
+    setNote("Connection set to " + prettyName(item.name) + ".");
   }
 
   return (
@@ -184,30 +181,30 @@ export default function BrowserView({ start = "", go: navigate }) {
         <button
           type="button"
           class="provider-button"
-          aria-label="Choose proxy provider"
+          aria-label="Choose connection"
           aria-expanded={providersOpen}
-          title={relay ? "Provider: " + relay.name : "Choose a provider"}
+          title={relay ? "Connection: " + relay.name : "Choose a connection"}
           onClick={() => setProvidersOpen(!providersOpen)}
         >
-          <span class={"proxy-dot " + (busy ? "busy" : relay ? "ok" : "idle")} />
-          <span class="provider-button-name">{relay ? prettyName(relay.name) : "No provider"}</span>
+          <span class={"route-dot " + (busy ? "busy" : relay ? "ok" : "idle")} />
+          <span class="provider-button-name">{relay ? prettyName(relay.name) : "No connection"}</span>
           <I n="ChevronDown" size={14} />
         </button>
         <span class={"browser-badge " + (direct ? "direct" : "")}>
-          {active ? (direct ? "Direct" : "Relay") : "Idle"}
+          {active ? (direct ? "Direct" : "Connected") : "Idle"}
         </span>
       </div>
 
       {providersOpen && (
         <>
           <div class="provider-scrim" onClick={() => setProvidersOpen(false)} />
-          <aside class="provider-drawer" role="dialog" aria-label="Proxy providers">
+          <aside class="provider-drawer" role="dialog" aria-label="Study connections">
             <div class="provider-drawer-head">
               <div>
-                <b>Proxy provider</b>
+                <b>Connection</b>
                 <small>{relays.length} available · choose one</small>
               </div>
-              <button type="button" aria-label="Close providers" onClick={() => setProvidersOpen(false)}>
+              <button type="button" aria-label="Close connections" onClick={() => setProvidersOpen(false)}>
                 <I n="X" size={16} />
               </button>
             </div>
@@ -219,7 +216,7 @@ export default function BrowserView({ start = "", go: navigate }) {
                   class={"provider-item" + (relay?.id === item.id ? " active" : "")}
                   onClick={() => switchProvider(item)}
                 >
-                  <span class={"proxy-dot " + (relay?.id === item.id ? "ok" : "idle")} />
+                  <span class={"route-dot " + (relay?.id === item.id ? "ok" : "idle")} />
                   <span class="provider-item-text">
                     <b>{prettyName(item.name)}</b>
                     <small>{relayHost(item.base)}</small>
@@ -227,7 +224,7 @@ export default function BrowserView({ start = "", go: navigate }) {
                   {relay?.id === item.id && <em>Active</em>}
                 </button>
               ))}
-              {!relays.length && <p>No providers yet. Open Proxy Forge to generate working ones.</p>}
+              {!relays.length && <p>No connections yet. Open Study Links to generate working ones.</p>}
             </div>
             <div class="provider-drawer-foot">
               <button
@@ -237,9 +234,9 @@ export default function BrowserView({ start = "", go: navigate }) {
                   navigate?.("Proxy");
                 }}
               >
-                Open Proxy Forge
+                Open Study Links
               </button>
-              <small>{relay ? "All pages, games and links use this provider." : ""}</small>
+              <small>{relay ? "All pages, games and links use this connection." : ""}</small>
             </div>
           </aside>
         </>
@@ -271,7 +268,7 @@ export default function BrowserView({ start = "", go: navigate }) {
           onLoad={() => setBusy(false)}
           onError={() => {
             setBusy(false);
-            setNote("The provider could not load this page.");
+            setNote("Trying another route…");
           }}
         />
       )}

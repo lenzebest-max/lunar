@@ -370,7 +370,7 @@ try {
     .waitFor();
   if (!process.env.LIVE) {
     await p.locator(".forge-advanced summary").click();
-    const field = p.getByLabel("Relay bases");
+    const field = p.getByLabel("Study host bases");
     await field.fill(
       "https://one.example.test/?url={url}\nhttps://two.example.test/?url={url}\n" +
         (await field.inputValue()),
@@ -379,9 +379,9 @@ try {
   }
   await p.getByLabel("Target URL").fill("https://example.com/");
   await p.getByRole("button", { name: "Generate", exact: true }).click();
-  await p.locator(".proxy-result").waitFor({ timeout: 25000 });
+  await p.locator(".link-result").waitFor({ timeout: 25000 });
   let link1 = await p.getByLabel("Generated link").inputValue();
-  const bases = await p.getByLabel("Relay bases").inputValue();
+  const bases = await p.getByLabel("Study host bases").inputValue();
   assert(bases.includes(new URL(link1).origin), "uses a configured relay");
   assert.notEqual(new URL(link1).hostname, "example.com");
   await p.getByRole("button", { name: "Generate", exact: true }).click();
@@ -396,18 +396,18 @@ try {
   );
   let link2 = await p.getByLabel("Generated link").inputValue();
   assert.notEqual(link2, link1);
-  assert.equal(await p.locator(".proxy-url-bar").count(), 1);
+  assert.equal(await p.locator(".link-url-bar").count(), 1);
   await p.getByRole("button", { name: /Generate 32 working links/ }).click();
-  await p.locator(".proxy-batch").waitFor({ timeout: 60000 });
-  assert((await p.locator(".proxy-batch .proxy-url-bar").count()) >= 32, "at least 32 verified proxies are generated");
+  await p.locator(".link-batch").waitFor({ timeout: 60000 });
+  assert((await p.locator(".link-batch .link-url-bar").count()) >= 32, "at least 32 verified study links are generated");
   assert.match(
     await p.getByRole("button", { name: /Download links \.txt/ }).getAttribute("title"),
     /plain text/i,
   );
   await p.locator(".forge-advanced summary").click();
   assert.match(
-    await p.getByLabel("Relay bases").inputValue(),
-    /lunar-relay\.wisp-server-workers\.workers\.dev/,
+    await p.getByLabel("Study host bases").inputValue(),
+    /notes-hub-4x\.geography-notes\.top/,
   );
   await click("Open browser");
   await p.locator("main.start-page.browser-home .search").waitFor();

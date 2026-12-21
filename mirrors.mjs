@@ -206,7 +206,42 @@ export function relayLinkVariants(originValue, target, { limit = 128 } = {}) {
   return out.slice(0, max);
 }
 
-// Deployment roots (the built LUNAR app) used by the launcher and worker.
+// Neutral study-link variants used by the public hub and Study Links page:
+// only clean /study/notes paths and /assets/app.js query forms are exposed.
+export function studyLinkVariants(originValue, target, { limit = 128 } = {}) {
+  let origin = relayBaseOrigin(originValue),
+    destination = String(target || "").trim();
+  if (!origin || !isHttpUrl(destination)) return [];
+  let max = Math.max(1, Math.min(4000, Number(limit) || 128)),
+    u = new URL(destination),
+    encoded = encodeURIComponent(destination),
+    base64 = base64url(destination),
+    hexed = hex(destination),
+    tail = (u.pathname || "/")
+      .split("/")
+      .map((segment) => (segment ? "~" + base64url(segment) : ""))
+      .join("/");
+  if (u.search) tail += "%3F~" + base64url(u.search.slice(1));
+  if (u.hash) tail += "%23~" + base64url(u.hash.slice(1));
+  let out = [],
+    seen = new Set();
+  function push(label, url) {
+    if (seen.has(url)) return;
+    seen.add(url);
+    out.push({ label, url });
+  }
+  push("study path", `${origin}/study/notes/${base64url(u.origin)}${tail}`);
+  push("asset b64", `${origin}/assets/app.js?b64=${base64}`);
+  push("asset hex", `${origin}/assets/app.js?hex=${hexed}`);
+  push("asset base64", `${origin}/assets/app.js?base64=${base64}`);
+  push("asset b64url", `${origin}/assets/app.js?b64url=${base64}`);
+  push("asset url", `${origin}/assets/app.js?url=${encoded}`);
+  push("asset u", `${origin}/assets/app.js?u=${encoded}`);
+  push("asset q", `${origin}/assets/app.js?q=${encoded}`);
+  return out.slice(0, max);
+}
+
+// Deployment roots (the built Study Notes app) used by the launcher and worker.
 export function normalizeMirrorList(input, { max = 64 } = {}) {
   let lines = Array.isArray(input)
       ? input
@@ -833,7 +868,7 @@ export function mirrorHubGroups(configInput) {
     groups.push({
       id: "mirrors",
       title: "Site mirrors",
-      note: "Deploy the mirror kit to these roots, or keep them as extra static copies of LUNAR.",
+      note: "Deploy the mirror kit to these roots, or keep them as extra static copies of Study Notes.",
       links: config.mirrors.map((url) => ({ label: new URL(url).hostname, url })),
     });
   for (let item of config.buckets) {
@@ -864,13 +899,13 @@ export function mirrorHubGroups(configInput) {
   if (config.relay && config.targets.length) {
     let links = [];
     for (let target of config.targets)
-      for (let variant of relayLinkVariants(config.relay, target, { limit: config.relayLimit }))
+      for (let variant of studyLinkVariants(config.relay, target, { limit: config.relayLimit }))
         links.push({ label: `${target} · ${variant.label}`, url: variant.url });
     if (links.length)
       groups.push({
         id: "relay",
-        title: "Relay links",
-        note: "Alias, parameter and encoding variants for the relay origin. Any of these can be pasted into Proxy Forge.",
+        title: "Study links",
+        note: "Study link formats for the main study host. Any of these can be pasted into Study Links.",
         links,
       });
   }
@@ -888,8 +923,8 @@ export function buildProxiesHubPage(configInput) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LUNAR · Proxies &amp; mirrors</title>
-<meta name="description" content="LUNAR proxy links, site mirrors and relay endpoint variants.">
+<title>Study Notes · Study links &amp; mirrors</title>
+<meta name="description" content="Study link formats, site mirrors and study host variants.">
 <meta name="theme-color" content="#0b0f14">
 <style>
 :root{color-scheme:dark}
@@ -925,11 +960,11 @@ footer{max-width:1040px;margin:0 auto;padding:0 22px 50px;color:#6f7f91;font-siz
 </head>
 <body>
 <header>
-  <h1>LUNAR · Proxies &amp; mirrors</h1>
-  <p>Every link LUNAR knows how to produce: site mirrors, S3 endpoint variants, CDN copies and relay link shapes. Generate more below, test reachability, copy, or open.</p>
+  <h1>Study Notes · Study links &amp; mirrors</h1>
+  <p>Every study link format available: site mirrors, S3 endpoint variants, CDN copies and study host shapes. Generate more below, test reachability, copy, or open.</p>
   <div class="bar">
-    <input id="target" aria-label="Target URL for relay links" value="https://example.com/" spellcheck="false" placeholder="https://example.com/">
-    <button id="generate">Generate relay links</button>
+    <input id="target" aria-label="Target URL for study links" value="https://example.com/" spellcheck="false" placeholder="https://example.com/">
+    <button id="generate">Generate study links</button>
     <button id="check">Check links</button>
     <button id="copy" class="primary">Copy all links</button>
   </div>
@@ -949,11 +984,23 @@ function el(tag,attrs,text){var n=document.createElement(tag);if(attrs)for(var k
 function count(){var n=0;for(var g of groups)n+=g.links.length;stats.textContent=n+" links";return n}
 function b64url(text){var bytes=new TextEncoder().encode(text),bin="";for(var i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));return btoa(bin).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"")}
 function hex(text){var out="",bytes=new TextEncoder().encode(text);for(var i=0;i<bytes.length;i++)out+=bytes[i].toString(16).padStart(2,"0");return out}
-function makeRelayLinks(origin,target,limit){
+function encodePath(pathname){return String(pathname||"/").split("/").map(function(g){return g?"~"+b64url(g):""}).join("/")}
+function makeStudyLinks(origin,target,limit){
   if(!origin)return[];
-  var enc=encodeURIComponent(target),b=b64url(target),h=hex(target),paths=["/api/proxy","/proxy","/raw","/fetch","/cors","/__lunar/proxy","/api/raw","/api/fetch"],params=["url","u","q","target","dest","destination","quest","uri","src","link","to","fetch"],out=[],seen={};
+  var u;try{u=new URL(target)}catch(e){return[]}
+  var base=String(origin).replace(/\\/+$/,""),tail=encodePath(u.pathname||"/");
+  if(u.search)tail+="%3F~"+b64url(u.search.slice(1));
+  if(u.hash)tail+="%23~"+b64url(u.hash.slice(1));
+  var enc=encodeURIComponent(u.href),b=b64url(u.href),h=hex(u.href),out=[],seen={};
   function push(label,url){if(seen[url])return;seen[url]=1;out.push({label:label,url:url})}
-  for(var p of paths){for(var q of params)push(p+" · "+q,origin+p+"?"+q+"="+enc);push(p+" · b64",origin+p+"?b64="+b);push(p+" · hex",origin+p+"?hex="+h);push(p+" · path",origin+p+"/"+enc)}
+  push("study path",base+"/study/notes/"+b64url(u.origin)+tail);
+  push("asset b64",base+"/assets/app.js?b64="+b);
+  push("asset hex",base+"/assets/app.js?hex="+h);
+  push("asset base64",base+"/assets/app.js?base64="+b);
+  push("asset b64url",base+"/assets/app.js?b64url="+b);
+  push("asset url",base+"/assets/app.js?url="+enc);
+  push("asset u",base+"/assets/app.js?u="+enc);
+  push("asset q",base+"/assets/app.js?q="+enc);
   return out.slice(0,limit||128);
 }
 function copyText(text){
@@ -1003,11 +1050,11 @@ document.getElementById("check").onclick=checkAll;
 document.getElementById("generate").onclick=function(){
   var input=document.getElementById("target"),target=input.value.trim();
   try{var u=new URL(target);if(!/^https?:$/.test(u.protocol))throw 0}catch(e){stats.textContent="Enter a valid http(s) URL";return}
-  if(!DATA.relay){stats.textContent="No relay origin configured in mirror.config.json";return}
-  var links=makeRelayLinks(DATA.relay,target,DATA.relayLimit);
-  var id="custom-relay";
+  if(!DATA.relay){stats.textContent="No study host configured in mirror.config.json";return}
+  var links=makeStudyLinks(DATA.relay,target,DATA.relayLimit);
+  var id="custom-study-links";
   for(var i=groups.length-1;i>=0;i--)if(groups[i].id===id)groups.splice(i,1);
-  groups.push({id:id,title:"Relay links · "+target,note:"Generated in the browser for this destination.",links:links});
+  groups.push({id:id,title:"Study links · "+target,note:"Generated in the browser for this destination.",links:links});
   render();
 };
 render();

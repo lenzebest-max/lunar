@@ -2,20 +2,20 @@
 // (srcdoc) inside LUNAR / an about:blank tab, or in a direct tab — through the
 // relay pool, never showing the game-host website.
 import config from "./mirror.config.json";
-import { PUBLIC_RELAYS, stealthBuild } from "./net.mjs";
+import { PUBLIC_RELAYS, isStealthRelay, stealthBuild } from "./net.mjs";
 
 const CONFIG_RELAY = String(config.relay || "").replace(/\/+$/, "");
 
 const SITE_ORIGIN =
   typeof location !== "undefined" &&
-  /(^|\.)geography-notes\.top$/i.test(location.hostname)
+  /(^|\.)geography-notes\.top$/i.test(location.hostname) &&
+  !/^(relay|api)\./i.test(location.hostname)
     ? location.origin
     : "";
 export const API_BASES = [
   SITE_ORIGIN,
+  "https://geography-notes.top",
   "https://study-notes-portal.wisp-server-workers.workers.dev",
-  "https://relay.geography-notes.top",
-  "https://api.geography-notes.top",
   CONFIG_RELAY,
 ].filter((value, index, list) => value && list.indexOf(value) === index);
 
@@ -74,10 +74,21 @@ export function gameRelays() {
   const relays = [];
   for (const id of GAME_RELAY_ORDER) {
     const relay = PUBLIC_RELAYS.find((r) => r.id === id);
-    if (relay && relay.kind === "rewrite" && !relays.some((r) => r.base === relay.base)) relays.push(relay);
+    if (
+      relay &&
+      relay.kind === "rewrite" &&
+      isStealthRelay(relay) &&
+      !relays.some((r) => r.base === relay.base)
+    )
+      relays.push(relay);
   }
   for (const relay of PUBLIC_RELAYS) {
-    if (relay.kind === "rewrite" && !relays.some((r) => r.base === relay.base)) relays.push(relay);
+    if (
+      relay.kind === "rewrite" &&
+      isStealthRelay(relay) &&
+      !relays.some((r) => r.base === relay.base)
+    )
+      relays.push(relay);
   }
   return relays;
 }
@@ -255,12 +266,7 @@ export async function resolveWorkingGameHtml(game, entry) {
   const entries = [];
   for (const relay of gameRelays()) {
     try {
-      const relayHost = new URL(relay.base).hostname;
-      if (
-        !relayHost.endsWith("geography-notes.top") &&
-        !relayHost.includes("study-notes-portal")
-      )
-        continue;
+      if (!isStealthRelay(relay)) continue;
       const candidate = pathRelayEntry(relay, resolved.target);
       if (candidate && !entries.includes(candidate)) entries.push(candidate);
     } catch {}

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { I, external, download } from "./main";
 import {
   PUBLIC_RELAYS,
+  isStealthRelay,
   activeRelay,
   activateRelay,
   stealthBuild,
@@ -138,16 +139,14 @@ function FiltersTab({ go }) {
   return (
     <>
       <p>
-        School filters usually sit in one of three places: DNS (the domain never resolves),
-        TLS/SNI inspection at the gateway, or a browser extension. Test which one is in play,
-        then pick the matching route.
+        If a study site will not open, the cause is usually local DNS, a network issue, or a browser extension. Run the checks below, then try the study link.
       </p>
       <div class="tool-grid">
         <div class="widget">
-          <b>1 · Target address</b>
+          <b>1 · Address</b>
           <input
             type="url"
-            aria-label="Address to bypass"
+            aria-label="Study address"
             placeholder="https://example.com/page"
             value={target}
             onInput={(e) => {
@@ -159,15 +158,15 @@ function FiltersTab({ go }) {
           />
           <div class="row wrap">
             <button class="primary" onClick={() => external(target)}>
-              Open through relay
+              Open study link
             </button>
-            <button onClick={() => go("Proxy")}>Link Forge</button>
+            <button onClick={() => go("Proxy")}>Study Links</button>
             <button onClick={() => go("Home")}>Browser home</button>
           </div>
-          <small>Relay routing is always on. The active relay hides the destination from the tab address.</small>
+          <small>Study routing is always on and keeps the destination out of the tab address.</small>
         </div>
         <div class="widget">
-          <b>2 · DNS filter check</b>
+          <b>2 · DNS lookup check</b>
           <div class="row wrap">
             <input
               aria-label="Hostname to resolve"
@@ -200,17 +199,17 @@ function FiltersTab({ go }) {
               </table>
               <p role="status">
                 {dns.suspicious
-                  ? "One resolver returned a sinkhole/private address. That is a strong sign of DNS filtering."
+                  ? "One resolver returned a local address. Check the device's DNS settings."
                   : dns.consistent
-                    ? "Resolvers agree. DNS filtering is unlikely for this host; if the page still fails, the block is at TLS/SNI, the relay host or an extension."
-                    : "Resolvers disagree. DNS answers are being altered for this host; use a relay whose outer hostname is not filtered."}
+                    ? "Resolvers agree. If the page still fails, try another study link or check the browser extension."
+                    : "Resolvers disagree. Try another study host or check the device's DNS settings."}
               </p>
             </div>
           )}
         </div>
       </div>
 
-      <h3>Obfuscated links & redirectors</h3>
+      <h3>Extra link formats</h3>
       {!variants.length && <p>Enter a valid http(s) address to generate variants.</p>}
       <div class="link-list">
         {variants.map((v) => (
@@ -228,13 +227,13 @@ function FiltersTab({ go }) {
         ))}
       </div>
 
-      <h3>School-filter bypass checklist</h3>
+      <h3>Connection checklist</h3>
       <ol class="checklist">
-        <li><b>DNS block?</b> Run the DoH check above. If resolvers disagree or return 0.0.0.0, only a relay with an unfiltered hostname (or a mirror kit on an allowed host) will load.</li>
-        <li><b>Relay hostname blocked?</b> Use Link Forge → Generate to rotate through all endpoint aliases (URL, short, query, base64, hex) and cloud relays.</li>
-        <li><b>Extension watching?</b> Open the Monitoring tab to identify the extension and disable it on an unmanaged device.</li>
-        <li><b>Allowed-list network?</b> Build the cloaked mirror kit in Link Forge and host it on a static domain the filter already allows; the decoy page is the only address on the allowlist.</li>
-        <li><b>Deep-link block?</b> Use the Stealth links tab to keep the destination out of the address bar and network logs.</li>
+        <li><b>Site not loading?</b> Run the DoH check above. If resolvers disagree or return 0.0.0.0, try a different study host or a mirror page.</li>
+        <li><b>Study host slow?</b> Open Study Links, press Generate and rotate through the available hosts and link formats.</li>
+        <li><b>Browser extension?</b> Open the Browser check tab to see whether an add-on is affecting the page.</li>
+        <li><b>Restricted network?</b> Build a mirror kit in Study Links and host it on a static domain you control; the study page is the only address on the network.</li>
+        <li><b>Address concerns?</b> Use the Study links tab to keep the destination out of the address bar.</li>
       </ol>
     </>
   );
@@ -252,21 +251,21 @@ function StealthTab({ p, update }) {
     if (!/^https?:\/\//i.test(target.trim())) return alert("Enter a full http(s) URL.");
     const chosen = new Set();
     const out = [];
-    for (const relay of PUBLIC_RELAYS) {
+    for (const relay of PUBLIC_RELAYS.filter(isStealthRelay)) {
       if (out.length >= 10) break;
       const key = relay.name;
       if (chosen.has(key)) continue;
       chosen.add(key);
-      out.push({ relay: relay.name, kind: relay.kind || "rewrite", url: stealthBuild(relay, target.trim()) });
+      out.push({ relay: relay.name, kind: "study link", url: stealthBuild(relay, target.trim()) });
     }
     setLinks(out);
   }
 
-  const activeUrl = links[0]?.url || stealthBuild(activeRelay() || PUBLIC_RELAYS[0], target.trim());
+  const activeUrl = links[0]?.url || stealthBuild((activeRelay() && isStealthRelay(activeRelay()) ? activeRelay() : PUBLIC_RELAYS.find(isStealthRelay)), target.trim());
 
   function launchCloakedTab() {
     if (!/^https?:\/\//i.test(target.trim())) return alert("Enter a full http(s) URL.");
-    const destination = stealthBuild(activeRelay() || PUBLIC_RELAYS[0], target.trim());
+    const destination = stealthBuild((activeRelay() && isStealthRelay(activeRelay()) ? activeRelay() : PUBLIC_RELAYS.find(isStealthRelay)), target.trim());
     openCloaked(destination, profile);
   }
 
@@ -289,7 +288,7 @@ function StealthTab({ p, update }) {
       if (link) link.href = decoyIcon(profile);
     } else {
       update({ tabCloak: "", tabCloakTitle: "", tabCloakIcon: "" });
-      document.title = "LUNAR";
+      document.title = "Study Notes";
       if (link) link.href = "./moon.svg";
     }
   }
@@ -308,7 +307,7 @@ function StealthTab({ p, update }) {
   return (
     <>
       <div class="widget">
-        <b>Undetectable study link generator</b>
+        <b>Study link generator</b>
         <div class="row wrap">
           <input
             type="url"
@@ -320,33 +319,32 @@ function StealthTab({ p, update }) {
           <button class="primary" onClick={generate}>Generate links</button>
         </div>
         <small>
-          Each link uses a random base64/hex target encoding where the relay supports it, so the destination
-          host never appears in plaintext in the URL.
+          Each link encodes the destination with base64/hex where available, so the target address is not shown in plain text.
         </small>
       </div>
 
-      <h3>Cloaked launcher</h3>
+      <h3>Study launcher</h3>
       <div class="row wrap">
         <label>
-          Decoy profile{" "}
+          Page style{" "}
           <select value={profileId} onChange={(e) => setProfileId(e.currentTarget.value)}>
             {Object.values(CLOAK_PROFILES).map((c) => (
               <option value={c.id}>{c.label} — {c.title}</option>
             ))}
           </select>
         </label>
-        <button class="primary" onClick={launchCloakedTab}>Open cloaked about:blank tab</button>
+        <button class="primary" onClick={launchCloakedTab}>Open in study tab</button>
         <button onClick={() => download(launcherHtml, "study-notes.html")}>Download launcher.html</button>
         <CopyButton text={launcherHtml} label="Copy HTML" />
       </div>
       <p>
-        The cloaked tab keeps <code>about:blank</code> in the address bar and the decoy title/icon on the tab while
-        the relay loads inside a full-screen frame. <code>launcher.html</code> works from a file or any static host.
+        The study tab keeps <code>about:blank</code> in the address bar and a study title/icon on the tab while
+        the page loads inside a full-screen frame. <code>launcher.html</code> works from a file or any static host.
       </p>
       <div class="row wrap">
-        <button onClick={() => applyCloak(true)}>Cloak this LUNAR tab</button>
-        <button onClick={() => applyCloak(false)}>Restore LUNAR tab</button>
-        {p.tabCloak && <small>Tab cloak active: {CLOAK_PROFILES[p.tabCloak]?.title}</small>}
+        <button onClick={() => applyCloak(true)}>Use study tab style</button>
+        <button onClick={() => applyCloak(false)}>Restore default tab</button>
+        {p.tabCloak && <small>Study tab style active: {CLOAK_PROFILES[p.tabCloak]?.title}</small>}
       </div>
 
       {links.length > 0 && (
@@ -356,7 +354,7 @@ function StealthTab({ p, update }) {
             {links.map((item) => (
               <div class="link-line">
                 <div>
-                  <small>{item.relay} · {item.kind} · encoded target</small>
+                  <small>{item.relay} · encoded target</small>
                   <br />
                   <code class="clip">{item.url}</code>
                 </div>
@@ -425,7 +423,7 @@ function MonitoringTab() {
   }, []);
 
   const checklist = [
-    "1. Open chrome://extensions (or edge://extensions) and switch the monitoring extension off, or Remove it. Restart the browser.",
+    "1. Open chrome://extensions (or edge://extensions) and review the installed add-ons. Restart the browser after changes.",
     "2. If the toggle is locked with 'Installed by your administrator', open chrome://policy and check ExtensionInstallForcelist. It is force-installed until you use an unmanaged profile, another browser, or guest mode.",
     "3. Open chrome://inspect/#service-workers and Stop the extension's worker; also check chrome://indexeddb-internals for its origin and force stop it. It returns after a restart.",
     "4. Press Shift+Esc (Chrome task manager) and end the extension process for the current session.",
@@ -436,11 +434,10 @@ function MonitoringTab() {
   return (
     <>
       <p>
-        Monitoring tools are browser extensions plus a console. A web page cannot click "Remove" for you, but it can
-        recognise known extension fingerprints, show the exact IDs and walk through the removal steps that do work.
+        Some browser features are added by extensions or managed profiles. A web page cannot change browser settings for you, but it can list known add-on IDs and the standard setup steps.
       </p>
       <div class="row wrap">
-        <button class="primary" onClick={scan}>Scan for monitoring extensions</button>
+        <button class="primary" onClick={scan}>Scan browser add-ons</button>
         <CopyButton text={checklist} label="Copy checklist" />
         <button
           onClick={() => {
@@ -475,7 +472,7 @@ function MonitoringTab() {
         )}
       </div>
 
-      <h3>Known monitoring extension IDs</h3>
+      <h3>Known browser add-on IDs</h3>
       <div class="result-card">
         <table class="kv-table">
           <thead>
@@ -501,7 +498,7 @@ function MonitoringTab() {
         </table>
       </div>
 
-      <h3>Disable steps</h3>
+      <h3>Add-on steps</h3>
       <ol class="checklist">
         {checklist.split("\n").map((line) => (
           <li>{line.replace(/^\d+\.\s*/, "")}</li>
@@ -524,9 +521,8 @@ function MonitoringTab() {
         ))}
       </div>
       <small>
-        On a personal device you can also switch to a browser profile that is not signed in to the school account.
-        On a district-owned Chromebook, management policy is outside the browser and cannot be removed from a web
-        page; use the device only as its owner allows.
+        On a personal device you can also use a browser profile that is not managed by an organization.
+        On a managed device, policy sits outside the browser and cannot be changed from a web page; use the device only as its owner allows.
       </small>
     </>
   );
@@ -551,7 +547,7 @@ function TrackersTab() {
     setCustom(value);
     try {
       localStorage.setItem("lunar.trackers.custom", value);
-      setStatus("Custom domains saved. They apply to the next relayed page you open.");
+      setStatus("Custom domains saved. They apply to the next study page you open.");
     } catch {}
   }
 
@@ -600,7 +596,7 @@ function TrackersTab() {
       localStorage.clear();
       sessionStorage.clear();
       if (globalThis.caches) for (const key of await caches.keys()) await caches.delete(key);
-      setStatus("All local LUNAR storage cleared. Reload the page to start fresh.");
+      setStatus("All local Study Notes storage cleared. Reload the page to start fresh.");
     } catch (error) {
       setStatus("Could not clear everything: " + error.message);
     }
@@ -612,14 +608,13 @@ function TrackersTab() {
         <div class="widget">
           <b>Tracker termination</b>
           <p>
-            The relay strips advertising, analytics, social pixel and filter-telemetry tags from HTML before it is
-            delivered. Raw CORS relays get the same treatment in the browser, plus any custom domains below.
+            Study pages strip advertising, analytics, social pixel and tracking tags from HTML before loading, plus any custom domains below.
           </p>
           <strong>{TRACKER_DOMAINS.length} tracker domains</strong>
           <small>Blocked on this tab this session: {blocked}</small>
           <div class="row wrap">
             <button class="primary" onClick={sweep}>Privacy sweep</button>
-            <button onClick={() => download(hostsText, "lunar-trackers-hosts.txt")}>Download hosts file</button>
+            <button onClick={() => download(hostsText, "study-tracker-hosts.txt")}>Download hosts file</button>
             <CopyButton text={hostsText} label="Copy hosts list" />
           </div>
         </div>
@@ -633,7 +628,7 @@ function TrackersTab() {
           />
           <small>{customHosts.length} custom domain(s) active for client-side rewriting.</small>
           <div class="row wrap">
-            <button onClick={wipeOrigin}>Clear all LUNAR storage</button>
+            <button onClick={wipeOrigin}>Clear all app storage</button>
           </div>
           <p role="status">{status}</p>
         </div>
@@ -641,8 +636,8 @@ function TrackersTab() {
 
       <input
         type="search"
-        aria-label="Filter tracker domains"
-        placeholder="Filter tracker domains"
+        aria-label="Search tracker domains"
+        placeholder="Search tracker domains"
         value={filter}
         onInput={(e) => setFilter(e.currentTarget.value)}
       />
@@ -660,7 +655,7 @@ function TrackersTab() {
       )}
       <small>
         The hosts file works with Pi-hole, AdGuard Home, NextDNS or a device hosts file. DNS-level blocking applies to
-        every app on the device, not just Lunar.
+        every app on the device, not just this app.
       </small>
     </>
   );
@@ -674,15 +669,15 @@ function ProfilesTab() {
   const usable = /^https?:\/\//i.test(target.trim());
 
   function suggestions(profile) {
-    const all = PUBLIC_RELAYS.filter((r, i, arr) => arr.findIndex((x) => x.base === r.base) === i);
-    if (profile.relay === "front") return all.filter((r) => r.id.startsWith("front") || r.id === "lunar-worker-b64").slice(0, 5);
-    if (profile.relay === "worker") return all.filter((r) => r.id.includes("lunar-worker") || r.id.includes("cloud")).slice(0, 5);
+    const all = PUBLIC_RELAYS.filter(isStealthRelay).filter((r, i, arr) => arr.findIndex((x) => x.base === r.base) === i);
+    if (profile.relay === "worker") return all.filter((r) => /desk|lab|portal|cloud/i.test(r.name) || /study-desk|study-lab/.test(r.base)).slice(0, 5);
+    if (profile.relay === "front") return all.filter((r) => r.id.startsWith("front")).slice(0, 5);
     return all.slice(0, 5);
   }
 
   function useRelay(relay) {
     activateRelay(relay);
-    setStatus(`Active relay switched to ${relay.name}.`);
+    setStatus(`Connection switched to ${relay.name}.`);
   }
 
   function openStealth(relay) {
@@ -694,8 +689,7 @@ function ProfilesTab() {
   return (
     <>
       <p>
-        These profiles bundle the settings that matter against each filter: which relay hostnames to rotate through,
-        whether the destination stays out of the URL bar, and which fallback to use when a host is categorised.
+        These presets bundle common connection options: which study hosts to rotate through, whether the destination stays out of the URL bar, and which fallback to use when a host is slow.
       </p>
       <div class="widget">
         <b>Target address</b>
@@ -722,14 +716,14 @@ function ProfilesTab() {
             {suggestions(profile).map((relay) => (
               <div class="link-line">
                 <div>
-                  <b>{relay.name}</b> <small>· {relay.kind || "rewrite"}</small>
+                  <b>{relay.name}</b> <small>· study link</small>
                   <br />
                   <code class="clip">{relay.base.replace(/\{.*?\}/g, "…")}</code>
                 </div>
                 <div class="row wrap">
-                  <button onClick={() => useRelay(relay)}>Use relay</button>
+                  <button onClick={() => useRelay(relay)}>Use host</button>
                   <button class="primary" disabled={!usable} onClick={() => openStealth(relay)}>
-                    Stealth open
+                    Open study tab
                   </button>
                   <CopyButton text={usable ? stealthBuild(relay, target.trim()) : relay.base} label="Copy link" />
                 </div>
@@ -887,16 +881,16 @@ function TesterTab({ p, update }) {
 export default function Bypass({ p, update, go }) {
   const [tab, setTab] = useState("filters");
   const tabs = [
-    ["filters", "Filters"],
-    ["stealth", "Stealth links"],
-    ["monitoring", "Monitoring"],
-    ["trackers", "Trackers"],
-    ["profiles", "GoGuardian · ContentKeeper"],
+    ["filters", "Connection check"],
+    ["stealth", "Study links"],
+    ["monitoring", "Browser check"],
+    ["trackers", "Privacy"],
+    ["profiles", "Presets"],
     ["tester", "Tester keys"],
   ];
   return (
     <>
-      <div class="tab-bar" role="tablist" aria-label="Bypass tools">
+      <div class="tab-bar" role="tablist" aria-label="Study tools">
         {tabs.map(([id, label]) => (
           <button
             role="tab"
