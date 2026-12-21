@@ -1284,9 +1284,12 @@ function cloakedRelayUrl(relay, target) {
       return "";
     const base = new URL(String(relay.base).replace(/\{[^}]+\}/g, "x"));
     const u = new URL(target);
-    let tail = u.pathname || "/";
-    if (u.search) tail += "%3F" + encodeURIComponent(u.search.slice(1));
-    if (u.hash) tail += "%23" + encodeURIComponent(u.hash.slice(1));
+    let tail = (u.pathname || "/")
+      .split("/")
+      .map((segment) => (segment ? "~" + b64url(segment) : ""))
+      .join("/");
+    if (u.search) tail += "%3F~" + b64url(u.search.slice(1));
+    if (u.hash) tail += "%23~" + b64url(u.hash.slice(1));
     return base.origin + "/study/notes/" + b64url(u.origin) + tail;
   } catch {
     return "";

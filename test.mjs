@@ -66,7 +66,10 @@ try {
       route.fulfill({
         contentType: "text/html",
         headers: { "Access-Control-Allow-Origin": "*" },
-        body: "<html><title>Example Domain</title><body>Example Domain</body></html>",
+        body:
+          '<!doctype html><html><head><title>Example Domain</title></head><body><h1>Example Domain</h1><p>' +
+          "Geography study notes and revision practice for the unit test. ".repeat(6) +
+          "</p></body></html>",
       }),
     );
   if (!process.env.LIVE)
@@ -151,6 +154,7 @@ try {
       };
     };
   });
+  let lastBrowserFrame = "";
   for (let [name, base] of Object.entries({
     DuckDuckGo: "https://duckduckgo.com/?q=",
     Brave: "https://search.brave.com/search?q=",
@@ -165,11 +169,26 @@ try {
       let input = p.locator(".search input");
       await input.fill(q);
       await input.press("Enter");
+      await p.waitForFunction(
+        (old) => {
+          const root = document.querySelector("#root")?.shadowRoot || document;
+          const frame = root.querySelector(".browser-frame");
+          const src = frame?.getAttribute("src") || frame?.getAttribute("srcdoc") || "";
+          return src && src !== old;
+        },
+        lastBrowserFrame,
+        { timeout: 15000 },
+      );
       let expected = q.startsWith("example")
           ? "https://" + q
           : base + encodeURIComponent(q),
-        opened = await p.evaluate(() => window.dest);
-      assert.notEqual(opened, expected, "external launch uses the free relay");
+        opened = await p.evaluate(() => {
+          const root = document.querySelector("#root")?.shadowRoot || document;
+          const frame = root.querySelector(".browser-frame");
+          return frame?.getAttribute("src") || frame?.getAttribute("srcdoc") || "";
+        });
+      lastBrowserFrame = opened;
+      assert.notEqual(opened, expected, "embedded home browser uses the free relay");
       let unwrapped = await p.evaluate((value) => {
         try {
           let url = new URL(value);
@@ -207,7 +226,64 @@ try {
                   (c) => c.charCodeAt(0),
                 ),
               );
-            return origin + decodeURIComponent(tail);
+            const tailCut = tail.search(/%3F|%23/i);
+            const tailPath = tailCut === -1 ? tail : tail.slice(0, tailCut);
+            const tailSuffix = tailCut === -1 ? "" : tail.slice(tailCut);
+            const decodedTail = tailPath
+              .split("/")
+              .map((segment) => {
+                if (!segment.startsWith("~") || segment.length < 2) return segment;
+                const token = segment.slice(1);
+                try {
+                  return new TextDecoder().decode(
+                    Uint8Array.from(
+                      atob(
+                        token
+                          .replaceAll("-", "+")
+                          .replaceAll("_", "/")
+                          .padEnd(Math.ceil(token.length / 4) * 4, "="),
+                      ),
+                      (c) => c.charCodeAt(0),
+                    ),
+                  );
+                } catch {
+                  return segment;
+                }
+              })
+              .join("/");
+            let full = origin + decodeURIComponent(decodedTail + tailSuffix);
+            const decodePart = (part) => {
+              if (!/^~[A-Za-z0-9_-]+$/.test(part)) return part;
+              const token = part.slice(1);
+              try {
+                return new TextDecoder().decode(
+                  Uint8Array.from(
+                    atob(
+                      token
+                        .replaceAll("-", "+")
+                        .replaceAll("_", "/")
+                        .padEnd(Math.ceil(token.length / 4) * 4, "="),
+                    ),
+                    (c) => c.charCodeAt(0),
+                  ),
+                );
+              } catch {
+                return part;
+              }
+            };
+            let hashPart = "";
+            const hashAt = full.indexOf("#");
+            if (hashAt !== -1) {
+              hashPart = decodePart(full.slice(hashAt + 1));
+              full = full.slice(0, hashAt);
+            }
+            let queryPart = "";
+            const queryAt = full.indexOf("?");
+            if (queryAt !== -1) {
+              queryPart = decodePart(full.slice(queryAt + 1));
+              full = full.slice(0, queryAt);
+            }
+            return full + (queryPart ? "?" + queryPart : "") + (hashPart ? "#" + hashPart : "");
           }
           if (url.pathname === "/api/proxy")
             return url.searchParams.get("url") || "";

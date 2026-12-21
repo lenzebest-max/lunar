@@ -221,6 +221,83 @@ export async function loadCloudPrefs(auth) {
   return data.prefs && typeof data.prefs === "object" ? data.prefs : null;
 }
 
+const ANON_KEY = "lunar.anon.v1";
+const ANON_WORDS = [
+  "Study",
+  "Notes",
+  "Quiz",
+  "Atlas",
+  "River",
+  "Maple",
+  "Cloud",
+  "Books",
+  "Learn",
+  "Focus",
+  "Campus",
+  "Science",
+];
+
+function randomDigits(count) {
+  const bytes = new Uint32Array(count);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((n) => String(n % 10)).join("");
+}
+
+export function generateAnonymousCredentials() {
+  const bytes = new Uint32Array(2);
+  crypto.getRandomValues(bytes);
+  const word = ANON_WORDS[bytes[0] % ANON_WORDS.length];
+  const name = word + String(bytes[1] % 10000).padStart(4, "0");
+  const password = randomDigits(12);
+  return { name, password };
+}
+
+export function readAnonymousCredentials() {
+  try {
+    const data = JSON.parse(localStorage.getItem(ANON_KEY) || "null");
+    if (data?.name && data?.password) return data;
+  } catch {}
+  return null;
+}
+
+// First visit after the reset gets a fresh anonymous account with a random
+// study-style username and a long numeric password. No personal details.
+export async function ensureAnonymousAccount() {
+  if (readCloudAuth()) return null;
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(ANON_KEY) || "null");
+  } catch {}
+  if (saved?.done) return null;
+  if (!saved?.name || !saved?.password) {
+    saved = { ...generateAnonymousCredentials(), done: false };
+    try {
+      localStorage.setItem(ANON_KEY, JSON.stringify(saved));
+    } catch {}
+  }
+  try {
+    const base = await findCloudBase(true);
+    if (!base) return null;
+    let auth;
+    try {
+      auth = await cloudAuthRequest("create", saved.name, saved.password);
+    } catch (error) {
+      // Rare username collision: generate a new anonymous identity once.
+      if (error?.status === 409) {
+        saved = { ...generateAnonymousCredentials(), done: false };
+        localStorage.setItem(ANON_KEY, JSON.stringify(saved));
+        auth = await cloudAuthRequest("create", saved.name, saved.password);
+      } else throw error;
+    }
+    try {
+      localStorage.setItem(ANON_KEY, JSON.stringify({ ...saved, done: true }));
+    } catch {}
+    return { account: makeCloudAccount(auth), prefs: null, credentials: saved };
+  } catch {
+    return null;
+  }
+}
+
 export async function restoreCloudAccount() {
   const saved = readCloudAuth();
   if (!saved) return null;

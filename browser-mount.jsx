@@ -28,6 +28,7 @@ let mountedMain = null;
 let mountedPanel = null;
 let mountedToggle = null;
 let openRequested = false;
+let pendingBrowseUrl = "";
 
 function updateToggle() {
   if (!mountedMain || !mountedToggle) return;
@@ -36,11 +37,21 @@ function updateToggle() {
   mountedToggle.setAttribute("aria-expanded", String(open));
 }
 
-function openBrowser() {
+function openBrowser(url) {
   openRequested = true;
   if (mountedMain) {
     mountedMain.classList.add("browser-open");
     updateToggle();
+  }
+  if (typeof url === "string" && url) {
+    if (mountedPanel) {
+      setTimeout(
+        () => window.dispatchEvent(new CustomEvent("lunar-browse", { detail: { url } })),
+        0,
+      );
+    } else {
+      pendingBrowseUrl = url;
+    }
   }
 }
 
@@ -52,6 +63,7 @@ function toggleBrowser() {
 
 if (typeof window !== "undefined") {
   window.__lunarOpenBrowser = openBrowser;
+  window.__lunarBrowse = openBrowser;
   window.__lunarCloseBrowser = () => {
     openRequested = false;
     if (mountedMain) {
@@ -102,6 +114,14 @@ function sync() {
   if (openRequested) main.classList.add("browser-open");
   openRequested = false;
   updateToggle();
+  if (pendingBrowseUrl) {
+    const url = pendingBrowseUrl;
+    pendingBrowseUrl = "";
+    setTimeout(
+      () => window.dispatchEvent(new CustomEvent("lunar-browse", { detail: { url } })),
+      30,
+    );
+  }
 }
 
 const observer = new MutationObserver(() => sync());

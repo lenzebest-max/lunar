@@ -34,7 +34,8 @@ export default function BrowserView({ start = "", go: navigate }) {
     [providersOpen, setProvidersOpen] = useState(false),
     [net, setNet] = useState(() => status()),
     frame = useRef(),
-    addressRef = useRef();
+    addressRef = useRef(),
+    goRef = useRef(null);
   let { active: relay, ghost } = net;
   useEffect(() => onNetChange(setNet), []);
 
@@ -75,6 +76,8 @@ export default function BrowserView({ start = "", go: navigate }) {
     }
   }
 
+  goRef.current = go;
+
   function move(step) {
     let index = at + step;
     if (index < 0 || index >= history.length) return;
@@ -106,6 +109,16 @@ export default function BrowserView({ start = "", go: navigate }) {
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [history, at]);
+
+  // Home search / bookmarks ask the embedded browser to open a URL.
+  useEffect(() => {
+    function onBrowse(event) {
+      const url = event?.detail?.url;
+      if (typeof url === "string" && url) goRef.current?.(url);
+    }
+    window.addEventListener("lunar-browse", onBrowse);
+    return () => window.removeEventListener("lunar-browse", onBrowse);
+  }, []);
 
   let active = !!(src || doc),
     direct = !doc && !!src && src === display,

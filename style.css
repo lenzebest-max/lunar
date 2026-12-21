@@ -3475,6 +3475,20 @@ body { min-height:100%; background:#05070b; }
   font-size: clamp(26px, 4vw, 44px);
   letter-spacing: 0.14em;
 }
+.anon-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid #ffffff24;
+  background: #ffffff0b;
+  max-width: 420px;
+  text-align: left;
+}
+.anon-card small { color: #9ba7bb; }
+.anon-card > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.anon-card span { font-size: 12px; color: #9ba7bb; }
+.anon-card b { font-family: ui-monospace, Consolas, monospace; font-size: 14px; color: #fff; letter-spacing: 0.04em; }
 .credits-page p {
   margin: 0;
   font-size: clamp(18px, 2.4vw, 26px);

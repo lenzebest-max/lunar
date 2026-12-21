@@ -202,10 +202,7 @@ export function targetFromRequest(requestUrl) {
           tail = slash === -1 ? "/" : rest.slice(slash);
         try {
           const origin = decodeBase64Url(token).replace(/\/+$/, "");
-          let decodedTail = tail;
-          try {
-            decodedTail = decodeURIComponent(tail);
-          } catch {}
+          const decodedTail = decodeCloakedTail(tail);
           if (/^https?:\/\//i.test(origin))
             raw = origin + (decodedTail.startsWith("/") ? decodedTail : "/" + decodedTail);
         } catch {}
@@ -248,6 +245,66 @@ function encodeBase64Url(text) {
   for (let i = 0; i < bytes.length; i += 8192)
     binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+// Opaque path segments: every upstream directory/file name is base64url
+// encoded with a "~" marker, so URL filters keyed on words like "games",
+// "proxy" or game titles never see them. Relative links and ../ traversal
+// still resolve because the browser only walks the segment list; the relay
+// decodes marked segments back into the real upstream path.
+function encodeCloakedPath(pathname) {
+  return String(pathname || "/")
+    .split("/")
+    .map((segment) => (segment ? "~" + encodeBase64Url(segment) : ""))
+    .join("/");
+}
+
+function decodeCloakedSegment(segment) {
+  if (!segment.startsWith("~") || segment.length < 2) return segment;
+  try {
+    const token = segment.slice(1);
+    const decoded = decodeBase64Url(token);
+    if (decoded && encodeBase64Url(decoded) === token) return decoded;
+  } catch {}
+  return segment;
+}
+
+function decodeCloakedToken(value) {
+  if (!value.startsWith("~") || value.length < 2) return value;
+  try {
+    const token = value.slice(1);
+    const decoded = decodeBase64Url(token);
+    if (decoded && encodeBase64Url(decoded) === token) return decoded;
+  } catch {}
+  return value;
+}
+
+function decodeCloakedTail(tail) {
+  let decoded = tail;
+  try {
+    decoded = decodeURIComponent(tail);
+  } catch {}
+  let hash = "";
+  const hashAt = decoded.indexOf("#");
+  if (hashAt !== -1) {
+    hash = decoded.slice(hashAt + 1);
+    decoded = decoded.slice(0, hashAt);
+  }
+  let query = "";
+  const queryAt = decoded.indexOf("?");
+  if (queryAt !== -1) {
+    query = decoded.slice(queryAt + 1);
+    decoded = decoded.slice(0, queryAt);
+  }
+  const pathPart = decoded
+    .split("/")
+    .map(decodeCloakedSegment)
+    .join("/");
+  return (
+    pathPart +
+    (query ? "?" + decodeCloakedToken(query) : "") +
+    (hash ? "#" + decodeCloakedToken(hash) : "")
+  );
 }
 
 function proxierFor(proxyPath, encoded = false) {
@@ -369,7 +426,8 @@ function relayPathHelper(proxyPath) {
     safeJson(String(proxyPath || "/assets/app.js").replace(/\/$/, "")) +
     ";" +
     "function e64(s){try{return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')}catch(x){return ''}}" +
-    "function out(h){try{var x=new URL(h);var t=x.pathname||'/';if(x.search)t+='%3F'+encodeURIComponent(x.search.slice(1));if(x.hash)t+='%23'+encodeURIComponent(x.hash.slice(1));return '/study/notes/'+e64(x.origin)+t}catch(e){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}}" +
+    "function cp(p){try{return String(p||'/').split('/').map(function(g){return g?'~'+e64(g):''}).join('/')}catch(x){return p||'/'}}" +
+    "function out(h){try{var x=new URL(h);var t=cp(x.pathname||'/');if(x.search)t+='%3F~'+e64(x.search.slice(1));if(x.hash)t+='%23~'+e64(x.hash.slice(1));return '/study/notes/'+e64(x.origin)+t}catch(e){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}}" +
     "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;var C='/study/notes/';var y;try{y=new URL(s,location.href)}catch(e){y=new URL(s,B)}if(y.origin===location.origin&&(y.pathname.indexOf(C)===0||y.pathname.indexOf(P+'/')===0))return s;if(s.indexOf(C)===0||s.indexOf(P+'/')===0)return s;var x=new URL(s,B);if(x.origin===location.origin)x=new URL(y.pathname+y.search+y.hash,B);if(!/^https?:$/.test(x.protocol))return u;return out(x.href)}catch(e){return u}}"
   );
 }
@@ -380,9 +438,9 @@ function relayPathHelper(proxyPath) {
 function cloakedPathFor(href, base) {
   try {
     const u = new URL(href);
-    let tail = u.pathname || "/";
-    if (u.search) tail += "%3F" + encodeURIComponent(u.search.slice(1));
-    if (u.hash) tail += "%23" + encodeURIComponent(u.hash.slice(1));
+    let tail = encodeCloakedPath(u.pathname || "/");
+    if (u.search) tail += "%3F~" + encodeBase64Url(u.search.slice(1));
+    if (u.hash) tail += "%23~" + encodeBase64Url(u.hash.slice(1));
     return "/study/notes/" + encodeBase64Url(u.origin) + tail;
   } catch {
     return base + "/" + String(href).replace(/\?/g, "%3F").replace(/#/g, "%23");

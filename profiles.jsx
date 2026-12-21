@@ -3,8 +3,10 @@ import { useState } from "preact/hooks";
 import {
   cloudAuthRequest,
   findCloudBase,
+  generateAnonymousCredentials,
   loadCloudPrefs,
   makeCloudAccount,
+  readAnonymousCredentials,
   writeCloudAuth,
 } from "./cloud-account.mjs";
 const encode = new TextEncoder();
@@ -123,6 +125,23 @@ export default function Profiles({
             ? "Synced with Study Cloud — customization, theme, bookmarks and chats load on every study domain and device when you sign in."
             : "Saved on this device. Reloading signs you out."}
         </p>
+        {(() => {
+          const anon = readAnonymousCredentials();
+          if (!anon || anon.name !== account.name) return null;
+          return (
+            <div class="anon-card">
+              <small>Anonymous account — keep these to sign in on another device</small>
+              <div>
+                <span>Username</span>
+                <b>{anon.name}</b>
+              </div>
+              <div>
+                <span>Password</span>
+                <b>{anon.password}</b>
+              </div>
+            </div>
+          );
+        })()}
         <div class="row wrap">
           <button
             onClick={async () => {
@@ -220,6 +239,19 @@ export default function Profiles({
       </label>
       <button class="primary" disabled={busy}>
         {busy ? "Please wait…" : create ? "Create profile" : "Sign in"}
+      </button>
+      <button
+        type="button"
+        onClick={(event) => {
+          const form = event.currentTarget.closest("form");
+          const anon = generateAnonymousCredentials();
+          if (form?.username) form.username.value = anon.name;
+          if (form?.password) form.password.value = anon.password;
+          if (!create) mode(true);
+          M("Random anonymous username and 12-digit password filled in. Press Create profile to save it.");
+        }}
+      >
+        Use anonymous random account
       </button>
       <button
         type="button"

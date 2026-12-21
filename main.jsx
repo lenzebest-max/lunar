@@ -62,7 +62,7 @@ import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import "./mobile-content.css";
 import {appearanceDefaults,appearanceLabels,appearanceControls,CodeStudio,Garland,useThemeCSS} from "./appearance";
-import { restoreCloudAccount } from "./cloud-account.mjs";
+import { restoreCloudAccount, ensureAnonymousAccount } from "./cloud-account.mjs";
 import Hospital from "./hospital";
 import {Desk, Frame, useDesk, tools, glyph} from "./desktop";
 import { Moon, Sky } from "./sky";
@@ -773,6 +773,22 @@ function Main() {
       cancelled = true;
     };
   }, []);
+  const anonTried = useRef(false);
+  useEffect(() => {
+    if (studyGate || account || anonTried.current) return;
+    anonTried.current = true;
+    ensureAnonymousAccount()
+      .then((created) => {
+        if (!created) {
+          anonTried.current = false;
+          return;
+        }
+        login(created.account);
+      })
+      .catch(() => {
+        anonTried.current = false;
+      });
+  }, [studyGate, account]);
   useEffect(() => {
     fetch("./config.json")
       .then((r) => r.json())
@@ -1025,7 +1041,13 @@ function Main() {
       class={"search " + p.shape}
       onSubmit={(e) => {
         e.preventDefault();
-        if (q.trim()) launch(target(q.trim(), p), q.trim());
+        if (!q.trim()) return;
+        const next = target(q.trim(), p);
+        if (page === "Home" && typeof window.__lunarBrowse === "function") {
+          window.__lunarBrowse(next);
+        } else {
+          launch(next, q.trim());
+        }
       }}
     >
       <label class="engine" title={p.engine}>
@@ -1282,7 +1304,11 @@ function Main() {
                     title={b.name}
                     {...draggable(p.bookmarks, i, (bookmarks) => update({ bookmarks }))}
                     onContextMenu={(e) => { e.preventDefault(); E({ ...b, i }); }}
-                    onClick={() => launch(b.url, b.name)}
+                    onClick={() => {
+                      if (page === "Home" && typeof window.__lunarBrowse === "function")
+                        window.__lunarBrowse(safe(b.url) || b.url);
+                      else launch(b.url, b.name);
+                    }}
                   >
                     <span>
                       <I n={Object.hasOwn(icons, b.name) ? b.name : "Globe"} size={18} />
