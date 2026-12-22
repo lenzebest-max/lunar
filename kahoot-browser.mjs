@@ -4,28 +4,84 @@ import { API_BASES } from "./game-launch.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function solveChallenge(challenge) {
-  let source = String(challenge);
-  source = source.replace(/(\u0009|\u2003)/gm, "");
-  source = source.replace(/this /gm, "this");
-  source = source.replace(/ *\. */gm, ".");
-  source = source.replace(/ *\( */gm, "(");
-  source = source.replace(/ *\) */gm, ")");
-  source = source.replace("console.", "");
-  source = source.replace("this.angular.isObject(offset)", "true");
-  source = source.replace("this.angular.isString(offset)", "true");
-  source = source.replace("this.angular.isDate(offset)", "true");
-  source = source.replace("this.angular.isArray(offset)", "true");
+export function solveChallenge(challenge) {
+  let source = String(challenge || "").trim();
+  if (!source) throw new Error("Kahoot returned an empty challenge.");
+
+  // Current Kahoot challenges define decode.call(this, 'message') and an
+  // offset arithmetic expression. Parse those directly and derive the key
+  // exactly like the challenge's decode function does.
+  const messageMatch = source.match(
+    /decode\.call\(\s*(?:this|window|globalThis)\s*,\s*(['"])([^'"]+)\1\s*\)/,
+  );
+  const offsetMatch = source.match(/offset\s*=\s*([^;]+);/);
+  if (messageMatch && offsetMatch) {
+    const message = messageMatch[2];
+    const expr = offsetMatch[1].replace(/\s+/g, "");
+    if (/^[0-9+*()\-]+$/.test(expr)) {
+      try {
+        const offset = Function('"use strict";return (' + expr + ");")();
+        if (Number.isFinite(offset)) {
+          let key = "";
+          for (let position = 0; position < message.length; position++) {
+            key += String.fromCharCode(
+              ((message.charCodeAt(position) * position + offset) % 77) + 48,
+            );
+          }
+          if (key) return key;
+        }
+      } catch {}
+    }
+  }
+
+  // Fallback for older challenge shapes that return a function/string when
+  // evaluated. Keep the helper prelude so angular/log checks are harmless.
+  let cleaned = source
+    .replace(/(\u0009|\u2003)/gm, "")
+    .replace(/console\./g, "")
+    .replace(/this\.angular\.is(?:Object|String|Date|Array)\(offset\)/g, "true");
   const prelude =
-    "var _ = { replace: function () { var a = arguments; return a[0].replace(a[1], a[2]); } }; var log = function () {}; return ";
-  const fn = Function(prelude + source)();
-  const result = fn().toString();
-  if (!result) throw new Error("Challenge solver returned an empty token");
-  return result;
+    "var _ = { replace: function (s, re, fn) { return String(s).replace(re, fn); } };" +
+    "var log = function () {};" +
+    "var angular = { isObject: function(){return true;}, isString: function(){return true;}, isDate: function(){return true;}, isArray: function(){return true;} };";
+  try {
+    let result = Function(prelude + "\n" + cleaned)();
+    if (typeof result === "function") {
+      result = result.call({
+        angular: {
+          isObject: () => true,
+          isString: () => true,
+          isDate: () => true,
+          isArray: () => true,
+        },
+      });
+    }
+    if (typeof result === "string" && result) return result;
+    if (result && typeof result.toString === "function") {
+      const text = result.toString();
+      if (text && text !== "[object Object]") return text;
+    }
+  } catch {}
+  if (messageMatch) {
+    const message = messageMatch[2];
+    try {
+      const decoded = Function(
+        prelude +
+          "\n" +
+          cleaned +
+          "\nreturn typeof decode === 'function' ? decode.call({angular: angular}, " +
+          JSON.stringify(message) +
+          ") : '';",
+      )();
+      if (typeof decoded === "string" && decoded) return decoded;
+    } catch {}
+  }
+  throw new Error("Could not solve the Kahoot session challenge.");
 }
 
-function concatTokens(headerToken, challengeToken) {
-  const decoded = atob(headerToken);
+export function concatTokens(headerToken, challengeToken) {
+  const bytes = Uint8Array.from(atob(headerToken), (c) => c.charCodeAt(0));
+  const decoded = new TextDecoder().decode(bytes);
   let token = "";
   for (let i = 0; i < decoded.length; i++) {
     token += String.fromCharCode(
@@ -69,11 +125,18 @@ export class BrowserKahootBot {
     this.messageId = 0;
     this.joined = false;
     this.loginSent = false;
+    this.connectedOnce = false;
+    this.readySent = false;
+    this.lastAck = 0;
+    this.lastBlockIndex = 0;
+    this.questions = new Map();
     this.closed = false;
     this.stopped = false;
     this.questionIndex = 0;
     this.answeredFor = -1;
     this.timers = new Set();
+    this.failPending = null;
+    this.joinPending = null;
   }
 
   emit(message, kind = "info") {
@@ -121,21 +184,27 @@ export class BrowserKahootBot {
       const fail = (error) => {
         if (settled) return;
         settled = true;
+        this.failPending = null;
+        this.joinPending = null;
         reject(error instanceof Error ? error : new Error(String(error)));
       };
       const onJoin = () => {
         if (!settled) {
           settled = true;
+          this.failPending = null;
+          this.joinPending = null;
           resolve();
         }
       };
+      this.failPending = fail;
+      this.joinPending = onJoin;
       ws.addEventListener("open", () => {
         if (this.stopped) return ws.close();
         this.send({
           version: "1.0",
           minimumVersion: "1.0",
           channel: "/meta/handshake",
-          supportedConnectionTypes: ["websocket", "long-polling"],
+          supportedConnectionTypes: ["websocket", "long-polling", "callback-polling"],
           advice: { interval: 0, timeout: 60000 },
           ext: { ack: true, timesync: { l: 0, o: 0, tc: Date.now() } },
         });
@@ -167,16 +236,40 @@ export class BrowserKahootBot {
     });
   }
 
+  sendLogin() {
+    if (this.loginSent || this.joined || this.stopped) return;
+    this.loginSent = true;
+    this.send({
+      channel: "/service/controller",
+      clientId: this.clientId,
+      data: {
+        gameid: this.pin,
+        host: "kahoot.it",
+        name: this.name,
+        type: "login",
+        content: "{}",
+      },
+      ext: {},
+    });
+  }
+
   handle(message, onJoin) {
     const channel = message.channel;
     if (channel === "/meta/handshake") {
-      if (!message.clientId) throw new Error("Handshake rejected.");
+      if (message.successful === false || !message.clientId) {
+        const error = new Error(
+          "Handshake rejected" + (message.error ? ": " + message.error : "."),
+        );
+        this.failPending?.(error);
+        throw error;
+      }
       this.clientId = message.clientId;
       const ts = message.ext?.timesync || { tc: Date.now(), ts: Date.now(), p: 0 };
       const l = Math.round((Date.now() - ts.tc - (ts.p || 0)) / 2);
       const o = (ts.ts || ts.tc) - ts.tc - l;
       this.send({
         channel: "/meta/connect",
+        connectionType: "websocket",
         clientId: this.clientId,
         advice: { timeout: 0 },
         ext: { ack: 0, timesync: { l, o, tc: Date.now() } },
@@ -185,51 +278,64 @@ export class BrowserKahootBot {
     }
 
     if (channel === "/meta/connect") {
-      if (message.ext) {
-        this.send({
-          channel: "/meta/connect",
-          clientId: this.clientId,
-          ext: { ack: message.ext.ack ?? 0, timesync: { l: 0, o: 0, tc: Date.now() } },
-        });
-      }
-      if (!this.joined && !this.loginSent && message.advice?.reconnect === "retry") {
-        this.loginSent = true;
-        this.send({
-          channel: "/service/controller",
-          clientId: this.clientId,
-          data: {
-            gameid: this.pin,
-            host: "kahoot.it",
-            name: this.name,
-            type: "login",
-            content: JSON.stringify({
-              device: { userAgent: navigator.userAgent, screen: { width: 1920, height: 1080 } },
-            }),
-          },
-          ext: {},
-        });
+      const nextAck = (message.ext?.ack ?? this.lastAck ?? 0) + 1;
+      this.lastAck = nextAck;
+      this.send({
+        channel: "/meta/connect",
+        connectionType: "websocket",
+        clientId: this.clientId,
+        ext: { ack: nextAck, timesync: { l: 0, o: 0, tc: Date.now() } },
+      });
+      if (!this.connectedOnce) {
+        this.connectedOnce = true;
+        // Kahoot asks clients to wait briefly between handshake and join.
+        this.later(() => this.sendLogin(), 450);
       }
       return;
     }
 
     if (channel === "/service/controller" && message.data) {
       const data = message.data;
-      if (data.type === "loginResponse") {
-        if (data.error) {
-          this.emit("Join failed: " + (data.description || data.error), "error");
-          this.ws?.close();
-          return;
-        }
+      if (data.error) {
+        const error = new Error(data.description || data.error || "Join rejected.");
+        this.emit("Join failed: " + error.message, "error");
+        this.failPending?.(error);
+        this.ws?.close();
+        return;
+      }
+      if (data.cid && !this.joined) {
         this.playerCid = data.cid;
         this.joined = true;
         this.emit("Joined the lobby.", "joined");
-        onJoin();
+        if (!this.readySent) {
+          this.readySent = true;
+          this.send({
+            channel: "/service/controller",
+            clientId: this.clientId,
+            data: {
+              gameid: this.pin,
+              type: "message",
+              host: "kahoot.it",
+              id: 16,
+              content: JSON.stringify({ usingNamerator: false }),
+            },
+            ext: {},
+          });
+        }
+        (onJoin || this.joinPending)?.();
+        return;
+      }
+      if (data.type === "loginResponse" && !data.cid) {
+        const error = new Error("Kahoot did not return a player id.");
+        this.emit("Join failed: " + error.message, "error");
+        this.failPending?.(error);
+        this.ws?.close();
       }
       return;
     }
 
-    if (channel === "/service/status" && message.data?.status === "LOCKED") {
-      this.emit("Lobby is locked.", "warn");
+    if (channel === "/service/status" && message.data) {
+      if (message.data.status === "LOCKED") this.emit("Lobby is locked.", "warn");
       return;
     }
 
@@ -239,9 +345,30 @@ export class BrowserKahootBot {
     try {
       payload = message.data.content ? JSON.parse(message.data.content) : {};
     } catch {}
-    if (id === 2) this.onQuestionStart(payload);
-    else if (id === 9) {
+    if (payload.type === "leaderboard" || payload.type === "gameOver") {
+      if (payload.type === "gameOver") this.emit("Quiz ended.", "info");
+      return;
+    }
+    if (id === 1) {
+      const index = Number(payload.gameBlockIndex ?? payload.questionIndex ?? this.lastBlockIndex);
+      if (Number.isFinite(index)) {
+        this.lastBlockIndex = index;
+        this.questions.set(index, payload);
+      }
+      return;
+    }
+    if (id === 2) {
+      const index = Number(payload.gameBlockIndex ?? payload.questionIndex ?? this.lastBlockIndex);
+      const questionIndex = Number.isFinite(index) ? index : this.questionIndex;
+      this.lastBlockIndex = questionIndex;
+      const saved = this.questions.get(questionIndex) || {};
+      this.onQuestionStart({ ...saved, ...payload }, questionIndex);
+      return;
+    }
+    if (id === 9) {
       this.questionIndex = 0;
+      this.lastBlockIndex = 0;
+      this.questions.clear();
       this.emit("Quiz started.", "info");
     } else if (id === 10) {
       this.emit("Removed from game (kicked or quiz ended).", "warn");
@@ -251,14 +378,24 @@ export class BrowserKahootBot {
     }
   }
 
-  onQuestionStart(payload) {
-    const questionIndex = Number.isFinite(payload.questionIndex) ? payload.questionIndex : this.questionIndex;
+  onQuestionStart(payload, index) {
+    const questionIndex = Number.isFinite(Number(index))
+      ? Number(index)
+      : Number.isFinite(payload.questionIndex)
+        ? payload.questionIndex
+        : this.questionIndex;
     this.questionIndex = questionIndex + 1;
+    const type = payload.type || payload.gameBlockType || "quiz";
+    if (["content", "leaderboard", "gameOver", "startQuiz"].includes(type)) return;
     if (this.answeredFor === questionIndex) return;
     this.answeredFor = questionIndex;
-    const type = payload.gameBlockType || "quiz";
     const counts = payload.quizQuestionAnswers || [];
-    const choices = Number(counts[questionIndex] ?? 4) || 4;
+    const choices =
+      Number(
+        payload.numberOfChoices ??
+          counts[questionIndex] ??
+          (Array.isArray(payload.choices) ? payload.choices.length : NaN),
+      ) || 4;
     const wait = this.delay + Math.floor(Math.random() * (this.jitter + 1));
     this.later(() => {
       let choice;
@@ -266,18 +403,36 @@ export class BrowserKahootBot {
       else if (this.answerMode === "random") choice = Math.floor(Math.random() * choices);
       else if (this.answerMode === "cycle") choice = questionIndex % choices;
       else choice = Math.max(0, Math.min(choices - 1, Number.parseInt(this.answerMode, 10) || 0));
-      this.answer(questionIndex, type, choice);
+      this.answer(questionIndex, type, choice, payload);
     }, wait);
   }
 
-  answer(questionIndex, type, choice) {
+  answer(questionIndex, type, choice, payload = {}) {
     const content = { questionIndex, meta: { lag: 30 }, type };
-    if (type === "multiple_select_quiz" || type === "multiple_select_poll") content.choice = [choice];
-    else if (type === "jumble") content.choice = [0, 1, 2, 3];
-    else if (type === "word_cloud" || type === "open_ended") {
-      content.choice = ["LUNAR", "study", "quiz", "yes"][questionIndex % 4];
-      content.text = content.choice;
-    } else content.choice = Number(choice);
+    let shown = choice;
+    if (type === "multiple_select_quiz" || type === "multiple_select_poll") {
+      content.choice = [choice];
+      shown = content.choice;
+    } else if (type === "jumble") {
+      const total = Math.max(2, Math.min(8, Number(payload.numberOfChoices) || 4));
+      content.choice = Array.from({ length: total }, (_, i) => i);
+      shown = content.choice;
+    } else if (type === "slider") {
+      const min = Number(payload.minRange ?? 0),
+        max = Number(payload.maxRange ?? 100),
+        step = Math.max(1, Number(payload.step) || 1);
+      const mid = Math.round((min + max) / 2 / step) * step;
+      content.choice = Math.max(min, Math.min(max, mid));
+      shown = content.choice;
+    } else if (type === "word_cloud" || type === "open_ended") {
+      const text = ["study notes", "review", "quiz", "yes"][questionIndex % 4];
+      content.text = text;
+      if (type === "word_cloud") content.choice = text;
+      shown = text;
+    } else {
+      content.choice = Number(choice);
+      shown = content.choice;
+    }
     this.send({
       channel: "/service/controller",
       clientId: this.clientId,
@@ -290,7 +445,7 @@ export class BrowserKahootBot {
       },
       ext: {},
     });
-    this.emit(`Answered Q${questionIndex + 1} (${JSON.stringify(content.choice)}).`, "answer");
+    this.emit(`Answered Q${questionIndex + 1} (${JSON.stringify(shown)}).`, "answer");
   }
 
   leave() {

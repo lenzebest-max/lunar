@@ -287,8 +287,10 @@ async function handleKahootSession(request) {
         "User-Agent": CHROME_UA,
         Origin: "https://kahoot.it",
         Referer: "https://kahoot.it/",
-        Accept: "*/*",
+        Accept: "application/json, text/plain, */*",
         "Accept-Language": "en-US,en;q=0.8",
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
       },
       cf: { cacheTtl: 0, cacheEverything: false },
     });
@@ -320,27 +322,69 @@ async function handleKahootSocket(request) {
   const upgrade = request.headers.get("Upgrade");
   if (!upgrade || upgrade.toLowerCase() !== "websocket")
     return json({ error: "Expected a WebSocket upgrade." }, 426);
-  const headers = new Headers();
-  for (const name of [
-    "upgrade",
-    "connection",
-    "sec-websocket-key",
-    "sec-websocket-version",
-    "sec-websocket-extensions",
-    "sec-websocket-protocol",
-  ]) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  headers.set("Origin", "https://kahoot.it");
-  headers.set("Referer", "https://kahoot.it/");
-  headers.set("User-Agent", CHROME_UA);
+  if (typeof WebSocketPair === "undefined")
+    return json({ error: "WebSocket proxying is unavailable in this runtime." }, 503);
   try {
-    return await fetch(`https://kahoot.it/cometd/${pin}/${token}`, {
-      method: "GET",
-      headers,
+    // The token is a URL path segment; special characters (+ / =) must be
+    // percent-encoded or Kahoot rejects the socket route.
+    const upstreamUrl = `https://kahoot.it/cometd/${encodeURIComponent(pin)}/${encodeURIComponent(token)}`;
+    const upstreamResponse = await fetch(upstreamUrl, {
+      headers: {
+        Upgrade: "websocket",
+        Origin: "https://kahoot.it",
+        Referer: "https://kahoot.it/",
+        "User-Agent": CHROME_UA,
+        "Accept-Language": "en-US,en;q=0.8",
+      },
       redirect: "manual",
+      cf: { cacheTtl: 0, cacheEverything: false },
     });
+    const upstream = upstreamResponse.webSocket;
+    if (upstreamResponse.status !== 101 || !upstream) {
+      return json(
+        { error: "Kahoot rejected the socket handshake (" + upstreamResponse.status + ")." },
+        502,
+      );
+    }
+    upstream.accept();
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    server.accept();
+    let closed = false;
+    const closeBoth = (code = 1000, reason = "") => {
+      if (closed) return;
+      closed = true;
+      try {
+        server.close(code, reason);
+      } catch {}
+      try {
+        upstream.close(code, reason);
+      } catch {}
+    };
+    upstream.addEventListener("message", (event) => {
+      try {
+        server.send(event.data);
+      } catch {
+        closeBoth(1011, "Client send failed");
+      }
+    });
+    upstream.addEventListener("close", (event) =>
+      closeBoth(event.code || 1000, event.reason || ""),
+    );
+    upstream.addEventListener("error", () => closeBoth(1011, "Kahoot socket error"));
+    server.addEventListener("message", (event) => {
+      try {
+        upstream.send(event.data);
+      } catch {
+        closeBoth(1011, "Kahoot send failed");
+      }
+    });
+    server.addEventListener("close", (event) =>
+      closeBoth(event.code || 1000, event.reason || ""),
+    );
+    server.addEventListener("error", () => closeBoth(1011, "Client socket error"));
+    return new Response(null, { status: 101, webSocket: client });
   } catch (error) {
     return json({ error: "Kahoot socket failed: " + String(error?.message || error) }, 502);
   }
