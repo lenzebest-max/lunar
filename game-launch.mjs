@@ -434,3 +434,45 @@ export async function launchGameDirect(game, entry, options = {}) {
   return { url: chosen, target, mode, inline: !!html };
 }
 
+
+// Opens the already-resolved + pre-cached activity in an about:blank shell.
+// No network lookup or probe happens here, so the user can switch Wi-Fi off
+// immediately after tapping the button and the service worker serves the
+// cached game document/assets from Cache Storage.
+export function launchPreparedGame(game, prepared) {
+  const url = String(prepared?.url || "");
+  if (!url) return null;
+  // Preferred: navigate the new tab straight to the SW-cached shell page, so
+  // offline loading works even with Wi-Fi switched off before the tab opens.
+  if (prepared?.shellUrl) {
+    let tab = null;
+    try {
+      tab = window.open(prepared.shellUrl, "_blank");
+    } catch {}
+    if (tab) {
+      try {
+        tab.opener = null;
+      } catch {}
+      return { url, shellUrl: prepared.shellUrl, mode: "shell" };
+    }
+  }
+  let tab = null;
+  try {
+    tab = window.open("about:blank", "_blank");
+  } catch {}
+  if (tab && tab.document) {
+    try {
+      mountBlankGameTab(tab, game, url, "");
+      return { url, mode: "blank" };
+    } catch {
+      try {
+        tab.location.replace(url);
+        return { url, mode: "tab" };
+      } catch {}
+    }
+  }
+  try {
+    window.location.href = url;
+  } catch {}
+  return { url, mode: "current" };
+}

@@ -321,17 +321,28 @@ try {
   await p.locator(".game .poster.art img.game-icon").first().waitFor();
   await click("Basket Random");
   await p.getByRole("button", { name: /Favorite$/ }).click();
+  await p.locator(".offline-gate").waitFor();
+  assert.equal(
+    await p.locator(".embedded-game iframe").count(),
+    0,
+    "external games do not auto-open embedded",
+  );
+  await p.waitForFunction(
+    () => {
+      const root = window.__lunarShadow || document.querySelector("#root")?.shadowRoot || document;
+      const button = root.querySelector(".offline-gate-btn");
+      return button && !button.disabled;
+    },
+    null,
+    { timeout: 30000 },
+  );
   const firstPopupPromise = p.context().waitForEvent("page");
   await p.getByRole("button", { name: /Open activity tab/ }).click();
   const firstPopup = await firstPopupPromise;
   await firstPopup.waitForFunction(
     () => {
       const frame = document.querySelector("iframe");
-      return (
-        frame &&
-        (/geography-notes\.top/.test(frame.src || "") ||
-          (frame.srcdoc && frame.srcdoc.length > 20))
-      );
+      return !!(frame && frame.getAttribute("src"));
     },
     null,
     { timeout: 25000 },
@@ -343,15 +354,18 @@ try {
   await nav("Favorites");
   await p.getByText("Basket Random").filter({ visible: true }).first().waitFor();
   await p.getByText("Basket Random").filter({ visible: true }).first().click();
-  await p.getByRole("button", { name: /Games$/ }).first().click();
-  await nav("Games");
+  await p.waitForFunction(
+    () => {
+      const root = window.__lunarShadow || document.querySelector("#root")?.shadowRoot || document;
+      const button = root.querySelector(".offline-gate-btn");
+      return button && !button.disabled;
+    },
+    null,
+    { timeout: 30000 },
+  );
   const tabsBeforeGame = p.context().pages().length;
   const secondPopupPromise = p.context().waitForEvent("page");
-  await p
-    .getByRole("button", { name: /Open in new tab/ })
-    .filter({ visible: true })
-    .first()
-    .click();
+  await p.getByRole("button", { name: /Open activity tab/ }).click();
   const secondPopup = await secondPopupPromise;
   await secondPopup.waitForFunction(
     () => {
@@ -366,6 +380,8 @@ try {
   assert(!/allow-same-origin/.test(secondSandbox || ""), "game frame is opaque-origin sandboxed");
   await secondPopup.close();
   assert.equal(p.context().pages().length, tabsBeforeGame);
+  await p.getByRole("button", { name: /Games$/ }).first().click();
+  await nav("Games");
   await nav("Apps");
   await click("Notes");
   await p.locator("textarea:visible").fill("hello");

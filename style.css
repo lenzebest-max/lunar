@@ -3981,3 +3981,20 @@ body { min-height:100%; background:#05070b; }
   .focus-shield-nav { display: none; }
   .focus-shield-video-col h1 { font-size: 21px; }
 }
+
+/* ===== Offline activity gate (turn Wi-Fi off immediately) ===== */
+.offline-gate { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 4px 0 14px; padding: 15px 16px; border-radius: 14px; border: 1px solid rgba(255, 196, 92, .45); background: linear-gradient(135deg, rgba(90, 55, 10, .55), rgba(45, 28, 12, .55)); }
+.offline-gate.ready { border-color: rgba(92, 230, 150, .55); background: linear-gradient(135deg, rgba(16, 72, 45, .55), rgba(12, 40, 30, .55)); }
+.offline-gate.error { border-color: rgba(255, 110, 110, .55); background: linear-gradient(135deg, rgba(84, 24, 24, .55), rgba(45, 16, 16, .55)); }
+.offline-gate-icon { flex: 0 0 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-size: 22px; background: rgba(0, 0, 0, .28); }
+.offline-gate-text { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 5px; }
+.offline-gate-text b { font-size: 15px; letter-spacing: -.1px; color: #fff4dd; }
+.offline-gate.ready .offline-gate-text b { color: #d9ffe9; }
+.offline-gate-text p { margin: 0; font-size: 13px; line-height: 1.5; color: #e2d6c2; }
+.offline-gate-status { font-size: 12px; line-height: 1.45; color: #c9d6e6; }
+.offline-gate.ready .offline-gate-status { color: #b7f5cf; }
+.offline-gate-progress { height: 5px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, .12); margin-top: 3px; }
+.offline-gate-progress i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #f6b24a, #ffd479); transition: width .25s ease; }
+.offline-gate.ready .offline-gate-progress i { background: linear-gradient(90deg, #41d68b, #8cf0b8); }
+.offline-gate-btn { padding: 11px 18px; border-radius: 11px; font-weight: 700; white-space: nowrap; }
+.offline-gate-btn:disabled { opacity: .55; cursor: wait; }

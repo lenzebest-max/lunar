@@ -39,7 +39,8 @@ import {
 import { h, Fragment } from "preact";
 import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import { full } from "./main";
-import { launchGameDirect, resolveWorkingGameHtml, resolveWorkingGameUrl } from "./game-launch";
+import { launchGameDirect, launchPreparedGame, resolveWorkingGameHtml, resolveWorkingGameUrl } from "./game-launch";
+import { prewarmGame } from "./offline-games.mjs";
 
 const additions = [
   ["hextris", "Hextris", "Puzzle", "https://hextris.io/"],
@@ -107,7 +108,10 @@ export default function Games({ page, p, update, hidden }) {
     [embedHtml, setEmbedHtml] = useState(""),
     [embedLoading, setEmbedLoading] = useState(false),
     [embedFallbacks, setEmbedFallbacks] = useState([]),
+    [prepared, setPrepared] = useState(null),
+    [prep, setPrep] = useState({ status: "idle", done: 0, total: 0, cached: 0 }),
     autoEmbed = useRef(""),
+    prepareId = useRef(0),
     relayTries = useRef(0),
     box = useRef();
   useEffect(() => {
@@ -279,16 +283,66 @@ export default function Games({ page, p, update, hidden }) {
     }
   }
 
+  // Resolve the fastest clean lesson URL and pre-cache the whole game
+  // (HTML, scripts, WASM, data, media, images) into Cache Storage so the new
+  // activity tab opens instantly and keeps working with Wi-Fi switched off.
+  async function prepareGame(game, entry) {
+    if (!game?.url) return;
+    const myId = ++prepareId.current;
+    setPrepared(null);
+    setLaunchMsg("");
+    setPrep({ status: "resolving", done: 0, total: 0, cached: 0 });
+    try {
+      let result;
+      try {
+        result = await resolveWorkingGameHtml(game, entry);
+      } catch {
+        const fallback = await resolveWorkingGameUrl(game, entry);
+        result = {
+          html: "",
+          url: fallback.url,
+          fallbacks: fallback.fallbacks || [fallback.url],
+          target: fallback.target,
+        };
+      }
+      if (myId !== prepareId.current) return;
+      setPrepared(result);
+      setPrep({ status: "caching", done: 0, total: 1, cached: 0 });
+      const cached = await prewarmGame(result.url, (progress) => {
+        if (myId === prepareId.current) {
+          setPrep({
+            status: "caching",
+            done: progress.done || 0,
+            total: progress.total || 1,
+            cached: progress.cached || 0,
+          });
+        }
+      });
+      if (myId !== prepareId.current) return;
+      if (cached.shellUrl) {
+        setPrepared((old) => (old ? { ...old, shellUrl: cached.shellUrl } : old));
+      }
+      setPrep({
+        status: "ready",
+        done: cached.total || 1,
+        total: cached.total || 1,
+        cached: cached.cached || 0,
+      });
+    } catch (error) {
+      if (myId === prepareId.current) {
+        setPrep({ status: "error", error: String(error?.message || error), done: 0, total: 0, cached: 0 });
+      }
+    }
+  }
+
   const g = list.find((x) => x.id === id);
-  // Auto-start the embedded player as soon as a game is opened — no extra
-  // click needed. Wait for direct-games.json so Poki builds resolve to the
-  // real game instead of the store page.
+  // Never auto-open/auto-embed external games. Instead prepare the offline
+  // cache and show the warning gate with the "Open activity tab" button.
   useEffect(() => {
     if (!g || !g.url || direct === null) return;
     if (autoEmbed.current === g.id) return;
     autoEmbed.current = g.id;
-    stat({ count: ((p.stats || {})[g.id]?.count || 0) + 1, time: Date.now() });
-    startEmbedded(g, direct[g.id]);
+    prepareGame(g, direct[g.id]);
   }, [g?.id, direct]);
 
   const term = q.trim().toLowerCase();
@@ -392,60 +446,78 @@ export default function Games({ page, p, update, hidden }) {
         </h3>
         {!play && g.desc && <p>Play this game.</p>}
         <div ref={box} class="lunar-player">
-          <div class="row wrap">
-            <button
-              class="primary"
-              onClick={() => {
-                stat({ count: (s.count || 0) + 1, time: Date.now() });
-                if (!g.url) {
-                  P(play + 1);
-                  return;
-                }
-                startEmbedded(g, directInfo);
-              }}
-            >
-              {g.url ? "Reload" : play ? "Restart" : "Open"}
-            </button>
-            <button
-              class="primary"
-              onClick={async () => {
-                stat({ count: (s.count || 0) + 1, time: Date.now() });
-                if (!g.url) {
-                  P(play + 1);
-                  return;
-                }
-                setLaunchMsg("Opening game…");
-                try {
-                  const result = await launchGameDirect(g, directInfo, { mode: "blank" });
-                  setLaunchMsg(
-                    "Game opened.",
-                  );
-                } catch (error) {
-                  setLaunchMsg("Could not launch " + g.name + ": " + (error?.message || error));
-                }
-              }}
-            >
-              Open activity tab
-            </button>
-            {g.url && (
+          {g.url && (
+            <div class={"offline-gate" + (prep.status === "ready" ? " ready" : "") + (prep.status === "error" ? " error" : "")}>
+              <div class="offline-gate-icon" aria-hidden="true">⚠️</div>
+              <div class="offline-gate-text">
+                <b>Turn Wi-Fi off immediately after opening</b>
+                <p>
+                  Press <strong>Open activity tab</strong>, then switch Wi-Fi off straight away. The game is being
+                  pre-loaded onto this device, so it keeps running offline and Deledao can't reach it.
+                </p>
+                <div class="offline-gate-status" role="status" aria-live="polite">
+                  {prep.status === "resolving" && "Finding the fastest working source..."}
+                  {prep.status === "caching" &&
+                    "Caching activity for offline play... " +
+                      (prep.total ? Math.min(100, Math.round((prep.done / prep.total) * 100)) : 0) +
+                      "% (" + prep.done + "/" + prep.total + " files)"}
+                  {prep.status === "ready" &&
+                    "Ready offline — " + prep.cached + " files cached. Press Open activity tab, then turn Wi-Fi off immediately."}
+                  {prep.status === "error" && "Preparation failed: " + (prep.error || "unknown error") + ". Tap Retry."}
+                  {prep.status === "idle" && "Preparing activity..."}
+                </div>
+                <div class="offline-gate-progress" aria-hidden="true">
+                  <i
+                    style={{
+                      width:
+                        prep.status === "ready"
+                          ? "100%"
+                          : prep.status === "caching" && prep.total
+                            ? Math.max(6, Math.min(100, Math.round((prep.done / prep.total) * 100))) + "%"
+                            : "6%",
+                    }}
+                  />
+                </div>
+              </div>
               <button
-                onClick={async () => {
+                type="button"
+                class="primary offline-gate-btn"
+                disabled={prep.status !== "ready" && prep.status !== "error"}
+                onClick={() => {
+                  if (prep.status === "error") {
+                    prepareGame(g, directInfo);
+                    return;
+                  }
+                  if (!prepared || prep.status !== "ready") return;
                   stat({ count: (s.count || 0) + 1, time: Date.now() });
-                  setLaunchMsg("Opening game in a new tab…");
+                  setLaunchMsg("Activity tab opened — turn Wi-Fi off NOW.");
                   try {
-                    const result = await launchGameDirect(g, directInfo, { mode: "tab" });
-                    setLaunchMsg(
-                      "Game opened.",
-                    );
+                    launchPreparedGame(g, prepared);
                   } catch (error) {
-                    setLaunchMsg("Could not launch " + g.name + ": " + (error?.message || error));
+                    setLaunchMsg("Could not open activity tab: " + (error?.message || error));
                   }
                 }}
               >
-                Open in new tab ↗
+                {prep.status === "ready"
+                  ? "Open activity tab"
+                  : prep.status === "error"
+                    ? "Retry"
+                    : "Preparing..."}
+              </button>
+            </div>
+          )}
+          <div class="row wrap">
+            {!g.url && (
+              <button
+                class="primary"
+                onClick={() => {
+                  stat({ count: (s.count || 0) + 1, time: Date.now() });
+                  P(play + 1);
+                }}
+              >
+                {play ? "Restart" : "Open"}
               </button>
             )}
-
             <button
               onClick={() =>
                 update({
@@ -493,8 +565,8 @@ export default function Games({ page, p, update, hidden }) {
             </button>
           </div>
           {qr?.id === id && <img alt="QR code" src={qr.image} />}
-          {(g.url ? embedUrl || embedHtml : !!play) && (
-            <div class="embedded-game" key={g.url ? embedUrl + ":" + embedHtml.length : play}>
+          {!g.url && !!play && (
+            <div class="embedded-game" key={play}>
               <div class="embedded-game-bar">
                 <span class="badge">Game</span>
                 <button

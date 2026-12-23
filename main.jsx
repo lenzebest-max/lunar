@@ -1,5 +1,11 @@
 import {Dashboard,Markets,Entertainment,Cast} from "./lunar-hub";
 import FocusShield from "./focus-shield";
+import { registerGameWorker } from "./offline-games.mjs";
+
+// Registers the offline game cache service worker once per page load.
+try {
+  registerGameWorker();
+} catch {}
 import {Mirror,Links,Requests} from "./workspace-tools";
 import { h, render, Fragment, Component } from "preact";
 import { useState, useEffect, useRef, useLayoutEffect } from "preact/hooks";
