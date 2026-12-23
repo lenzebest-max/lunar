@@ -1,7 +1,20 @@
 ﻿import { h } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
+function calendarSeason(date = new Date()) {
+  const m = date.getMonth();
+  if (m === 11) return "Christmas";
+  if (m === 9) return "Halloween";
+  if (m >= 5 && m <= 7) return "Summer";
+  if (m === 0 && date.getDate() < 6) return "New Year";
+  return "Off";
+}
+
 export function Moon({ season }) {
+  // The logo follows the real calendar season by default (so December shows
+  // the Santa hat automatically) and still allows an explicit theme override.
+  const activeSeason =
+    season && season !== "Off" && season !== "Auto" ? season : calendarSeason();
   return (
     <svg class="moon" viewBox="0 0 120 120" aria-label="Lunar moon">
       <path
@@ -12,14 +25,30 @@ export function Moon({ season }) {
         fill="white"
         d="M88 34Q89 46 99 47Q89 48 88 60Q87 48 77 47Q87 46 88 34M67 55Q68 61 73 62Q68 63 67 69Q66 63 61 62Q66 61 67 55M105 23l1.6 5 4.4 1-4.4 1-1.6 5-1-5-5-1 5-1Z"
       />
-      <g transform="rotate(-24 42 28)">
-        <path fill="#e22b36" d="M16 27Q24 -10 51 7Q63 15 68 28L55 18L57 29Z" />
-        <path fill="#ad1120" d="M48 13L56 19L58 28H50Z" />
-        <g fill="white" stroke="#ddd">
-          <rect x="12" y="24" width="50" height="11" rx="5" />
-          <circle cx="68" cy="28" r="6" />
+      {activeSeason === "Christmas" && (
+        <g transform="rotate(-24 42 28)">
+          <path fill="#e22b36" d="M16 27Q24 -10 51 7Q63 15 68 28L55 18L57 29Z" />
+          <path fill="#ad1120" d="M48 13L56 19L58 28H50Z" />
+          <g fill="white" stroke="#ddd">
+            <rect x="12" y="24" width="50" height="11" rx="5" />
+            <circle cx="68" cy="28" r="6" />
+          </g>
         </g>
-      </g>
+      )}
+      {activeSeason === "Winter" && (
+        <g fill="#cfe9ff">
+          <circle cx="52" cy="26" r="3" />
+          <circle cx="64" cy="36" r="2.2" />
+          <circle cx="44" cy="45" r="2" />
+          <path d="M76 52l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill="#bfe4ff" />
+        </g>
+      )}
+      {activeSeason === "Halloween" && (
+        <path fill="#333" stroke="white" d="M6 41L20 28L22 1L49 19L66 18Z" />
+      )}
+      {activeSeason === "Summer" && (
+        <path stroke="white" fill="#111" d="M11 52H69Q69 78 44 58H38Q14 78 11 52" />
+      )}
     </svg>
   );
 }
