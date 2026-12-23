@@ -637,44 +637,43 @@ function Customize({ p, update }) {
     </div>
   );
 }
+// Never reload the whole site for a failed chunk. Keep the unlocked page in
+// place; error boundaries simply retry rendering in the background.
 function autoReloadSoon() {
-  try {
-    const last = Number(sessionStorage.getItem("lunar.autoReloadAt") || 0);
-    if (Date.now() - last < 1800) return false;
-    sessionStorage.setItem("lunar.autoReloadAt", String(Date.now()));
-  } catch {}
-  setTimeout(() => {
-    try {
-      location.reload();
-    } catch {}
-  }, 80);
-  return true;
+  return false;
 }
 if (typeof window !== "undefined") {
   window.addEventListener("vite:preloadError", (event) => {
     try {
       event.preventDefault();
     } catch {}
-    autoReloadSoon();
   });
 }
 class PageBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+    this.tries = 0;
+    this.timer = null;
+  }
   componentDidCatch(error) {
     console.error("Unable to open", this.props.name, error);
     this.setState({ failed: true });
-    if (!autoReloadSoon()) {
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => autoReloadSoon(), 2200);
-    }
+    clearTimeout(this.timer);
+    this.tries += 1;
+    this.timer = setTimeout(() => {
+      this.setState({ failed: false });
+    }, Math.min(800 + this.tries * 400, 5000));
   }
   componentWillUnmount() {
     clearTimeout(this.timer);
   }
   render({ children }, { failed }) {
     if (!failed) return children;
-    return <div class="skeleton" role="status">Loading…</div>;
+    return <div class="skeleton" role="status">Loading...</div>;
   }
 }
+
 
 function Main() {
   let [p, set] = useState(() => {
@@ -886,9 +885,6 @@ function Main() {
         if (c.season) setGlobal(c.season);
       })
       .catch(() => B("Site settings unavailable. Using local defaults."));
-    let hash = () => location.reload();
-    addEventListener("hashchange", hash);
-    return () => removeEventListener("hashchange", hash);
   }, []);
   useEffect(() => {
     let off = onNetChange(setNet);

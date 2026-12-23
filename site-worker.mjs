@@ -31,6 +31,21 @@ export default {
     ) {
       return relayWorker.fetch(request, env);
     }
-    return env.ASSETS.fetch(request);
+    const response = await env.ASSETS.fetch(request);
+    const type = response.headers.get("content-type") || "";
+    if (/text\/html/i.test(type) || url.pathname === "/" || url.pathname === "/index.html") {
+      const headers = new Headers(response.headers);
+      // Always serve the latest index.html so a cached old shell can never
+      // point at removed hashed chunks (which caused random reload loops).
+      headers.set("cache-control", "no-store, no-cache, must-revalidate, max-age=0");
+      headers.set("pragma", "no-cache");
+      headers.set("expires", "0");
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    return response;
   },
 };
