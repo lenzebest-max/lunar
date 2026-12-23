@@ -1,4 +1,5 @@
 import { healthResponse, handleProxy, isRelayPath } from "../proxy-fetch.mjs";
+import { handleMediaApi } from "../media-api.mjs";
 
 // Deploy with `npx wrangler deploy`. A Worker can serve one hostname or a
 // wildcard route such as *.relay.example.com/* (see wrangler.toml).
@@ -1241,6 +1242,8 @@ export default {
       url.pathname.startsWith("/assets/offline/")
     )
       return handleEagler(request);
+    if (url.pathname === "/api/media" || url.pathname.startsWith("/api/media/"))
+      return handleMediaApi(request, env, url);
     if (url.pathname === "/api/servers" || url.pathname === "/api/servers/")
       return handleServers(request, env);
     if (url.pathname === "/api/ai" || url.pathname.startsWith("/api/ai/"))

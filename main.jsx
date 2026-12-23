@@ -345,7 +345,7 @@ const destinations = [
     page: "Movies & Music",
     icon: "Film",
     title: "Media",
-    description: "Free movies, music and live radio",
+    description: "Movies, TV, anime, live TV and music",
   },
 ];
 destinations.push(...extras);
