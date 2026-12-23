@@ -403,6 +403,16 @@ export class BrowserKahootBot {
       this.questionIndex = 0;
       this.lastBlockIndex = 0;
       this.questions.clear();
+      const first = payload.firstGameBlockData;
+      if (first && typeof first === "object") {
+        const firstIndex = Number(first.gameBlockIndex ?? first.questionIndex ?? 0);
+        if (Number.isFinite(firstIndex))
+          this.questions.set(firstIndex, {
+            ...first,
+            gameBlockIndex: firstIndex,
+            type: first.type || "quiz",
+          });
+      }
       this.emit("Quiz started.", "info");
     } else if (id === 10) {
       this.emit("Removed from game (kicked or quiz ended).", "warn");
@@ -434,37 +444,109 @@ export class BrowserKahootBot {
     this.later(() => {
       let choice;
       if (this.answerKey && Number.isFinite(this.answerKey[questionIndex])) choice = this.answerKey[questionIndex];
-      else if (this.answerMode === "random") choice = Math.floor(Math.random() * choices);
+      else if (this.answerMode === "correct" || this.answerMode === "random")
+        choice = Math.floor(Math.random() * choices);
       else if (this.answerMode === "cycle") choice = questionIndex % choices;
       else choice = Math.max(0, Math.min(choices - 1, Number.parseInt(this.answerMode, 10) || 0));
       this.answer(questionIndex, type, choice, payload);
     }, wait);
   }
 
+  correctChoices(payload = {}) {
+    const out = [];
+    const list = Array.isArray(payload.choices) ? payload.choices : [];
+    list.forEach((item, index) => {
+      if (
+        item &&
+        typeof item === "object" &&
+        (item.correct === true || item.isCorrect === true || item.correct === 1)
+      )
+        out.push(index);
+    });
+    if (!out.length) {
+      const direct = payload.correctChoices ?? payload.correctChoice;
+      if (Array.isArray(direct)) {
+        for (const value of direct) {
+          const n = Number(value);
+          if (Number.isFinite(n)) out.push(n);
+        }
+      } else if (
+        direct !== undefined &&
+        direct !== null &&
+        direct !== "" &&
+        typeof direct !== "boolean" &&
+        Number.isFinite(Number(direct))
+      ) {
+        out.push(Number(direct));
+      }
+    }
+    return [...new Set(out.filter((n) => Number.isFinite(n) && n >= 0))];
+  }
+
   answer(questionIndex, type, choice, payload = {}) {
     const content = { questionIndex, meta: { lag: 30 }, type };
+    const wantsCorrect = this.answerMode === "correct";
+    const correct = wantsCorrect ? this.correctChoices(payload) : [];
+    const numeric = (value) =>
+      value !== undefined &&
+      value !== null &&
+      value !== "" &&
+      typeof value !== "boolean" &&
+      Number.isFinite(Number(value))
+        ? Number(value)
+        : null;
     let shown = choice;
     if (type === "multiple_select_quiz" || type === "multiple_select_poll") {
-      content.choice = [choice];
+      content.choice = wantsCorrect && correct.length ? correct : [choice];
       shown = content.choice;
     } else if (type === "jumble") {
-      const total = Math.max(2, Math.min(8, Number(payload.numberOfChoices) || 4));
-      content.choice = Array.from({ length: total }, (_, i) => i);
+      const total = Math.max(2, Math.min(8, Number(payload.numberOfChoices) || payload.choices?.length || 4));
+      let order =
+        wantsCorrect && Array.isArray(payload.correctOrder)
+          ? payload.correctOrder.map(Number).filter(Number.isFinite)
+          : wantsCorrect && Array.isArray(payload.correctChoices)
+            ? payload.correctChoices.map(Number).filter(Number.isFinite)
+            : null;
+      if ((!order || order.length !== total) && wantsCorrect && Array.isArray(payload.choices)) {
+        const ranked = payload.choices
+          .map((item, index) => ({
+            index,
+            order: numeric(item?.correctOrder ?? item?.correctPosition ?? item?.position),
+          }))
+          .filter((entry) => entry.order !== null);
+        if (ranked.length === total)
+          order = ranked.sort((a, b) => a.order - b.order).map((entry) => entry.index);
+      }
+      content.choice = order?.length ? order : Array.from({ length: total }, (_, i) => i);
       shown = content.choice;
     } else if (type === "slider") {
       const min = Number(payload.minRange ?? 0),
         max = Number(payload.maxRange ?? 100),
         step = Math.max(1, Number(payload.step) || 1);
       const mid = Math.round((min + max) / 2 / step) * step;
-      content.choice = Math.max(min, Math.min(max, mid));
+      const exact = wantsCorrect
+        ? numeric(payload.correctValue ?? payload.correctAnswer ?? payload.correct ?? payload.answer)
+        : null;
+      content.choice = exact !== null ? Math.max(min, Math.min(max, exact)) : Math.max(min, Math.min(max, mid));
       shown = content.choice;
     } else if (type === "word_cloud" || type === "open_ended") {
-      const text = ["study notes", "review", "quiz", "yes"][questionIndex % 4];
+      const candidates =
+        payload.acceptableAnswers || payload.correctTexts || payload.correctAnswers;
+      let text =
+        wantsCorrect && Array.isArray(candidates) && candidates.length
+          ? String(
+              typeof candidates[0] === "string"
+                ? candidates[0]
+                : candidates[0]?.text || candidates[0]?.answer || "",
+            )
+          : "";
+      if (!text) text = ["study notes", "review", "quiz", "yes"][questionIndex % 4];
       content.text = text;
       if (type === "word_cloud") content.choice = text;
       shown = text;
     } else {
-      content.choice = Number(choice);
+      if (wantsCorrect && correct.length) content.choice = correct[0];
+      else content.choice = Number(choice);
       shown = content.choice;
     }
     this.send({

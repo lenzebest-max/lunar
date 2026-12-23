@@ -43,7 +43,7 @@ function KahootPanel() {
   const [pin, setPin] = useState("");
   const [bots, setBots] = useState(5);
   const [prefix, setPrefix] = useState("StudyBot");
-  const [answer, setAnswer] = useState("random");
+  const [answer, setAnswer] = useState("correct");
   const [delay, setDelay] = useState(900);
   const [jitter, setJitter] = useState(700);
   const [joinDelay, setJoinDelay] = useState(350);
@@ -133,6 +133,7 @@ function KahootPanel() {
             <label>
               Answer
               <select value={answer} onChange={(e) => setAnswer(e.currentTarget.value)}>
+                <option value="correct">all correct</option>
                 <option value="random">random</option>
                 <option value="0">0 — red</option>
                 <option value="1">1 — blue</option>
@@ -161,7 +162,10 @@ function KahootPanel() {
             <button disabled={!running} onClick={stop}>Stop bots</button>
             <span class="badge">{joined} joined</span>
           </div>
-          <small>Use only in lobbies you own or have permission to test. Hosts can see and kick bots.</small>
+          <small>
+            All correct uses the correct choices Kahoot includes with each question; if a lobby withholds
+            them it falls back to a random answer. Use only in lobbies you own or have permission to test.
+          </small>
         </div>
 
         <div class="widget kahoot-log-widget">
