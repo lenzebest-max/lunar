@@ -1,4 +1,5 @@
 import {Dashboard,Markets,Entertainment,Cast} from "./lunar-hub";
+import FocusShield from "./focus-shield";
 import {Mirror,Links,Requests} from "./workspace-tools";
 import { h, render, Fragment, Component } from "preact";
 import { useState, useEffect, useRef, useLayoutEffect } from "preact/hooks";
@@ -61,11 +62,15 @@ import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import "./mobile-content.css";
+import "@fontsource-variable/unbounded/index.css";
 import {appearanceDefaults,appearanceLabels,appearanceControls,CodeStudio,Garland,useThemeCSS} from "./appearance";
 import { restoreCloudAccount, ensureAnonymousAccount } from "./cloud-account.mjs";
 import Hospital from "./hospital";
 import {Desk, Frame, useDesk, tools, glyph} from "./desktop";
 import { Moon, Sky } from "./sky";
+import "./theme.css";
+import "./theme-pages.css";
+import "./theme-os.css";
 import {
   initNet,
   onChange as onNetChange,
@@ -197,11 +202,11 @@ const defaults = {
   stats: {},
   season: "Off",
   effect: "Stars",
-  accent: "#aecaff",
-  lights:false, showApps:true, colorful:false, showDate:false,
+  accent: "#ffe9a8",
+  lights:false, showApps:true, colorful:true, showDate:false,
   wallpaper:"", greeting:"", logo:"", autoHide:false, clockAt:null,
   scene: "Night",
-  background: "#090e19",
+  background: "#17206b",
   font: "Geist Variable",
   scale: 100,
   radius: 22,
@@ -219,6 +224,13 @@ const defaults = {
   views: {},
   ghost: true,
 };
+// Visitors still on the previous default colours move to the new ones once;
+// anyone who picked their own theme keeps it.
+function refreshLook(data) {
+  if (data.look === 2) return data;
+  const old = data.accent === "#aecaff" && data.background === "#090e19";
+  return { ...data, look: 2, ...(old ? { colorful: true, accent: defaults.accent, background: defaults.background } : {}) };
+}
 const BREAK_DAYS = [
   // Local middle-school calendar: breaks and single no-school days.
   { label: "Day Off", start: [2026, 10, 25], end: [2026, 10, 27] },
@@ -459,7 +471,8 @@ function file(e, cb) {
 }
 
 const themes = [
-  ["Lunar", "#aecaff", "#090e19", "Night", "Stars"],
+  ["Lunar", "#ffe9a8", "#17206b", "Night", "Stars"],
+  ["Lunar classic", "#aecaff", "#090e19", "Winter", "Stars"],
   ["Ink", "#ffffff", "#090909", "Night", "Static"],
             ["Forest","#9affb3","#092619","Night","Particles"],
 ["Aurora","#78ffe3","#052039","Winter","Aurora"],
@@ -673,7 +686,7 @@ function Main() {
       (x) => Date.now() - x.time < data.days * 86400000,
     );
     data.dock = (data.dock || defaults.dock).filter((x) => x !== "Settings" && x !== "Browser");
-    return data;
+    return refreshLook(data);
   });
   let [account, login] = useState(null),
     [studyGate, setStudyGate] = useState(() => {
@@ -685,7 +698,12 @@ function Main() {
     }),
     prior = useRef(),
     [addons, setAddons] = useState(loadAddons),
-    [net, setNet] = useState(() => netStatus());
+    [net, setNet] = useState(() => netStatus()),
+    [focusShield, setFocusShield] = useState(false);
+  const studyGateRef = useRef(studyGate);
+  const focusShieldRef = useRef(focusShield);
+  studyGateRef.current = studyGate;
+  focusShieldRef.current = focusShield;
   const unlockSite = () => {
     try {
       sessionStorage.setItem("lunar.unlocked", "1");
@@ -695,13 +713,67 @@ function Main() {
       window.dispatchEvent(new Event("lunar-entered"));
     } catch {}
   };
-  // Sitting on the decoy page for three seconds automatically reveals
+  // Sitting on the decoy study page for three seconds automatically reveals
   // the real app. The light DOM never changes and stays the decoy page.
   useEffect(() => {
     if (!studyGate) return;
     const timer = setTimeout(unlockSite, 3000);
     return () => clearTimeout(timer);
   }, [studyGate]);
+  // Monitoring / teacher shield:
+  //  - switching window or hiding the tab instantly covers the app with a
+  //    Geography Notes lesson page + real Earth Science video;
+  //  - Esc Esc (within 650ms) or F9 toggles it manually;
+  //  - Esc closes the cover.
+  useEffect(() => {
+    let lastEsc = 0;
+    let blurTimer = 0;
+    const show = () => {
+      if (!studyGateRef.current && !focusShieldRef.current) setFocusShield(true);
+      else if (!studyGateRef.current && focusShieldRef.current) setFocusShield(true);
+    };
+    const onKey = (e) => {
+      if (e.key === "F9") {
+        e.preventDefault();
+        if (studyGateRef.current) return;
+        setFocusShield((value) => !value);
+        return;
+      }
+      if (e.key === "Escape") {
+        if (focusShieldRef.current) {
+          e.preventDefault();
+          setFocusShield(false);
+          lastEsc = 0;
+          return;
+        }
+        const now = Date.now();
+        if (now - lastEsc < 650) {
+          lastEsc = 0;
+          show();
+        } else {
+          lastEsc = now;
+        }
+      }
+    };
+    const onBlur = () => {
+      clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        if (!document.hasFocus()) show();
+      }, 90);
+    };
+    const onVisibility = () => {
+      if (document.hidden) show();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearTimeout(blurTimer);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
   useEffect(() => {
     applyAddons(addons);
     const onChange = (event) => setAddons(Array.isArray(event.detail) ? event.detail : loadAddons());
@@ -721,7 +793,7 @@ function Main() {
   }, []);
   function enter(a, data) {
     login(a);
-    set({...appearanceDefaults,...data});
+    set(refreshLook({...appearanceDefaults,...data}));
     T([]);
     C([]);
     query("");
@@ -782,7 +854,7 @@ function Main() {
       .then((restored) => {
         if (!restored || cancelled) return;
         login(restored.account);
-        set({ ...appearanceDefaults, ...defaults, ...(restored.prefs || {}) });
+        set(refreshLook({ ...appearanceDefaults, ...defaults, ...(restored.prefs || {}) }));
       })
       .catch(() => {});
     return () => {
@@ -1216,7 +1288,8 @@ function Main() {
       class={"shell " + p.scene + (p.desktop?" desktop-mode":" website-mode") + (party ? " party-mode" : "")}
       style={{
         "--r": p.radius + "px",
-        "--panel": "rgba(20,20,20," + p.opacity / 100 + ")",
+        "--bg": p.background,
+        "--panel": "color-mix(in oklab, color-mix(in oklab, " + p.background + ", #fff 7%) " + p.opacity + "%, transparent)",
         "--blur": p.blur + "px",
         "--speed": 100 / p.speed,
         "--accent": p.accent,
@@ -1235,10 +1308,7 @@ function Main() {
           <img alt="" src="./moon.svg" width="26" />
           <span>LUNAR</span>
         </button>
-        {exploreButton}
-        {openPages.length>0 && <><div class="side-section">Open tabs</div>{openTabs}</>}
-        <div class="side-section">Browse</div>
-        <div class="side-nav">
+        <div class="side-nav side-browse">
           {["Home", "Search", "AI", "Favorites", "Games", "Movies & Music", "Apps", "Chat"].map((name) => {
             const item = destinations.find((d) => d.page === name);
             return (
@@ -1255,7 +1325,9 @@ function Main() {
             );
           })}
         </div>
-        <div class="side-section">Tools</div>
+        <details class="side-tools" onClick={(e) => { if (e.target.closest(".side-link")) e.currentTarget.open = false; }}
+          onFocusOut={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+        <summary>Tools<I n="ChevronDown" size={15} /></summary>
         <div class="side-nav">
           {["Proxy", "Bypass", "Game tools", "Network", "Community", "Customize", "Credits"].map((name) => {
             const item = destinations.find((d) => d.page === name);
@@ -1273,7 +1345,10 @@ function Main() {
             );
           })}
         </div>
-        <div class="side-foot">{controls}<ClockView p={p} update={update}/><small class="credits-foot">Made by Anon</small></div>
+        </details>
+        {exploreButton}
+        <div class="side-foot">{controls}<ClockView p={p} update={update}/></div>
+        {openPages.length>0 && openTabs}
       </aside>
 
       {announcement && <center>{announcement}</center>}
@@ -1797,6 +1872,7 @@ function Main() {
       <div class="intro" onAnimationEnd={e=>{if(e.target===e.currentTarget)e.currentTarget.style.display="none"}}>
         <Moon season={season} />
       </div>
+      {focusShield && !studyGate && <FocusShield onClose={() => setFocusShield(false)} />}
     </div>
   );
 }

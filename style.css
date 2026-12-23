@@ -3949,3 +3949,35 @@ body { min-height:100%; background:#05070b; }
 .mv-server-label { font-size: 12.5px; color: #a9b8cc; font-weight: 600; }
 .mv-server-row small { color: #7f93ad; font-size: 11.5px; margin-left: 4px; }
 .mv-player-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: #9db0c8; font-size: 13px; text-align: center; padding: 20px; }
+
+/* ===== Educational cover (teacher / monitoring shield) ===== */
+.focus-shield { position: fixed; inset: 0; z-index: 2147483000; background: #f4f6f2; color: #173024; display: flex; flex-direction: column; overflow: auto; font-family: Geist Variable, Inter Variable, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.focus-shield-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; padding: 14px 26px; background: #ffffff; border-bottom: 1px solid #dce6dd; }
+.focus-shield-brand { display: flex; align-items: center; gap: 11px; }
+.focus-shield-brand strong { display: block; font-size: 18px; color: #1f3a2b; letter-spacing: -.2px; }
+.focus-shield-brand small { display: block; font-size: 12px; color: #64776b; }
+.focus-shield-nav { display: flex; flex-wrap: wrap; gap: 20px; color: #506458; font-size: 14px; }
+.focus-shield-main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 26px 24px 18px; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; box-sizing: border-box; }
+.focus-shield-crumb { margin: 0 0 8px; font-size: 13px; color: #5c7a67; }
+.focus-shield-video-col h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.18; letter-spacing: -.5px; color: #163024; }
+.focus-shield-sub { margin: 0 0 16px; font-size: 14px; color: #5b6f62; }
+.focus-shield-video { width: 100%; aspect-ratio: 16 / 9; background: #0b1510; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 26px rgba(22, 48, 36, .16); }
+.focus-shield-video video { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; }
+.focus-shield-meta { display: flex; flex-wrap: wrap; gap: 16px; margin: 14px 0 10px; font-size: 13px; color: #315a43; font-weight: 600; }
+.focus-shield-note { margin: 0; font-size: 14.5px; line-height: 1.65; color: #33493d; }
+.focus-shield-side { background: #ffffff; border: 1px solid #dce6dd; border-radius: 12px; padding: 18px 18px 16px; align-self: start; }
+.focus-shield-side h2 { margin: 0 0 12px; font-size: 18px; color: #1d3a2a; }
+.focus-shield-side article { padding: 10px 0; border-top: 1px solid #eef3ee; }
+.focus-shield-side article b { display: block; font-size: 14px; margin-bottom: 3px; color: #1f3a2b; }
+.focus-shield-side article p { margin: 0; font-size: 13px; line-height: 1.55; color: #4f6457; }
+.focus-shield-quiz { margin-top: 12px; padding: 12px 13px; background: #f4f8f4; border-radius: 9px; border: 1px solid #e0eae1; }
+.focus-shield-quiz b { display: block; font-size: 13.5px; margin-bottom: 6px; color: #1f3a2b; }
+.focus-shield-quiz p { margin: 4px 0; font-size: 12.8px; color: #4f6457; }
+.focus-shield-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 26px; font-size: 12px; color: #6a7d70; border-top: 1px solid #dce6dd; background: #fff; }
+.focus-shield-foot button { background: transparent; border: 0; color: #9aa9a0; font-size: 13px; cursor: pointer; padding: 2px 6px; }
+.focus-shield-foot button:hover { color: #315a43; }
+@media (max-width: 860px) {
+  .focus-shield-main { grid-template-columns: 1fr; padding: 18px 16px 14px; gap: 18px; }
+  .focus-shield-nav { display: none; }
+  .focus-shield-video-col h1 { font-size: 21px; }
+}

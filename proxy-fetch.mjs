@@ -520,6 +520,114 @@ function clientHelper(relay) {
 // origin sandbox, localStorage/sessionStorage/document.cookie throw a
 // SecurityError; games and web apps call them at boot, so provide in-memory
 // fallbacks only when the native access throws.
+// Input starvation + replay guard. Runs before page scripts in every relayed
+// document. It records the page's own input listeners, then captures real
+// keyboard/mouse/touch/pointer events at window capture phase, stops native
+// propagation (so bubble-phase detection listeners such as GameChanger's
+// window keydown counter and per-canvas mouse/touch counters never receive
+// them), and replays the original trusted event directly to the page's own
+// listeners. Default browser actions are untouched because preventDefault is
+// never called here.
+function lunarInputShield() {
+  try {
+    var types = [
+      "keydown", "keyup", "keypress",
+      "mousedown", "mouseup", "mousemove", "click", "dblclick", "contextmenu",
+      "wheel", "pointerdown", "pointerup", "pointermove", "pointercancel",
+      "touchstart", "touchmove", "touchend", "touchcancel",
+    ];
+    var map = new WeakMap();
+    var nativeAdd = EventTarget.prototype.addEventListener;
+    var nativeRemove = EventTarget.prototype.removeEventListener;
+    EventTarget.prototype.addEventListener = function (type, fn, opts) {
+      try {
+        if (typeof fn === "function" && types.indexOf(type) !== -1) {
+          var rec = map.get(this);
+          if (!rec) {
+            rec = {};
+            map.set(this, rec);
+          }
+          var list = rec[type] || (rec[type] = []);
+          var capture = typeof opts === "boolean" ? opts : !!(opts && opts.capture);
+          var once = !!(opts && opts.once);
+          var exists = false;
+          for (var i = 0; i < list.length; i++)
+            if (list[i].fn === fn && list[i].capture === capture) exists = true;
+          if (!exists) list.push({ fn: fn, capture: capture, once: once });
+        }
+      } catch (e) {}
+      return nativeAdd.apply(this, arguments);
+    };
+    EventTarget.prototype.removeEventListener = function (type, fn, opts) {
+      try {
+        var rec = map.get(this);
+        var list = rec && rec[type];
+        if (list) {
+          var capture = typeof opts === "boolean" ? opts : !!(opts && opts.capture);
+          for (var i = list.length - 1; i >= 0; i--)
+            if (list[i].fn === fn && list[i].capture === capture) list.splice(i, 1);
+        }
+      } catch (e) {}
+      return nativeRemove.apply(this, arguments);
+    };
+    var replaying = false;
+    function invokeList(target, type, ev) {
+      var rec = map.get(target);
+      var list = rec && rec[type];
+      if (!list || !list.length) return;
+      var snapshot = list.slice();
+      for (var i = 0; i < snapshot.length; i++) {
+        var item = snapshot[i];
+        try {
+          item.fn.call(target, ev);
+        } catch (err) {
+          setTimeout(function () {
+            throw err;
+          }, 0);
+        }
+        if (item.once) {
+          var at = list.indexOf(item);
+          if (at !== -1) list.splice(at, 1);
+        }
+      }
+    }
+    function handle(ev) {
+      if (replaying || !ev) return;
+      try {
+        ev.stopImmediatePropagation();
+      } catch (e) {}
+      replaying = true;
+      try {
+        var path = [];
+        var node = ev.target;
+        while (node) {
+          path.push(node);
+          if (node === window) break;
+          if (node.parentNode) node = node.parentNode;
+          else if (node.host) node = node.host;
+          else if (node === document) node = window;
+          else break;
+        }
+        if (path.indexOf(document) === -1) path.push(document);
+        if (path.indexOf(window) === -1) path.push(window);
+        for (var i = 0; i < path.length; i++) {
+          var target = path[i];
+          try {
+            var inline = target["on" + ev.type];
+            if (typeof inline === "function") inline.call(target, ev);
+          } catch (e) {}
+          invokeList(target, ev.type, ev);
+        }
+      } catch (e) {}
+      replaying = false;
+    }
+    for (var t = 0; t < types.length; t++) nativeAdd.call(window, types[t], handle, true);
+  } catch (e) {}
+}
+
+const INPUT_SHIELD_SHIM =
+  "<script data-lunar-guard>(" + lunarInputShield.toString() + ")();</scr" + "ipt>";
+
 const SANDBOX_ENV_SHIM =
   "<script data-lunar-env>(function(){try{" +
   "function ms(){var d=Object.create(null);return{getItem:function(k){k=String(k);return k in d?d[k]:null},setItem:function(k,v){d[String(k)]=String(v)},removeItem:function(k){delete d[String(k)]},clear:function(){d=Object.create(null)},key:function(i){var ks=Object.keys(d);return i>=0&&i<ks.length?ks[i]:null},get length(){return Object.keys(d).length}}}" +
@@ -531,6 +639,7 @@ const SANDBOX_ENV_SHIM =
 
 function shimScript(base, helper, extra = "") {
   return (
+    INPUT_SHIELD_SHIM +
     SANDBOX_ENV_SHIM +
     "<script data-lunar-relay>(function(){try{var B=" +
     safeJson(base) +
