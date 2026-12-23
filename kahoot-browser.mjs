@@ -4,6 +4,15 @@ import { API_BASES } from "./game-launch.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function socketText(data) {
+  if (typeof data === "string") return data;
+  if (typeof Blob !== "undefined" && data instanceof Blob) return await data.text();
+  if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
+  if (ArrayBuffer.isView(data))
+    return new TextDecoder().decode(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+  return String(data);
+}
+
 export function solveChallenge(challenge) {
   let source = String(challenge || "").trim();
   if (!source) throw new Error("Kahoot returned an empty challenge.");
@@ -15,7 +24,11 @@ export function solveChallenge(challenge) {
     /decode\.call\(\s*(?:this|window|globalThis)\s*,\s*(['"])([^'"]+)\1\s*\)/,
   );
   const offsetMatch = source.match(/offset\s*=\s*([^;]+);/);
-  if (messageMatch && offsetMatch) {
+  const formulaChallenge =
+    /_\s*\.\s*replace\s*\(/.test(source) ||
+    /%\s*77\b/.test(source) ||
+    /%\s*77\)/.test(source);
+  if (messageMatch && offsetMatch && formulaChallenge) {
     const message = messageMatch[2];
     const expr = offsetMatch[1].replace(/\s+/g, "");
     if (/^[0-9+*()\-]+$/.test(expr)) {
@@ -217,10 +230,10 @@ export class BrowserKahootBot {
         if (!settled) fail(new Error("Socket closed before joining."));
         else if (this.joined && !this.stopped) this.emit("Disconnected from the lobby.", "warn");
       });
-      ws.addEventListener("message", (event) => {
+      ws.addEventListener("message", async (event) => {
         let messages;
         try {
-          messages = JSON.parse(String(event.data));
+          messages = JSON.parse(await socketText(event.data));
         } catch {
           return;
         }
@@ -228,11 +241,12 @@ export class BrowserKahootBot {
           try {
             this.handle(message, onJoin);
           } catch (error) {
-            this.emit("Handler error: " + error.message, "warn");
+            this.emit("Handler error: " + (error?.message || error), "warn");
+            fail(error);
           }
         }
       });
-      this.later(() => fail(new Error("Timed out waiting for the Kahoot handshake.")), 20000);
+      this.later(() => fail(new Error("Timed out waiting for the Kahoot handshake.")), 15000);
     });
   }
 
@@ -288,8 +302,28 @@ export class BrowserKahootBot {
       });
       if (!this.connectedOnce) {
         this.connectedOnce = true;
-        // Kahoot asks clients to wait briefly between handshake and join.
-        this.later(() => this.sendLogin(), 450);
+        this.sendLogin();
+        this.send({
+          channel: "/meta/subscribe",
+          clientId: this.clientId,
+          subscription: `/audience-questions/approved/${this.pin}`,
+          ext: { timesync: { tc: Date.now(), l: 0, o: 0 } },
+        });
+        if (!this.readySent) {
+          this.readySent = true;
+          this.send({
+            channel: "/service/controller",
+            clientId: this.clientId,
+            data: {
+              gameid: this.pin,
+              type: "message",
+              host: "kahoot.it",
+              id: 16,
+              content: JSON.stringify({ usingNamerator: false }),
+            },
+            ext: {},
+          });
+        }
       }
       return;
     }

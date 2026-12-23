@@ -328,17 +328,24 @@ async function handleKahootSocket(request) {
     // The token is a URL path segment; special characters (+ / =) must be
     // percent-encoded or Kahoot rejects the socket route.
     const upstreamUrl = `https://kahoot.it/cometd/${encodeURIComponent(pin)}/${encodeURIComponent(token)}`;
-    const upstreamResponse = await fetch(upstreamUrl, {
-      headers: {
-        Upgrade: "websocket",
-        Origin: "https://kahoot.it",
-        Referer: "https://kahoot.it/",
-        "User-Agent": CHROME_UA,
-        "Accept-Language": "en-US,en;q=0.8",
-      },
-      redirect: "manual",
-      cf: { cacheTtl: 0, cacheEverything: false },
-    });
+    const controller = new AbortController();
+    const connectTimer = setTimeout(() => controller.abort(), 9000);
+    let upstreamResponse;
+    try {
+      upstreamResponse = await fetch(upstreamUrl, {
+        headers: {
+          Upgrade: "websocket",
+          Origin: "https://kahoot.it",
+          Referer: "https://kahoot.it/",
+          "User-Agent": CHROME_UA,
+          "Accept-Language": "en-US,en;q=0.8",
+        },
+        redirect: "manual",
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(connectTimer);
+    }
     const upstream = upstreamResponse.webSocket;
     if (upstreamResponse.status !== 101 || !upstream) {
       return json(
@@ -362,9 +369,18 @@ async function handleKahootSocket(request) {
         upstream.close(code, reason);
       } catch {}
     };
+    const socketText = (data) => {
+      if (typeof data === "string") return data;
+      if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
+      if (ArrayBuffer.isView(data))
+        return new TextDecoder().decode(
+          data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
+        );
+      return String(data);
+    };
     upstream.addEventListener("message", (event) => {
       try {
-        server.send(event.data);
+        server.send(socketText(event.data));
       } catch {
         closeBoth(1011, "Client send failed");
       }
@@ -375,7 +391,7 @@ async function handleKahootSocket(request) {
     upstream.addEventListener("error", () => closeBoth(1011, "Kahoot socket error"));
     server.addEventListener("message", (event) => {
       try {
-        upstream.send(event.data);
+        upstream.send(socketText(event.data));
       } catch {
         closeBoth(1011, "Kahoot send failed");
       }
@@ -452,6 +468,109 @@ const CHAT_CHANNELS = new Set([
 ]);
 const CHAT_MAX_MESSAGES = 200;
 const CHAT_SESSION_TTL = 60 * 60 * 24 * 30;
+const CHAT_META_KEY = "chat:meta:v1";
+const CHAT_ROLE_RANK = { owner: 4, admin: 3, moderator: 2, member: 1 };
+
+function defaultChatServers() {
+  return [
+    {
+      id: "study-hub",
+      name: "Study Hub",
+      owner: "system",
+      createdAt: 0,
+      locked: true,
+      channels: [
+        { id: "announcements", name: "announcements", category: "Information", topic: "Study hub news and updates", locked: true },
+        { id: "forums", name: "forums", category: "Information", topic: "Long-form ideas, guides and walkthroughs" },
+        { id: "general", name: "general", category: "Community", topic: "Hang out and talk about anything" },
+        { id: "games", name: "breaks", category: "Community", topic: "Share study breaks and activities" },
+        { id: "design", name: "design", category: "Creative", topic: "Themes, winter art and UI ideas" },
+        { id: "music", name: "music", category: "Creative", topic: "Now playing, playlists and live radio" },
+        { id: "proxies", name: "links", category: "Help & Tech", topic: "Free study links, status and troubleshooting" },
+        { id: "help", name: "help", category: "Help & Tech", topic: "Ask questions about study tools" },
+      ],
+    },
+  ];
+}
+
+async function ensureChatMeta(env) {
+  let meta = await env.LUNAR_SERVERS.get(CHAT_META_KEY, "json");
+  let changed = false;
+  if (!meta || typeof meta !== "object") {
+    meta = {};
+    changed = true;
+  }
+  if (!Array.isArray(meta.servers) || !meta.servers.length) {
+    meta.servers = defaultChatServers();
+    changed = true;
+  }
+  if (!meta.roles || typeof meta.roles !== "object") {
+    meta.roles = {};
+    changed = true;
+  }
+  if (!meta.members || typeof meta.members !== "object") {
+    meta.members = {};
+    changed = true;
+  }
+  return { meta, changed };
+}
+
+async function saveChatMeta(env, meta) {
+  await env.LUNAR_SERVERS.put(CHAT_META_KEY, JSON.stringify(meta));
+}
+
+function chatRole(meta, name) {
+  const role = meta.roles[String(name || "").toLowerCase()];
+  return role && CHAT_ROLE_RANK[role] ? role : "member";
+}
+
+function ensureChatMember(meta, name) {
+  const key = String(name || "").toLowerCase();
+  if (!key) return false;
+  const existing = meta.members[key];
+  const next = {
+    name: existing?.name || name,
+    joinedAt: existing?.joinedAt || Date.now(),
+    lastSeen: Date.now(),
+  };
+  const changed = !existing || existing.name !== next.name;
+  meta.members[key] = next;
+  return changed;
+}
+
+function claimChatOwner(meta, name) {
+  const hasOwner = Object.values(meta.roles).some(
+    (role) => role === "owner" || role === "admin",
+  );
+  if (hasOwner) return false;
+  meta.roles[String(name || "").toLowerCase()] = "owner";
+  return true;
+}
+
+function chatChannelInfo(meta, channelId) {
+  for (const server of meta.servers) {
+    const channel = (server.channels || []).find((item) => item.id === channelId);
+    if (channel) return { server, channel };
+  }
+  return null;
+}
+
+function chatServerState(meta, name) {
+  return {
+    servers: meta.servers,
+    roles: meta.roles,
+    members: Object.values(meta.members),
+    role: chatRole(meta, name),
+  };
+}
+
+function chatChannelSlug(value) {
+  return cleanText(value, 40)
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24);
+}
 
 function bytesToBase64(bytes) {
   let binary = "";
@@ -570,6 +689,11 @@ async function handleChat(request, env) {
       createdAt: Date.now(),
     };
     await env.LUNAR_SERVERS.put(key, JSON.stringify(user));
+    try {
+      const { meta } = await ensureChatMeta(env);
+      ensureChatMember(meta, name);
+      await saveChatMeta(env, meta);
+    } catch {}
     const session = await createChatSession(env, name);
     return json({ token: session, name }, 201);
   }
@@ -599,7 +723,121 @@ async function handleChat(request, env) {
   if (route === "me") {
     const session = await readChatSession(env, token);
     if (!session) return json({ error: "Not signed in." }, 401);
-    return json({ name: session.name });
+    const { meta, changed } = await ensureChatMeta(env);
+    const memberChanged = ensureChatMember(meta, session.name);
+    if (changed || memberChanged) await saveChatMeta(env, meta);
+    return json({ name: session.name, role: chatRole(meta, session.name) });
+  }
+
+  if (route === "servers") {
+    const session = await readChatSession(env, token);
+    if (!session) return json({ error: "Sign in to use Study Chat." }, 401);
+    const { meta, changed } = await ensureChatMeta(env);
+    let dirty = changed;
+    if (claimChatOwner(meta, session.name)) dirty = true;
+    if (ensureChatMember(meta, session.name)) dirty = true;
+    if (request.method === "GET") {
+      if (dirty) await saveChatMeta(env, meta);
+      return json(chatServerState(meta, session.name));
+    }
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const me = session.name,
+      myRole = chatRole(meta, me),
+      myRank = CHAT_ROLE_RANK[myRole] || 1,
+      action = String(body.action || "");
+    if (action === "create-server") {
+      const name = cleanText(body.name, 40).trim();
+      if (name.length < 2) return json({ error: "Server name must be at least 2 characters." }, 400);
+      const server = {
+        id: "s-" + randomHex(5),
+        name,
+        owner: me,
+        createdAt: Date.now(),
+        channels: [
+          {
+            id: "c-" + randomHex(6),
+            name: "general",
+            category: "Text",
+            topic: "Server chat",
+            createdBy: me,
+            createdAt: Date.now(),
+          },
+        ],
+      };
+      meta.servers.push(server);
+      await saveChatMeta(env, meta);
+      return json({ ...chatServerState(meta, me), server, channel: server.channels[0] });
+    }
+    if (action === "create-channel") {
+      const server = meta.servers.find((item) => item.id === String(body.serverId || ""));
+      if (!server) return json({ error: "Server not found." }, 404);
+      const name = chatChannelSlug(body.name);
+      if (!/^[a-z0-9_-]{2,24}$/.test(name))
+        return json({ error: "Channel name must be 2-24 letters, numbers, - or _." }, 400);
+      if ((server.channels || []).some((item) => item.name.toLowerCase() === name))
+        return json({ error: "That channel already exists in this server." }, 409);
+      const channel = {
+        id: "c-" + randomHex(6),
+        name,
+        category: cleanText(body.category, 24) || "Text",
+        topic: cleanText(body.topic, 120) || "New channel",
+        createdBy: me,
+        createdAt: Date.now(),
+      };
+      server.channels = Array.isArray(server.channels) ? server.channels : [];
+      server.channels.push(channel);
+      await saveChatMeta(env, meta);
+      return json({ ...chatServerState(meta, me), server, channel });
+    }
+    if (action === "delete-channel") {
+      const server = meta.servers.find((item) => item.id === String(body.serverId || ""));
+      const channel = server?.channels?.find((item) => item.id === String(body.channelId || ""));
+      if (!server || !channel) return json({ error: "Channel not found." }, 404);
+      const allowed =
+        myRank >= 2 || server.owner === me || channel.createdBy === me;
+      if (!allowed) return json({ error: "Only moderators or the server owner can delete channels." }, 403);
+      if (channel.locked || server.channels.length <= 1)
+        return json({ error: "That channel cannot be deleted." }, 400);
+      server.channels = server.channels.filter((item) => item.id !== channel.id);
+      await env.LUNAR_SERVERS.delete("chat:msgs:" + channel.id);
+      await saveChatMeta(env, meta);
+      return json(chatServerState(meta, me));
+    }
+    if (action === "delete-server") {
+      const server = meta.servers.find((item) => item.id === String(body.serverId || ""));
+      if (!server) return json({ error: "Server not found." }, 404);
+      if (server.locked || server.id === "study-hub")
+        return json({ error: "The main Study Hub server cannot be deleted." }, 400);
+      const allowed = myRank >= 3 || server.owner === me;
+      if (!allowed) return json({ error: "Only admins or the server owner can delete servers." }, 403);
+      for (const channel of server.channels || [])
+        await env.LUNAR_SERVERS.delete("chat:msgs:" + channel.id);
+      meta.servers = meta.servers.filter((item) => item.id !== server.id);
+      await saveChatMeta(env, meta);
+      return json(chatServerState(meta, me));
+    }
+    if (action === "set-role") {
+      if (myRank < 3) return json({ error: "Only admins or the owner can change roles." }, 403);
+      const target = validChatName(body.name);
+      const nextRole = String(body.role || "").toLowerCase();
+      if (!target || !["member", "moderator", "admin"].includes(nextRole))
+        return json({ error: "Choose a valid role." }, 400);
+      if (target.toLowerCase() === me.toLowerCase())
+        return json({ error: "You cannot change your own role." }, 400);
+      if (nextRole === "admin" && myRank < 4)
+        return json({ error: "Only the owner can assign admin." }, 403);
+      const existingRole = chatRole(meta, target);
+      if (existingRole === "owner") return json({ error: "The owner role cannot be changed." }, 403);
+      const targetKey = target.toLowerCase();
+      const known =
+        meta.members[targetKey] || (await env.LUNAR_SERVERS.get(chatUserKey(target)));
+      if (!known) return json({ error: "That member does not exist." }, 404);
+      if (nextRole === "member") delete meta.roles[targetKey];
+      else meta.roles[targetKey] = nextRole;
+      await saveChatMeta(env, meta);
+      return json(chatServerState(meta, me));
+    }
+    return json({ error: "Unknown server action." }, 400);
   }
 
   if (route === "profile") {
@@ -629,16 +867,19 @@ async function handleChat(request, env) {
 
   if (route === "messages") {
     const session = await readChatSession(env, token);
-    if (!session) return json({ error: "Sign in to use LUNAR Chat." }, 401);
+    if (!session) return json({ error: "Sign in to use Study Chat." }, 401);
+    const { meta: chatMeta, changed: metaChanged } = await ensureChatMeta(env);
+    if (metaChanged) await saveChatMeta(env, chatMeta);
     if (request.method === "GET") {
       const channel = String(url.searchParams.get("channel") || "general");
-      if (!CHAT_CHANNELS.has(channel)) return json({ error: "Unknown channel." }, 400);
+      if (!chatChannelInfo(chatMeta, channel)) return json({ error: "Unknown channel." }, 400);
       return json({ channel, messages: await readChatMessages(env, channel) });
     }
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
     const action = String(body.action || "send");
     const channel = String(body.channel || "general");
-    if (!CHAT_CHANNELS.has(channel)) return json({ error: "Unknown channel." }, 400);
+    const channelInfo = chatChannelInfo(chatMeta, channel);
+    if (!channelInfo) return json({ error: "Unknown channel." }, 400);
     let messages = await readChatMessages(env, channel);
 
     if (action === "send") {
@@ -699,7 +940,11 @@ async function handleChat(request, env) {
       const id = cleanText(body.id, 80);
       const target = messages.find((m) => m.id === id);
       if (!target) return json({ error: "Message not found." }, 404);
-      if (target.author !== session.name)
+      const role = chatRole(chatMeta, session.name);
+      const rank = CHAT_ROLE_RANK[role] || 1;
+      const canModerate =
+        rank >= 2 || channelInfo.server.owner === session.name;
+      if (target.author !== session.name && !canModerate)
         return json({ error: "You can only delete your own messages." }, 403);
       messages = messages.filter((m) => m.id !== id);
       await writeChatMessages(env, channel, messages);
@@ -860,10 +1105,10 @@ export default {
     if (isRelayPath(url.pathname))
       return handleProxy(request, {
         proxyPath: "/assets/app.js",
-        // The Worker runs on its own workers.dev origin, separate from the
-        // LUNAR site, so same-origin lets proxied apps run without exposing
-        // LUNAR's localStorage.
-        allowSameOrigin: true,
+        // Always serve proxied documents inside an opaque-origin sandbox.
+        // Same-origin proxied frames would let page filter extensions read
+        // and hook their DOM/canvas, so allowSameOrigin stays off.
+        allowSameOrigin: false,
         cloakDocuments: true,
       });
     if (url.pathname === "/" || url.pathname === "/index.html") {

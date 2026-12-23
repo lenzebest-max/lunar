@@ -23,7 +23,6 @@ import {
 import { TRACKER_GROUPS, TRACKER_DOMAINS } from "./trackers.mjs";
 import {
   TESTER_TIERS,
-  generateTesterBatch,
   verifyTesterKey,
 } from "./tester-keys.mjs";
 
@@ -74,6 +73,7 @@ function openCloaked(destination, profile) {
         "margin:0;height:100%;background:#0b0c10;overflow:hidden";
       const frame = tab.document.createElement("iframe");
       frame.title = title;
+      frame.setAttribute("sandbox", "allow-scripts allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation");
       frame.setAttribute("allow", "fullscreen; autoplay; gamepad; clipboard-read; clipboard-write");
       frame.setAttribute("referrerpolicy", "no-referrer");
       frame.src = destination;
@@ -140,7 +140,7 @@ function FiltersTab({ go }) {
   return (
     <>
       <p>
-        If a study site will not open, the cause is usually local DNS, a network issue, or a browser extension. Run the checks below, then try the study link.
+        If a site will not open, the cause is usually local DNS, a network issue, or a browser extension. Run the checks below, then try the link.
       </p>
       <div class="tool-grid">
         <div class="widget">
@@ -159,12 +159,12 @@ function FiltersTab({ go }) {
           />
           <div class="row wrap">
             <button class="primary" onClick={() => external(target)}>
-              Open study link
+              Open link
             </button>
-            <button onClick={() => go("Proxy")}>Study Links</button>
+            <button onClick={() => go("Proxy")}>Link Forge</button>
             <button onClick={() => go("Home")}>Browser home</button>
           </div>
-          <small>Study routing is always on and keeps the destination out of the tab address.</small>
+          <small>Routing is always on and keeps the destination out of the tab address.</small>
         </div>
         <div class="widget">
           <b>2 · DNS lookup check</b>
@@ -202,8 +202,8 @@ function FiltersTab({ go }) {
                 {dns.suspicious
                   ? "One resolver returned a local address. Check the device's DNS settings."
                   : dns.consistent
-                    ? "Resolvers agree. If the page still fails, try another study link or check the browser extension."
-                    : "Resolvers disagree. Try another study host or check the device's DNS settings."}
+                    ? "Resolvers agree. If the page still fails, try another link or check the browser extension."
+                    : "Resolvers disagree. Try another mirror host or check the device's DNS settings."}
               </p>
             </div>
           )}
@@ -230,11 +230,11 @@ function FiltersTab({ go }) {
 
       <h3>Connection checklist</h3>
       <ol class="checklist">
-        <li><b>Site not loading?</b> Run the DoH check above. If resolvers disagree or return 0.0.0.0, try a different study host or a mirror page.</li>
-        <li><b>Study host slow?</b> Open Study Links, press Generate and rotate through the available hosts and link formats.</li>
+        <li><b>Site not loading?</b> Run the DoH check above. If resolvers disagree or return 0.0.0.0, try a different mirror host or a mirror page.</li>
+        <li><b>Mirror host slow?</b> Open Link Forge, press Generate and rotate through the available hosts and link formats.</li>
         <li><b>Browser extension?</b> Open the Browser check tab to see whether an add-on is affecting the page.</li>
-        <li><b>Restricted network?</b> Build a mirror kit in Study Links and host it on a static domain you control; the study page is the only address on the network.</li>
-        <li><b>Address concerns?</b> Use the Study links tab to keep the destination out of the address bar.</li>
+        <li><b>Restricted network?</b> Build a mirror kit in Link Forge and host it on a static domain you control; the page is the only address on the network.</li>
+        <li><b>Address concerns?</b> Use the Links tab to keep the destination out of the address bar.</li>
       </ol>
     </>
   );
@@ -257,7 +257,7 @@ function StealthTab({ p, update }) {
       const key = relay.name;
       if (chosen.has(key)) continue;
       chosen.add(key);
-      out.push({ relay: relay.name, kind: "study link", url: stealthBuild(relay, target.trim()) });
+      out.push({ relay: relay.name, kind: "link", url: stealthBuild(relay, target.trim()) });
     }
     setLinks(out);
   }
@@ -289,8 +289,8 @@ function StealthTab({ p, update }) {
       if (link) link.href = decoyIcon(profile);
     } else {
       update({ tabCloak: "", tabCloakTitle: "", tabCloakIcon: "" });
-      document.title = "Study Notes";
-      if (link) link.href = "./moon.svg";
+      document.title = "Geography Notes | Study Guides, Quizzes & Map Skills";
+      if (link) link.href = "./geo.svg";
     }
   }
 
@@ -308,7 +308,7 @@ function StealthTab({ p, update }) {
   return (
     <>
       <div class="widget">
-        <b>Study link generator</b>
+        <b>Link generator</b>
         <div class="row wrap">
           <input
             type="url"
@@ -324,7 +324,7 @@ function StealthTab({ p, update }) {
         </small>
       </div>
 
-      <h3>Study launcher</h3>
+      <h3>Tab launcher</h3>
       <div class="row wrap">
         <label>
           Page style{" "}
@@ -334,18 +334,18 @@ function StealthTab({ p, update }) {
             ))}
           </select>
         </label>
-        <button class="primary" onClick={launchCloakedTab}>Open in study tab</button>
+        <button class="primary" onClick={launchCloakedTab}>Open in cloaked tab</button>
         <button onClick={() => download(launcherHtml, "study-notes.html")}>Download launcher.html</button>
         <CopyButton text={launcherHtml} label="Copy HTML" />
       </div>
       <p>
-        The study tab keeps <code>about:blank</code> in the address bar and a study title/icon on the tab while
+        The cloaked tab keeps <code>about:blank</code> in the address bar and a study title/icon on the tab while
         the page loads inside a full-screen frame. <code>launcher.html</code> works from a file or any static host.
       </p>
       <div class="row wrap">
-        <button onClick={() => applyCloak(true)}>Use study tab style</button>
+        <button onClick={() => applyCloak(true)}>Use cloaked tab style</button>
         <button onClick={() => applyCloak(false)}>Restore default tab</button>
-        {p.tabCloak && <small>Study tab style active: {CLOAK_PROFILES[p.tabCloak]?.title}</small>}
+        {p.tabCloak && <small>cloaked tab style active: {CLOAK_PROFILES[p.tabCloak]?.title}</small>}
       </div>
 
       {links.length > 0 && (
@@ -548,7 +548,7 @@ function TrackersTab() {
     setCustom(value);
     try {
       localStorage.setItem("lunar.trackers.custom", value);
-      setStatus("Custom domains saved. They apply to the next study page you open.");
+      setStatus("Custom domains saved. They apply to the next page you open.");
     } catch {}
   }
 
@@ -597,7 +597,7 @@ function TrackersTab() {
       localStorage.clear();
       sessionStorage.clear();
       if (globalThis.caches) for (const key of await caches.keys()) await caches.delete(key);
-      setStatus("All local Study Notes storage cleared. Reload the page to start fresh.");
+      setStatus("All local LUNAR storage cleared. Reload the page to start fresh.");
     } catch (error) {
       setStatus("Could not clear everything: " + error.message);
     }
@@ -690,7 +690,7 @@ function ProfilesTab() {
   return (
     <>
       <p>
-        These presets bundle common connection options: which study hosts to rotate through, whether the destination stays out of the URL bar, and which fallback to use when a host is slow.
+        These presets bundle common connection options: which mirror hosts to rotate through, whether the destination stays out of the URL bar, and which fallback to use when a host is slow.
       </p>
       <div class="widget">
         <b>Target address</b>
@@ -717,14 +717,14 @@ function ProfilesTab() {
             {suggestions(profile).map((relay) => (
               <div class="link-line">
                 <div>
-                  <b>{relay.name}</b> <small>· study link</small>
+                  <b>{relay.name}</b> <small>· link</small>
                   <br />
                   <code class="clip">{relay.base.replace(/\{.*?\}/g, "…")}</code>
                 </div>
                 <div class="row wrap">
                   <button onClick={() => useRelay(relay)}>Use host</button>
                   <button class="primary" disabled={!usable} onClick={() => openStealth(relay)}>
-                    Open study tab
+                    Open cloaked tab
                   </button>
                   <CopyButton text={usable ? stealthBuild(relay, target.trim()) : relay.base} label="Copy link" />
                 </div>
@@ -743,10 +743,6 @@ function TesterTab({ p, update }) {
   const [seeded, setSeeded] = useState([]);
   const [keyInput, setKeyInput] = useState("");
   const [message, setMessage] = useState("");
-  const [batch, setBatch] = useState([]);
-  const [tier, setTier] = useState("T");
-  const [days, setDays] = useState(30);
-  const [count, setCount] = useState(3);
 
   useEffect(() => {
     let cancelled = false;
@@ -777,11 +773,6 @@ function TesterTab({ p, update }) {
       },
     });
     setMessage(`Redeemed ${check.tierLabel} access — ${check.daysLeft} day(s) left.`);
-  }
-
-  async function makeBatch() {
-    const keys = await generateTesterBatch({ tier, days: Number(days), count: Number(count) });
-    setBatch(keys);
   }
 
   const tester = p.tester;
@@ -819,7 +810,7 @@ function TesterTab({ p, update }) {
 
       {seeded.length > 0 && (
         <>
-          <h3>Public tester keys</h3>
+          <h3>Issued tester keys</h3>
           <div class="link-list">
             {seeded.map((row) => (
               <div class="link-line">
@@ -840,39 +831,11 @@ function TesterTab({ p, update }) {
         </>
       )}
 
-      <h3>Key generator</h3>
+      <h3>Key issuing</h3>
       <p>
-        Keys are self-verifying: the tier, expiry and checksum are inside the code, so any static deployment can
-        validate them without a database.
+        Tester, Builder and Operator keys are issued by the site owner or an admin. Public key generation is
+        disabled, so a key cannot be created from this page.
       </p>
-      <div class="row wrap">
-        <label>
-          Tier{" "}
-          <select value={tier} onChange={(e) => setTier(e.currentTarget.value)}>
-            {Object.values(TESTER_TIERS).map((t) => (
-              <option value={t.id}>{t.label}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Days <input type="number" min="1" max="3650" value={days} onInput={(e) => setDays(e.currentTarget.value)} />
-        </label>
-        <label>
-          Count <input type="number" min="1" max="50" value={count} onInput={(e) => setCount(e.currentTarget.value)} />
-        </label>
-        <button class="primary" onClick={makeBatch}>Generate keys</button>
-      </div>
-      {batch.length > 0 && (
-        <>
-          <textarea rows="6" readOnly value={batch.join("\n")} aria-label="Generated tester keys" />
-          <div class="row wrap">
-            <CopyButton text={batch.join("\n")} label="Copy keys" />
-            <button onClick={() => download(JSON.stringify({ keys: batch }, null, 2), "tester-keys.json")}>
-              Download JSON
-            </button>
-          </div>
-        </>
-      )}
     </>
   );
 }
@@ -883,15 +846,15 @@ export default function Bypass({ p, update, go }) {
   const [tab, setTab] = useState("filters");
   const tabs = [
     ["filters", "Connection check"],
-    ["stealth", "Study links"],
+    ["stealth", "Links"],
     ["monitoring", "Browser check"],
     ["trackers", "Privacy"],
     ["profiles", "Presets"],
-    ["tester", "Tester keys"],
+    ["tester", "Access keys"],
   ];
   return (
     <>
-      <div class="tab-bar" role="tablist" aria-label="Study tools">
+      <div class="tab-bar" role="tablist" aria-label="Bypass tools">
         {tabs.map(([id, label]) => (
           <button
             role="tab"

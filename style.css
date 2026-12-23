@@ -3712,3 +3712,115 @@ body { min-height:100%; background:#05070b; }
   .ai-page.ai-v2 .ai-key { display: none; }
 }
 
+/* Study Chat roles, server/channel creation & moderation */
+.chat-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.35;
+}
+.chat-role-badge.role-owner { background: #f0b232; color: #1e1f22; }
+.chat-role-badge.role-admin { background: #ed4245; color: #fff; }
+.chat-role-badge.role-moderator { background: #23a55a; color: #fff; }
+.chat-role-badge.role-member { background: #4e5058; color: #dbdee1; }
+.chat-channel-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+.chat-channel-tools button {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid #ffffff16;
+  border-radius: 6px;
+  background: #313338;
+  color: #b5bac1;
+  font-size: 11px;
+  cursor: pointer;
+}
+.chat-channel-tools button:hover { background: #35373c; color: #fff; }
+.chat-channel-tools button.danger { color: #f5878a; }
+.chat-delete-channel { font-size: 11px; color: #f5878a; white-space: nowrap; }
+.chat-member-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 2px;
+}
+.chat-member-row .chat-member { flex: 1; min-width: 0; }
+.chat-role-select {
+  max-width: 86px;
+  height: 24px;
+  padding: 1px 4px;
+  border: 1px solid #3f4147;
+  border-radius: 5px;
+  background: #232428;
+  color: #dbdee1;
+  font-size: 10.5px;
+}
+.chat-modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #000000a8;
+}
+.chat-modal {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid #ffffff1a;
+  border-radius: 16px;
+  background: #2b2d31;
+  color: #f2f3f5;
+  box-shadow: 0 24px 80px #000a;
+}
+.chat-modal h3 { margin: 0; font-size: 18px; }
+.chat-modal label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #b5bac1; }
+.chat-modal input {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #3f4147;
+  border-radius: 8px;
+  background: #1e1f22;
+  color: #f2f3f5;
+  font: inherit;
+}
+
+
+/* Media source directory (movies, music, live TV, anime) */
+.media-top-switch { margin: 0 0 12px; gap: 8px; }
+.pirate-media { gap: 12px; }
+.source-lead { margin: 0 0 12px; color: #b9c6d8; font-size: 13px; line-height: 1.5; }
+.source-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.source-toolbar input { flex: 1; min-width: 220px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(10,14,22,.72); color: inherit; font: inherit; }
+.source-toolbar small { color: #93a4bb; }
+.source-section { margin: 0 0 20px; }
+.source-section h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 15px; }
+.source-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 10px; }
+.source-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.11); background: rgba(14,19,30,.72); }
+.source-card.active { border-color: var(--accent, #8b5cf6); box-shadow: 0 0 0 1px var(--accent, #8b5cf6) inset; }
+.source-mark { flex: 0 0 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 17px; color: #fff; background: linear-gradient(135deg, var(--accent, #8b5cf6), #2563eb); }
+.source-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.source-info b { font-size: 14px; }
+.source-info small { color: #a8b6c9; font-size: 12px; line-height: 1.35; }
+.source-info code { color: #7f93ad; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-actions { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; justify-content: flex-end; }
+.source-actions button { padding: 6px 9px; font-size: 12px; border-radius: 8px; }
+.source-frame-wrap { margin: 0 0 16px; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; overflow: hidden; background: #0b1019; }
+.source-frame-wrap .media-player-head { padding: 8px 10px; margin: 0; }
+.source-frame { display: block; width: 100%; height: min(70vh, 640px); border: 0; background: #fff; }
+@media (max-width: 640px) {
+  .source-grid { grid-template-columns: 1fr; }
+  .source-actions { justify-content: flex-start; }
+}

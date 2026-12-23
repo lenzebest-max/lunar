@@ -55,7 +55,7 @@ const CHANNELS = [
     id: "games",
     name: "breaks",
     category: "Community",
-    topic: "Share study breaks and activities",
+    topic: "Share games and activities",
   },
   {
     id: "design",
@@ -73,7 +73,7 @@ const CHANNELS = [
     id: "proxies",
     name: "links",
     category: "Help & Tech",
-    topic: "Free study links, status and troubleshooting",
+    topic: "Free links, status and troubleshooting",
   },
   {
     id: "help",
@@ -84,6 +84,16 @@ const CHANNELS = [
 ];
 const CATEGORIES = ["Information", "Community", "Creative", "Help & Tech"];
 const PRESENCE = [];
+const ROLE_RANK = { owner: 4, admin: 3, moderator: 2, member: 1 };
+const DEFAULT_SERVERS = [
+  {
+    id: "study-hub",
+    name: "LUNAR",
+    owner: "system",
+    locked: true,
+    channels: CHANNELS,
+  },
+];
 
 function seedMessages() {
   const now = Date.now();
@@ -91,14 +101,14 @@ function seedMessages() {
     general: [
       {
         id: "seed-1",
-        author: "Study Hub",
+        author: "LUNAR",
         color: COLORS[0],
-        text: "Welcome to **Study Chat**! Messages sync across signed-in devices. Try `**bold**`, `*italic*`, `code`, @mentions and reactions.",
+        text: "Welcome to **Chat**! Messages sync across signed-in devices. Try `**bold**`, `*italic*`, `code`, @mentions and reactions.",
         time: now - 1000 * 60 * 14,
       },
       {
         id: "seed-2",
-        author: "Study Hub",
+        author: "LUNAR",
         color: COLORS[1],
         text: "Tip: press **Ctrl+K** to jump anywhere. Try typing `snow` or `santa` on the home page for winter easter eggs. ❄️",
         time: now - 1000 * 60 * 9,
@@ -107,7 +117,7 @@ function seedMessages() {
     games: [
       {
         id: "seed-3",
-        author: "Study Hub",
+        author: "LUNAR",
         color: COLORS[0],
         text: "Over 1,500 games live in the library. Use **Play embedded** or open them in an `about:blank` tab. 🎮",
         time: now - 1000 * 60 * 22,
@@ -116,7 +126,7 @@ function seedMessages() {
     music: [
       {
         id: "seed-6",
-        author: "Study Hub",
+        author: "LUNAR",
         color: COLORS[3],
         text: "Open **Movies & Music** for free films, live concerts and radio — no Spotify or Apple account needed. 🎧",
         time: now - 1000 * 60 * 31,
@@ -125,16 +135,16 @@ function seedMessages() {
     proxies: [
       {
         id: "seed-4",
-        author: "Study Hub",
+        author: "LUNAR",
         color: COLORS[0],
-        text: "Study Links is 100% free. Press **Generate 32 working links** to get verified links on 32 `geography-notes.top` study hosts.",
+        text: "Link Forge is 100% free. Press **Generate 32 working links** to get verified links on 32 `geography-notes.top` mirror hosts.",
         time: now - 1000 * 60 * 18,
       },
     ],
     help: [
       {
         id: "seed-5",
-        author: "Study Hub",
+        author: "LUNAR",
         color: COLORS[0],
         text: "Need a hand? Ask here. Tip: **Escape** goes home and **Ctrl+K** opens navigation.",
         time: now - 1000 * 60 * 30,
@@ -203,6 +213,16 @@ function formatMessage(text) {
 export default function Chat() {
   const [data, setData] = useState(readStore);
   const [channel, setChannel] = useState("general");
+  const [servers, setServers] = useState(DEFAULT_SERVERS);
+  const [activeServerId, setActiveServerId] = useState("study-hub");
+  const [roles, setRoles] = useState({});
+  const [members, setMembers] = useState([]);
+  const [myRole, setMyRole] = useState("member");
+  const [modal, setModal] = useState(null);
+  const [modalName, setModalName] = useState("");
+  const [modalTopic, setModalTopic] = useState("");
+  const [modalBusy, setModalBusy] = useState(false);
+  const [modalError, setModalError] = useState("");
   const [text, setText] = useState("");
   const [emoji, setEmoji] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
@@ -224,7 +244,7 @@ export default function Chat() {
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [syncState, setSyncState] = useState("");
-  const name = cloud.online && auth?.name ? auth.name : data.name || "Study Guest";
+  const name = cloud.online && auth?.name ? auth.name : data.name || "Guest";
 
   async function jsonRequest(base, path, options = {}) {
     const response = await fetch(base + path, {
@@ -242,6 +262,36 @@ export default function Chat() {
       throw error;
     }
     return payload;
+  }
+
+  function applyServerState(state) {
+    if (!state || !Array.isArray(state.servers) || !state.servers.length) return;
+    setServers(state.servers);
+    setRoles(state.roles && typeof state.roles === "object" ? state.roles : {});
+    setMembers(Array.isArray(state.members) ? state.members : []);
+    setMyRole(state.role || "member");
+  }
+
+  async function pullServers(base, token) {
+    try {
+      const state = await jsonRequest(
+        base,
+        "/api/chat/servers?token=" + encodeURIComponent(token),
+      );
+      applyServerState(state);
+      return state;
+    } catch (error) {
+      if (error?.status === 401) {
+        try {
+          localStorage.removeItem(AUTH_STORE);
+          localStorage.removeItem("lunar.account.auth.v1");
+        } catch {}
+        setAuth(null);
+        setCloud((old) => ({ ...old, online: false }));
+        setAuthError("Your chat session expired. Sign in again.");
+      }
+      return null;
+    }
   }
 
   async function pullMessages(base, token, channelId) {
@@ -319,6 +369,7 @@ export default function Chat() {
       });
       setAuthPass("");
       setAuthName("");
+      await pullServers(cloud.base, next.token);
       await pullMessages(cloud.base, next.token, channel);
     } catch (error) {
       setAuthError(error?.message || "Could not sign in.");
@@ -379,6 +430,7 @@ export default function Chat() {
         setAuth({ token: saved.token, name: data.name });
         setCloud({ checked: true, available: true, base: found, online: true });
         setData((old) => ({ ...old, name: data.name }));
+        pullServers(found, saved.token);
       } catch {
         if (cancelled) return;
         try {
@@ -412,15 +464,74 @@ export default function Chat() {
     };
   }, []);
 
-  const active = CHANNELS.find((item) => item.id === channel) || CHANNELS[0];
+  const activeServer =
+    servers.find((item) => item.id === activeServerId) || servers[0] || DEFAULT_SERVERS[0];
+  const serverChannels =
+    Array.isArray(activeServer.channels) && activeServer.channels.length
+      ? activeServer.channels
+      : CHANNELS;
+  const active = serverChannels.find((item) => item.id === channel) || serverChannels[0] || CHANNELS[0];
+  const channelGroups = [];
+  for (const item of serverChannels) {
+    const category = item.category || "Channels";
+    let group = channelGroups.find((entry) => entry.name === category);
+    if (!group) {
+      group = { name: category, items: [] };
+      channelGroups.push(group);
+    }
+    group.items.push(item);
+  }
   const messages = Array.isArray(data.messages[active.id]) ? data.messages[active.id] : [];
   const visibleMessages = query.trim()
     ? messages.filter((m) => (m.author + " " + m.text).toLowerCase().includes(query.trim().toLowerCase()))
     : messages;
-  const onlineMembers = [
-    { name, role: "You", status: "online", self: true },
-    ...PRESENCE,
-  ];
+  const memberRole = (memberName) =>
+    roles[String(memberName || "").toLowerCase()] ||
+    (memberName === name ? myRole : "member");
+  const myRank = cloud.online ? ROLE_RANK[memberRole(name)] || 1 : 1;
+  const canModerate = cloud.online && (myRank >= 2 || activeServer.owner === name);
+  const canManageRoles = cloud.online && myRank >= 3;
+  const onlineMembers =
+    cloud.online && members.length
+      ? members
+          .map((member) => ({
+            name: member.name,
+            role: memberRole(member.name),
+            status: "online",
+            self: member.name === name,
+            joinedAt: member.joinedAt,
+          }))
+          .sort(
+            (a, b) =>
+              Number(b.self) - Number(a.self) ||
+              (ROLE_RANK[b.role] || 1) - (ROLE_RANK[a.role] || 1) ||
+              a.name.localeCompare(b.name),
+          )
+      : [{ name, role: "You", status: "online", self: true }, ...PRESENCE];
+
+  useEffect(() => {
+    if (!cloud.online || !auth?.token || !cloud.base) return;
+    const tick = () => {
+      if (document.visibilityState === "visible") pullServers(cloud.base, auth.token);
+    };
+    tick();
+    const timer = setInterval(tick, 7000);
+    return () => clearInterval(timer);
+  }, [cloud.online, cloud.base, auth?.token]);
+
+  useEffect(() => {
+    if (!servers.length) return;
+    if (!servers.some((item) => item.id === activeServerId)) {
+      const first = servers[0];
+      setActiveServerId(first.id);
+      setChannel(first.channels?.[0]?.id || "general");
+      return;
+    }
+    const server = servers.find((item) => item.id === activeServerId);
+    if (server && !(server.channels || []).some((item) => item.id === channel)) {
+      setChannel(server.channels?.[0]?.id || "general");
+    }
+  }, [servers, activeServerId, channel]);
 
   // Keep signed-in channels in sync across browsers/devices.
   useEffect(() => {
@@ -579,6 +690,104 @@ export default function Chat() {
     });
   }
 
+  function openModal(type) {
+    setModal(type);
+    setModalName("");
+    setModalTopic("");
+    setModalError("");
+  }
+  function closeModal() {
+    if (modalBusy) return;
+    setModal(null);
+    setModalError("");
+  }
+  async function submitModal(event) {
+    event.preventDefault();
+    if (!cloud.online || !auth?.token) return;
+    const nameValue = modalName.trim();
+    if (!nameValue) {
+      setModalError(modal === "server" ? "Enter a server name." : "Enter a channel name.");
+      return;
+    }
+    setModalBusy(true);
+    setModalError("");
+    try {
+      const body =
+        modal === "server"
+          ? { token: auth.token, action: "create-server", name: nameValue }
+          : {
+              token: auth.token,
+              action: "create-channel",
+              serverId: activeServer.id,
+              name: nameValue,
+              topic: modalTopic.trim(),
+            };
+      const state = await jsonRequest(cloud.base, "/api/chat/servers", { method: "POST", body });
+      applyServerState(state);
+      if (state.server) {
+        setActiveServerId(state.server.id);
+        const nextChannel = state.channel || state.server.channels?.[0];
+        if (nextChannel) setChannel(nextChannel.id);
+      }
+      setModal(null);
+    } catch (error) {
+      setModalError(error?.message || "Could not create that right now.");
+    } finally {
+      setModalBusy(false);
+    }
+  }
+  async function deleteChannel() {
+    if (!cloud.online || !auth?.token) return;
+    if (!confirm(`Delete #${active.name} and its messages?`)) return;
+    try {
+      const state = await jsonRequest(cloud.base, "/api/chat/servers", {
+        method: "POST",
+        body: {
+          token: auth.token,
+          action: "delete-channel",
+          serverId: activeServer.id,
+          channelId: active.id,
+        },
+      });
+      applyServerState(state);
+      const server = state.servers?.find((item) => item.id === activeServer.id) || state.servers?.[0];
+      if (server) setChannel(server.channels?.[0]?.id || "general");
+    } catch (error) {
+      setSyncState(error?.message || "Could not delete channel.");
+    }
+  }
+  async function deleteServer() {
+    if (!cloud.online || !auth?.token) return;
+    if (!confirm(`Delete the server "${activeServer.name}" and all of its channels?`)) return;
+    try {
+      const state = await jsonRequest(cloud.base, "/api/chat/servers", {
+        method: "POST",
+        body: { token: auth.token, action: "delete-server", serverId: activeServer.id },
+      });
+      applyServerState(state);
+      const first = state.servers?.[0];
+      if (first) {
+        setActiveServerId(first.id);
+        setChannel(first.channels?.[0]?.id || "general");
+      }
+    } catch (error) {
+      setSyncState(error?.message || "Could not delete server.");
+    }
+  }
+  async function changeRole(targetName, nextRole) {
+    if (!cloud.online || !auth?.token) return;
+    try {
+      const state = await jsonRequest(cloud.base, "/api/chat/servers", {
+        method: "POST",
+        body: { token: auth.token, action: "set-role", name: targetName, role: nextRole },
+      });
+      applyServerState(state);
+      setSyncState(`Updated ${targetName} to ${nextRole}.`);
+    } catch (error) {
+      setSyncState(error?.message || "Could not update role.");
+    }
+  }
+
   function insertEmoji(value) {
     setText((old) => old + value);
     setEmoji(false);
@@ -598,7 +807,7 @@ export default function Chat() {
             <span class="chat-auth-icon">
               <I n="Chat" size={28} />
             </span>
-            <h2>{authMode === "register" ? "Create your Study Chat account" : "Sign in to Study Chat"}</h2>
+            <h2>{authMode === "register" ? "Create your Chat account" : "Sign in to Chat"}</h2>
             <p>
               Sign in once and your messages sync live across every browser and
               device signed into the same account.
@@ -648,26 +857,48 @@ export default function Chat() {
                 ? "Already have an account? Sign in"
                 : "New here? Create an account"}
             </button>
-            <small>No email needed - passwords are stored as salted hashes on Study Cloud.</small>
+            <small>No email needed - passwords are stored as salted hashes on LUNAR Cloud.</small>
           </form>
         </div>
       )}
       <div class="chat-servers" aria-label="Servers">
-        <button
-          type="button"
-          class="chat-server active"
-          title="Study Hub"
-          aria-label="Study Hub"
-          onClick={() => setChannel("general")}
-        >
-          <I n="Chat" size={22} />
-        </button>
+        {servers.map((server) => (
+          <button
+            type="button"
+            key={server.id}
+            class={"chat-server" + (activeServer.id === server.id ? " active" : "")}
+            title={server.name}
+            aria-label={server.name}
+            onClick={() => {
+              setActiveServerId(server.id);
+              const firstChannel = server.channels?.[0]?.id || "general";
+              setChannel(firstChannel);
+            }}
+          >
+            {server.id === "study-hub" ? <I n="Chat" size={22} /> : initials(server.name)}
+          </button>
+        ))}
+        {cloud.online && (
+          <button
+            type="button"
+            class="chat-server add"
+            title="Create server"
+            aria-label="Create server"
+            onClick={() => openModal("server")}
+          >
+            <I n="Plus" size={20} />
+          </button>
+        )}
       </div>
 
       <div class="chat-sidebar">
-        <button type="button" class="chat-server-head" onClick={() => setChannel("general")}>
+        <button
+          type="button"
+          class="chat-server-head"
+          onClick={() => setChannel(serverChannels[0]?.id || "general")}
+        >
           <div>
-            <b>Study Hub</b>
+            <b>{activeServer.name}</b>
             <small>
               {cloud.online
                 ? "Signed in - synced live"
@@ -678,16 +909,29 @@ export default function Chat() {
           </div>
           <I n="ChevronDown" size={16} />
         </button>
+        {cloud.online && (
+          <div class="chat-channel-tools">
+            <button type="button" onClick={() => openModal("channel")}>
+              + Channel
+            </button>
+            {activeServer.id !== "study-hub" &&
+              (myRank >= 3 || activeServer.owner === name) && (
+                <button type="button" class="danger" onClick={deleteServer}>
+                  Delete server
+                </button>
+              )}
+          </div>
+        )}
         <div class="chat-channel-scroll">
           <div class="chat-channels">
-            {CATEGORIES.map((category) => (
-              <Fragment key={category}>
+            {channelGroups.map((group) => (
+              <Fragment key={group.name}>
                 <div class="chat-category">
                   <span>
-                    <I n="ChevronDown" size={11} /> {category}
+                    <I n="ChevronDown" size={11} /> {group.name}
                   </span>
                 </div>
-                {CHANNELS.filter((item) => item.category === category).map((item) => (
+                {group.items.map((item) => (
                   <button
                     type="button"
                     class={(active.id === item.id ? "active" : "") + (item.locked ? " locked" : "")}
@@ -747,6 +991,21 @@ export default function Chat() {
               onInput={(event) => setQuery(event.currentTarget.value)}
             />
           </form>
+          {cloud.online &&
+            active.id !== "general" &&
+            active.name !== "general" &&
+            !active.locked &&
+            (canModerate || activeServer.owner === name || active.createdBy === name) && (
+              <button
+                type="button"
+                class="chat-head-btn chat-delete-channel"
+                title="Delete channel"
+                aria-label="Delete channel"
+                onClick={deleteChannel}
+              >
+                Delete channel
+              </button>
+            )}
           <button
             type="button"
             class="chat-head-btn"
@@ -761,7 +1020,7 @@ export default function Chat() {
             value={active.id}
             onChange={(event) => setChannel(event.target.value)}
           >
-            {CHANNELS.map((item) => (
+            {serverChannels.map((item) => (
               <option value={item.id}>#{item.name}</option>
             ))}
           </select>
@@ -780,7 +1039,7 @@ export default function Chat() {
               This is the start of the #{active.name} channel. {active.topic}.{" "}
               {cloud.online
                 ? "Messages sync live for everyone signed in."
-                : "Messages sync live across Study Hub."}
+                : "Messages sync live across LUNAR."}
             </p>
           </div>
           {visibleMessages.map((message, index) => {
@@ -813,7 +1072,16 @@ export default function Chat() {
                     {!grouped && (
                       <div class="chat-line">
                         <b style={{ color: authorColor(message.author) }}>{message.author}</b>
-                        {message.author === "Luna" && <span class="chat-role-bot">BOT</span>}
+                        {message.author === "Luna" ? (
+                          <span class="chat-role-bot">BOT</span>
+                        ) : (
+                          cloud.online &&
+                          memberRole(message.author) !== "member" && (
+                            <span class={"chat-role-badge role-" + memberRole(message.author)}>
+                              {memberRole(message.author)}
+                            </span>
+                          )
+                        )}
                         <small>{formatTime(message.time)}</small>
                       </div>
                     )}
@@ -863,7 +1131,7 @@ export default function Chat() {
                     >
                       ↩
                     </button>
-                    {message.author === name && (
+                    {(message.author === name || canModerate) && (
                       <button type="button" title="Delete message" onClick={() => removeMessage(message.id)}>
                         🗑
                       </button>
@@ -936,28 +1204,113 @@ export default function Chat() {
         <div class="chat-members">
           <small>Online — {onlineMembers.length}</small>
           <div class="chat-member-group">Members</div>
-          {onlineMembers.map((member) => (
-            <button type="button" class="chat-member" onClick={() => mention(member.name)} title={"Mention @" + member.name}>
-              <span class="chat-avatar small" style={{ background: avatarColor(member.name) }}>
-                {initials(member.name)}
-                <i class={"presence-dot " + member.status} />
-              </span>
-              <div>
-                <b style={{ color: member.self ? "#fff" : authorColor(member.name) }}>
-                  {member.name}
-                  {member.self && <span class="chat-you">YOU</span>}
-                </b>
-                <small>{member.bot ? "🤖 " : ""}{member.role}</small>
+          {onlineMembers.map((member) => {
+            const roleName = cloud.online
+              ? memberRole(member.name)
+              : member.self
+                ? "member"
+                : member.role;
+            const canEditThisRole =
+              cloud.online &&
+              canManageRoles &&
+              !member.self &&
+              roleName !== "owner" &&
+              !(roleName === "admin" && myRank < 4);
+            return (
+              <div class="chat-member-row" key={member.name}>
+                <button
+                  type="button"
+                  class="chat-member"
+                  onClick={() => mention(member.name)}
+                  title={"Mention @" + member.name}
+                >
+                  <span class="chat-avatar small" style={{ background: avatarColor(member.name) }}>
+                    {initials(member.name)}
+                    <i class={"presence-dot " + member.status} />
+                  </span>
+                  <div>
+                    <b style={{ color: member.self ? "#fff" : authorColor(member.name) }}>
+                      {member.name}
+                      {member.self && <span class="chat-you">YOU</span>}
+                    </b>
+                    <small>{member.bot ? "BOT " : ""}{roleName}</small>
+                  </div>
+                </button>
+                {cloud.online && (
+                  <span class={"chat-role-badge role-" + roleName}>{roleName}</span>
+                )}
+                {canEditThisRole && (
+                  <select
+                    class="chat-role-select"
+                    aria-label={"Role for " + member.name}
+                    value={roleName}
+                    onChange={(event) => changeRole(member.name, event.currentTarget.value)}
+                  >
+                    <option value="member">Member</option>
+                    <option value="moderator">Moderator</option>
+                    {(myRank >= 4 || roleName === "admin") && (
+                      <option value="admin">Admin</option>
+                    )}
+                  </select>
+                )}
               </div>
-            </button>
-          ))}
-                    <small class="chat-tip">
+            );
+          })}
+          <small class="chat-tip">
             {cloud.online
-              ? "Signed in — messages sync live with every device on this account. Click a member to mention them."
-              : "Sign in to sync live across every device on Study Hub."}
+              ? roleDescription(myRole)
+              : "Sign in to sync live across every device on LUNAR."}
           </small>
+        </div>
+      )}
+
+      {modal && (
+        <div
+          class="chat-modal-scrim"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeModal();
+          }}
+        >
+          <form class="chat-modal" onSubmit={submitModal}>
+            <h3>{modal === "server" ? "Create a server" : `Create a channel in ${activeServer.name}`}</h3>
+            <label>
+              {modal === "server" ? "Server name" : "Channel name"}
+              <input
+                autoFocus
+                maxLength={modal === "server" ? 40 : 24}
+                value={modalName}
+                onInput={(event) => setModalName(event.currentTarget.value)}
+                placeholder={modal === "server" ? "Study group" : "homework-help"}
+              />
+            </label>
+            {modal === "channel" && (
+              <label>
+                Topic
+                <input
+                  maxLength={120}
+                  value={modalTopic}
+                  onInput={(event) => setModalTopic(event.currentTarget.value)}
+                  placeholder="What is this channel for?"
+                />
+              </label>
+            )}
+            {modalError && <p class="chat-auth-error" role="alert">{modalError}</p>}
+            <div class="row wrap">
+              <button type="submit" class="primary" disabled={modalBusy}>
+                {modalBusy ? "Creating..." : modal === "server" ? "Create server" : "Create channel"}
+              </button>
+              <button type="button" onClick={closeModal}>Cancel</button>
+            </div>
+          </form>
         </div>
       )}
     </div>
   );
+}
+
+function roleDescription(role) {
+  if (role === "owner") return "You are the owner: manage roles, servers, channels and all messages.";
+  if (role === "admin") return "Admin: manage roles below owner, servers, channels and all messages.";
+  if (role === "moderator") return "Moderator: delete any message and manage channels.";
+  return "Member: chat, react and create your own servers and channels.";
 }
