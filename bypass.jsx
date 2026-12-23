@@ -23,6 +23,7 @@ import {
 import { TRACKER_GROUPS, TRACKER_DOMAINS } from "./trackers.mjs";
 import {
   TESTER_TIERS,
+  keyApiBases,
   verifyTesterKey,
 } from "./tester-keys.mjs";
 
@@ -743,6 +744,49 @@ function TesterTab({ p, update }) {
   const [seeded, setSeeded] = useState([]);
   const [keyInput, setKeyInput] = useState("");
   const [message, setMessage] = useState("");
+  const [ownerInput, setOwnerInput] = useState("");
+  const [ownerToken, setOwnerToken] = useState(() => {
+    try {
+      return localStorage.getItem("lunar.owner.token") || "";
+    } catch {
+      return "";
+    }
+  });
+  const [ownerName, setOwnerName] = useState("");
+  const [ownerBusy, setOwnerBusy] = useState(false);
+  const [batch, setBatch] = useState([]);
+  const [tier, setTier] = useState("T");
+  const [days, setDays] = useState(30);
+  const [count, setCount] = useState(3);
+  const isOwner = !!ownerName;
+
+  async function keyRequest(path, options = {}) {
+    let lastError = null;
+    for (const base of keyApiBases()) {
+      try {
+        const response = await fetch(base + path, {
+          method: options.method || "GET",
+          headers: options.body ? { "content-type": "application/json" } : undefined,
+          body: options.body ? JSON.stringify(options.body) : undefined,
+          cache: "no-store",
+          signal: AbortSignal.timeout(9000),
+        });
+        const type = response.headers.get("content-type") || "";
+        if (!type.includes("application/json")) continue;
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const error = new Error(data.error || "Request failed (" + response.status + ")");
+          error.status = response.status;
+          throw error;
+        }
+        return data;
+      } catch (error) {
+        if (error?.status) throw error;
+        lastError = error;
+      }
+    }
+    throw lastError || new Error("Key service is unavailable right now.");
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -751,7 +795,8 @@ function TesterTab({ p, update }) {
       .then(async (data) => {
         const rows = [];
         for (const entry of data.keys || []) {
-          rows.push({ ...entry, ...(await verifyTesterKey(entry.key)) });
+          const checked = await verifyTesterKey(entry.key);
+          rows.push({ ...entry, ...checked });
         }
         if (!cancelled) setSeeded(rows);
       })
@@ -760,6 +805,28 @@ function TesterTab({ p, update }) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!ownerToken) {
+      setOwnerName("");
+      return;
+    }
+    keyRequest("/api/keys/owner?token=" + encodeURIComponent(ownerToken))
+      .then((data) => {
+        if (!cancelled) setOwnerName(data.name || "Owner");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setOwnerName("");
+        try {
+          localStorage.removeItem("lunar.owner.token");
+        } catch {}
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerToken]);
 
   async function redeem(input) {
     const check = await verifyTesterKey(input);
@@ -775,6 +842,75 @@ function TesterTab({ p, update }) {
     setMessage(`Redeemed ${check.tierLabel} access — ${check.daysLeft} day(s) left.`);
   }
 
+  async function redeemOwner(event) {
+    event.preventDefault();
+    const key = ownerInput.trim();
+    if (!key) {
+      setMessage("Enter the owner key.");
+      return;
+    }
+    setOwnerBusy(true);
+    setMessage("");
+    try {
+      let accountToken = "";
+      try {
+        const saved =
+          JSON.parse(localStorage.getItem("lunar.chat.auth.v1") || "null") ||
+          JSON.parse(localStorage.getItem("lunar.account.auth.v1") || "null");
+        accountToken = saved?.token || "";
+      } catch {}
+      const data = await keyRequest("/api/keys/redeem", {
+        method: "POST",
+        body: { key, accountToken },
+      });
+      try {
+        localStorage.setItem("lunar.owner.token", data.ownerToken);
+      } catch {}
+      setOwnerToken(data.ownerToken);
+      setOwnerName(data.name || "Owner");
+      setOwnerInput("");
+      setMessage("Owner key redeemed. Key generation unlocked for this owner session.");
+    } catch (error) {
+      setMessage(error?.message || "Could not redeem owner key.");
+    } finally {
+      setOwnerBusy(false);
+    }
+  }
+
+  function lockOwner() {
+    try {
+      localStorage.removeItem("lunar.owner.token");
+    } catch {}
+    setOwnerToken("");
+    setOwnerName("");
+    setBatch([]);
+    setMessage("Owner tools locked on this browser.");
+  }
+
+  async function makeBatch() {
+    if (!ownerToken) return setMessage("Redeem the owner key first.");
+    setOwnerBusy(true);
+    setMessage("Generating keys…");
+    try {
+      const data = await keyRequest("/api/keys/generate", {
+        method: "POST",
+        body: { token: ownerToken, tier, days: Number(days), count: Number(count) },
+      });
+      setBatch(Array.isArray(data.keys) ? data.keys : []);
+      setMessage(
+        "Generated " +
+          (data.keys?.length || 0) +
+          " " +
+          (data.tierLabel || tier) +
+          " key(s).",
+      );
+    } catch (error) {
+      setMessage(error?.message || "Could not generate keys.");
+    } finally {
+      setOwnerBusy(false);
+    }
+  }
+
   const tester = p.tester;
   return (
     <>
@@ -788,34 +924,76 @@ function TesterTab({ p, update }) {
             <small>{TESTER_TIERS[tester.tier]?.perks.join(" · ")}</small>
           </p>
         ) : (
-          <p>No tester key redeemed on this profile yet.</p>
+          <p>No access key redeemed on this profile yet.</p>
         )}
         <div class="row wrap">
           <input
-            aria-label="Tester key"
-            placeholder="LUNAR-T0G4C-XXXXXXXXXX-XXXXXXXX"
+            aria-label="Access key"
+            placeholder="STUDY-T-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
             value={keyInput}
             onInput={(e) => setKeyInput(e.currentTarget.value)}
             style="min-width:260px"
           />
-          <button class="primary" onClick={() => redeem(keyInput)}>Redeem key</button>
+          <button class="primary" onClick={() => redeem(keyInput)}>
+            Redeem key
+          </button>
           {tester && (
-            <button onClick={() => { update({ tester: null }); setMessage("Tester access removed."); }}>
+            <button
+              onClick={() => {
+                update({ tester: null });
+                setMessage("Tester access removed.");
+              }}
+            >
               Sign out tester
             </button>
           )}
         </div>
+      </div>
+
+      <div class="widget">
+        <b>Owner key</b>
+        {isOwner ? (
+          <>
+            <p role="status">
+              Owner tools unlocked for <b>{ownerName}</b>. Only this owner session can create keys.
+            </p>
+            <div class="row wrap">
+              <button onClick={lockOwner}>Lock owner tools</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>
+              Redeem the single owner key on your account to unlock key generation. Without it, nobody can create
+              Tester, Builder or Operator keys.
+            </p>
+            <form class="row wrap" onSubmit={redeemOwner}>
+              <input
+                type="password"
+                aria-label="Owner key"
+                placeholder="GEO-OWNER-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                value={ownerInput}
+                onInput={(e) => setOwnerInput(e.currentTarget.value)}
+                autocomplete="off"
+                style="min-width:260px"
+              />
+              <button class="primary" type="submit" disabled={ownerBusy}>
+                {ownerBusy ? "Checking…" : "Redeem owner key"}
+              </button>
+            </form>
+          </>
+        )}
         <p role="status">{message}</p>
       </div>
 
       {seeded.length > 0 && (
         <>
-          <h3>Issued tester keys</h3>
+          <h3>Issued access keys</h3>
           <div class="link-list">
             {seeded.map((row) => (
               <div class="link-line">
                 <div>
-                  <code>{row.label || "Tester key"}</code> · <span class="badge">{row.tierLabel || row.tier}</span>
+                  <code>{row.label || "Access key"}</code> · <span class="badge">{row.tierLabel || row.tier}</span>
                   <br />
                   <code class="clip">{row.key}</code>
                   <br />
@@ -823,7 +1001,15 @@ function TesterTab({ p, update }) {
                 </div>
                 <div class="row">
                   <CopyButton text={row.key} />
-                  <button disabled={!row.valid} onClick={() => { setKeyInput(row.key); redeem(row.key); }}>Redeem</button>
+                  <button
+                    disabled={!row.valid}
+                    onClick={() => {
+                      setKeyInput(row.key);
+                      redeem(row.key);
+                    }}
+                  >
+                    Redeem
+                  </button>
                 </div>
               </div>
             ))}
@@ -831,11 +1017,50 @@ function TesterTab({ p, update }) {
         </>
       )}
 
-      <h3>Key issuing</h3>
-      <p>
-        Tester, Builder and Operator keys are issued by the site owner or an admin. Public key generation is
-        disabled, so a key cannot be created from this page.
-      </p>
+      {isOwner ? (
+        <>
+          <h3>Key generator</h3>
+          <p>
+            Create keys for any access tier and duration. Every generated key is stored on Study Cloud and can only
+            be verified by the server.
+          </p>
+          <div class="row wrap">
+            <label>
+              Tier{" "}
+              <select value={tier} onChange={(e) => setTier(e.currentTarget.value)}>
+                {Object.values(TESTER_TIERS).map((t) => (
+                  <option value={t.id}>{t.label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Days <input type="number" min="1" max="3650" value={days} onInput={(e) => setDays(e.currentTarget.value)} />
+            </label>
+            <label>
+              Count <input type="number" min="1" max="50" value={count} onInput={(e) => setCount(e.currentTarget.value)} />
+            </label>
+            <button class="primary" disabled={ownerBusy} onClick={makeBatch}>
+              {ownerBusy ? "Working…" : "Generate keys"}
+            </button>
+          </div>
+          {batch.length > 0 && (
+            <>
+              <textarea rows="6" readOnly value={batch.join("\n")} aria-label="Generated access keys" />
+              <div class="row wrap">
+                <CopyButton text={batch.join("\n")} label="Copy keys" />
+                <button onClick={() => download(JSON.stringify({ keys: batch }, null, 2), "access-keys.json")}>
+                  Download JSON
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <h3>Key generator</h3>
+          <p>Locked. Only the holder of the owner key can generate Tester, Builder or Operator keys.</p>
+        </>
+      )}
     </>
   );
 }

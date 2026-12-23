@@ -734,7 +734,6 @@ async function handleChat(request, env) {
     if (!session) return json({ error: "Sign in to use Study Chat." }, 401);
     const { meta, changed } = await ensureChatMeta(env);
     let dirty = changed;
-    if (claimChatOwner(meta, session.name)) dirty = true;
     if (ensureChatMember(meta, session.name)) dirty = true;
     if (request.method === "GET") {
       if (dirty) await saveChatMeta(env, meta);
@@ -957,6 +956,159 @@ async function handleChat(request, env) {
   return json({ error: "Not found." }, 404);
 }
 
+/* ---------- Owner key + server-issued access keys (/api/keys/*) ---------- */
+
+const KEY_TIERS = {
+  T: {
+    label: "Tester",
+    perks: ["Tester badge", "Early access tools", "Extended relay diagnostics"],
+  },
+  B: {
+    label: "Builder",
+    perks: ["Everything in Tester", "Mirror kit batch export", "Unlimited saved host pool"],
+  },
+  O: {
+    label: "Operator",
+    perks: ["Everything in Builder", "Community server moderation tools", "Key batch generator"],
+  },
+};
+const OWNER_KEY_HASH_KEY = "owner:keyhash";
+const OWNER_SESSION_KEY = "owner:session";
+
+async function sha256HexText(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text)));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function normalizeAccessKey(value) {
+  return String(value || "").trim().replace(/\s+/g, "").toUpperCase();
+}
+
+async function readOwnerSession(env, token) {
+  if (!token || typeof token !== "string" || token.length > 300) return null;
+  const saved = await env.LUNAR_SERVERS.get(OWNER_SESSION_KEY, "json");
+  if (!saved?.tokenHash) return null;
+  const hash = await sha256HexText(token);
+  return safeEqual(hash, saved.tokenHash) ? saved : null;
+}
+
+function keyExpiry(days, now = Date.now()) {
+  const cleanDays = Math.max(1, Math.min(3650, Math.floor(Number(days) || 30)));
+  return { days: cleanDays, expiresAt: now + cleanDays * 86400000 };
+}
+
+async function handleKeys(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (!env?.LUNAR_SERVERS) return json({ error: "Key storage is not configured." }, 503);
+  const url = new URL(request.url);
+  const route = url.pathname.replace(/^\/api\/keys\/?/, "");
+  let body = {};
+  if (request.method === "POST") {
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: "Send a JSON body." }, 400);
+    }
+  }
+  const token = body.token || url.searchParams.get("token") || "";
+
+  if (route === "verify") {
+    const key = normalizeAccessKey(body.key || url.searchParams.get("key"));
+    if (!key) return json({ valid: false, reason: "Enter an access key." }, 400);
+    const saved = await env.LUNAR_SERVERS.get("issued:key:" + key, "json");
+    if (!saved || !KEY_TIERS[saved.tier]) {
+      return json({ valid: false, reason: "Unknown or revoked access key." });
+    }
+    const now = Date.now();
+    if (!Number.isFinite(saved.expiresAt) || saved.expiresAt <= now) {
+      return json({ valid: false, reason: "This key has expired.", tier: saved.tier, expiresAt: saved.expiresAt });
+    }
+    const tier = KEY_TIERS[saved.tier];
+    return json({
+      valid: true,
+      key,
+      tier: saved.tier,
+      tierLabel: tier.label,
+      perks: tier.perks,
+      expiresAt: saved.expiresAt,
+      daysLeft: Math.max(0, Math.ceil((saved.expiresAt - now) / 86400000)),
+    });
+  }
+
+  if (route === "owner") {
+    const owner = await readOwnerSession(env, token);
+    if (!owner) return json({ error: "Owner key not redeemed." }, 401);
+    return json({ owner: true, name: owner.name || "Owner" });
+  }
+
+  if (route === "redeem") {
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const key = normalizeAccessKey(body.key);
+    if (!key) return json({ error: "Enter the owner key." }, 400);
+    const ownerHash = await env.LUNAR_SERVERS.get(OWNER_KEY_HASH_KEY);
+    const submittedHash = await sha256HexText(key);
+    if (!ownerHash || !safeEqual(submittedHash, String(ownerHash).trim().toLowerCase())) {
+      return json({ error: "That owner key is not valid." }, 403);
+    }
+    const chatSession = body.accountToken ? await readChatSession(env, body.accountToken) : null;
+    const name = chatSession?.name || "";
+    const ownerToken = bytesToB64Url(crypto.getRandomValues(new Uint8Array(32)));
+    await env.LUNAR_SERVERS.put(
+      OWNER_SESSION_KEY,
+      JSON.stringify({
+        tokenHash: await sha256HexText(ownerToken),
+        name,
+        createdAt: Date.now(),
+      }),
+    );
+    if (name) {
+      const { meta } = await ensureChatMeta(env);
+      for (const [memberKey, role] of Object.entries(meta.roles)) {
+        if (role === "owner") delete meta.roles[memberKey];
+      }
+      meta.roles[name.toLowerCase()] = "owner";
+      ensureChatMember(meta, name);
+      await saveChatMeta(env, meta);
+    }
+    return json({
+      ownerToken,
+      name: name || "Owner",
+      message: "Owner key redeemed. Key generation unlocked.",
+    });
+  }
+
+  if (route === "generate") {
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+    const owner = await readOwnerSession(env, token);
+    if (!owner) return json({ error: "Redeem the owner key first. Only the owner can generate keys." }, 403);
+    const tierId = String(body.tier || "T").toUpperCase();
+    if (!KEY_TIERS[tierId]) return json({ error: "Unknown tier." }, 400);
+    const { days, expiresAt } = keyExpiry(body.days);
+    const count = Math.max(1, Math.min(50, Math.floor(Number(body.count) || 1)));
+    const keys = [];
+    const now = Date.now();
+    for (let i = 0; i < count; i++) {
+      const raw = randomHex(12).toUpperCase();
+      const key = `STUDY-${tierId}-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20, 24)}`;
+      await env.LUNAR_SERVERS.put(
+        "issued:key:" + key,
+        JSON.stringify({
+          tier: tierId,
+          label: KEY_TIERS[tierId].label,
+          days,
+          createdAt: now,
+          expiresAt,
+          issuedBy: owner.name || "owner",
+        }),
+      );
+      keys.push(key);
+    }
+    return json({ keys, tier: tierId, tierLabel: KEY_TIERS[tierId].label, days, expiresAt });
+  }
+
+  return json({ error: "Not found." }, 404);
+}
+
 /* ---------- Temporary image host for the AI assistant (/api/ai/*) ---------- */
 
 async function handleAI(request, env) {
@@ -1102,6 +1254,7 @@ export default {
       return handleChat(request, env);
     if (url.pathname === "/api/kahoot/session") return handleKahootSession(request);
     if (url.pathname === "/api/kahoot/ws") return handleKahootSocket(request);
+    if (url.pathname.startsWith("/api/keys/")) return handleKeys(request, env);
     if (isRelayPath(url.pathname))
       return handleProxy(request, {
         proxyPath: "/assets/app.js",
