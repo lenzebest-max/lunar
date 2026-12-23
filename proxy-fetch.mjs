@@ -369,14 +369,14 @@ const URL_ATTRS =
 // build requests at runtime still stay on the relay instead of leaking back to
 // the destination or resolving against the relay's own path.
 const RUNTIME_SHIM =
-  "var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==='string')i=r(i);else if(i&&i.url)i=new Request(r(i.url),i)}catch(e){}return f.call(this,i,o)};" +
+  "var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==='string')i=r(i);else if(i&&i.href&&typeof i.href==='string'&&!i.url)i=r(i.href);else if(i&&i.url)i=new Request(r(i.url),i)}catch(e){}return f.call(this,i,o)};" +
   "var xp=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{arguments[1]=r(u)}catch(e){}return xp.apply(this,arguments)};" +
   "var wo=window.open;function lunarTab(u){try{var x=new URL(r(u),document.baseURI).href;var w=wo.call(window,'about:blank','_blank');if(w&&w.document){try{w.document.title='Geography Notes | Study Notes';w.document.documentElement.style.height='100%';w.document.body.style.cssText='margin:0;height:100%;background:#f4f6f2;overflow:hidden';var f=w.document.createElement('iframe');f.src=x;f.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation');f.setAttribute('allow','fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone');f.setAttribute('referrerpolicy','no-referrer');f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff';w.document.body.appendChild(f);try{w.opener=null}catch(e){};return w}catch(e){}return w}}catch(e){return wo.call(window,u)}}" +
   "window.open=function(u){return lunarTab(u)};" +
   "document.addEventListener('click',function(e){try{var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;if((a.getAttribute('target')||'').toLowerCase()!=='_blank')return;var u=a.href||a.getAttribute('href');if(!u)return;e.preventDefault();e.stopPropagation();lunarTab(u)}catch(x){}},true);" +
   "if(navigator.sendBeacon){var sb=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=function(u,d){try{u=r(u)}catch(e){}return sb(u,d)}};" +
   "if(window.EventSource){var ES=window.EventSource;window.EventSource=function(u,c){return new ES(r(u),c)};window.EventSource.prototype=ES.prototype}" +
-  "if(window.Worker){var WK=window.Worker;window.Worker=function(u,o){try{var abs=new URL(r(u),document.baseURI).href;if(!/^https?:/.test(abs))return new WK(r(u),o);var op=false;try{op=location.origin==='null'}catch(e){op=true}if(!op)return new WK(abs,o);var x=new XMLHttpRequest();x.open('GET',abs,false);x.send();var src=x.responseText||'';src=src.replace(/(importScripts\\s*\\(\\s*)(['\"])([^'\"]+)\\2/g,function(m,a,q,p){try{return a+q+new URL(p,abs).href+q}catch(e){return m}});var b=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));return new WK(b,o)}catch(e){try{return new WK(r(u),o)}catch(x){return new WK(u,o)}}};window.Worker.prototype=WK.prototype}" +
+  "if(window.Worker){var WK=window.Worker;window.Worker=function(u,o){try{var abs=new URL(r(u),document.baseURI).href;if(!/^https?:/.test(abs))return new WK(r(u),o);var op=false;try{op=(window.origin==='null'||location.origin==='null')}catch(e){op=true}if(!op)return new WK(abs,o);var x=new XMLHttpRequest();x.open('GET',abs,false);x.send();var src=x.responseText||'';src=src.replace(/(importScripts\\s*\\(\\s*)(['\"])([^'\"]+)\\2/g,function(m,a,q,p){try{return a+q+new URL(p,abs).href+q}catch(e){return m}});var b=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));return new WK(b,o)}catch(e){try{return new WK(r(u),o)}catch(x){return new WK(u,o)}}};window.Worker.prototype=WK.prototype}" +
   "if(window.history&&history.pushState){var ps=history.pushState,rs=history.replaceState;history.pushState=function(s,t,u){try{if(u!=null)u=r(u)}catch(e){}return ps.call(history,s,t,u)};history.replaceState=function(s,t,u){try{if(u!=null)u=r(u)}catch(e){}return rs.call(history,s,t,u)}};" +
   "try{var la=Location.prototype.assign,lr=Location.prototype.replace;Location.prototype.assign=function(u){return la.call(this,r(u))};Location.prototype.replace=function(u){return lr.call(this,r(u))}}catch(e){}" +
   "var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){try{if(/^(src|href|action|poster|formaction|background|data-src|data-href|manifest)$/i.test(n)&&typeof v==='string')arguments[1]=r(v);else if(/^(srcset|imagesrcset)$/i.test(n)&&typeof v==='string')arguments[1]=v.split(',').map(function(p){var b=p.trim().split(/\\s+/),q=r(b.shift());return [q].concat(b).join(' ')}).join(', ')}catch(e){}return sa.apply(this,arguments)};" +
@@ -510,6 +510,7 @@ const SANDBOX_ENV_SHIM =
   "var blocked=false;try{window.localStorage.getItem('__env_t');}catch(e){blocked=true}" +
   "if(blocked){try{var ls=ms(),ss=ms();Object.defineProperty(window,'localStorage',{configurable:true,get:function(){return ls}});Object.defineProperty(window,'sessionStorage',{configurable:true,get:function(){return ss}});}catch(e){}}" +
   "try{document.cookie;}catch(e){try{var ck='';Object.defineProperty(document,'cookie',{configurable:true,get:function(){return ck},set:function(v){var p=String(v).split(';')[0];if(p)ck=p;}});}catch(x){}}" +
+  "try{navigator.serviceWorker;}catch(e){try{var sws={controller:null,ready:Promise.resolve({active:null,installing:null,waiting:null}),register:function(){return Promise.resolve({unregister:function(){return Promise.resolve(true)},update:function(){return Promise.resolve()}})},getRegistration:function(){return Promise.resolve(undefined)},getRegistrations:function(){return Promise.resolve([])},addEventListener:function(){},removeEventListener:function(){},startMessages:function(){},dispatchEvent:function(){return true}};Object.defineProperty(navigator,'serviceWorker',{configurable:true,get:function(){return sws}});}catch(x){}}" +
   "}catch(e){}})();</scr" + "ipt>";
 
 function shimScript(base, helper, extra = "") {
@@ -523,6 +524,31 @@ function shimScript(base, helper, extra = "") {
     extra +
     "}catch(e){}})();</script>"
   );
+}
+
+// Framework bundles (Next.js, Vite, Nuxt, etc.) build asset and chunk URLs from
+// root-relative string literals such as "/_next/" at runtime. Inside a relayed
+// document those would escape the /study/notes/<origin> prefix and 404, so
+// prefix the common root-relative literals in JavaScript responses too. The
+// rewrite is deliberately limited to asset/API prefixes to avoid touching
+// regex literals or unrelated strings.
+export function rewriteJavaScript(source, base) {
+  let origin;
+  try {
+    origin = new URL(base).origin;
+  } catch {
+    return source;
+  }
+  if (!/^https?:\/\//.test(origin)) return source;
+  const prefix = "/study/notes/" + encodeBase64Url(origin);
+  const pattern = new RegExp(
+    "([\"'\\x60])\\/((?:api|_next|assets|static|_astro|build|dist|images|img|fonts|css|js|media|videos|sounds|audio|data)\\/(?:[^\"'\\x60\\\\\\r\\n]*))",
+    "g",
+  );
+  return String(source).replace(pattern, (all, quote, rest) => {
+    if (rest.startsWith("study/notes/")) return all;
+    return quote + prefix + "/" + rest;
+  });
 }
 
 export function rewriteHtml(html, base, proxyPath = "/api/proxy", options = {}) {
@@ -687,14 +713,20 @@ export function healthResponse() {
   );
 }
 
-function corsPreflight() {
+function corsPreflight(request) {
+  let requested = "";
+  try {
+    requested = request?.headers?.get("access-control-request-headers") || "";
+  } catch {}
   return new Response(null, {
     status: 204,
     headers: {
       "access-control-allow-origin": "*",
       "access-control-allow-methods": "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS",
-      "access-control-allow-headers": "content-type,range,accept,accept-language",
+      "access-control-allow-headers":
+        requested || "content-type,range,accept,accept-language,rsc,next-router-state-tree,next-url",
       "access-control-max-age": "86400",
+      vary: "access-control-request-headers",
     },
   });
 }
@@ -866,7 +898,7 @@ export async function handleProxy(request, options = {}) {
   let { validateDns, proxyPath, fetchImpl = fetch } = options;
   let requestUrl = new URL(request.url),
     path = proxyPath || requestUrl.pathname || "/api/proxy";
-  if (request.method === "OPTIONS") return corsPreflight();
+  if (request.method === "OPTIONS") return corsPreflight(request);
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(request.method))
     return textResponse("Method not allowed.", 405);
   let target;
@@ -948,6 +980,18 @@ export async function handleProxy(request, options = {}) {
     if (method !== "HEAD" && /text\/css/i.test(type)) {
       let css = await readText(upstream);
       return new Response(rewriteCss(css, current.href, pathStyleProxier(path)), {
+        status: upstream.status,
+        headers: headersOut,
+      });
+    }
+    if (
+      method !== "HEAD" &&
+      /(?:java|ecma)script/i.test(type) &&
+      options.pathStyle !== false &&
+      Number(upstream.headers.get("content-length") || 0) <= MAX_TEXT
+    ) {
+      const source = await readText(upstream);
+      return new Response(rewriteJavaScript(source, current.href), {
         status: upstream.status,
         headers: headersOut,
       });

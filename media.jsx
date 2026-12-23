@@ -321,6 +321,29 @@ const SOURCE_GROUPS = {
   ],
 };
 
+// Sites whose Cloudflare/anti-bot challenge rejects our relay's datacenter
+// IPs: they open directly, with an optional "Try relay" fallback.
+const DIRECT_ONLY = new Set([
+  "https://arrowtv.net/",
+  "https://chillflix.lol/",
+  "https://hydrahd.app/",
+  "https://www.primewire.mov/",
+  "https://lookmovie2.to/",
+  "https://gotaku.to/",
+  "https://anipm.pk/",
+  "https://kaa.lt/",
+  "https://lucida.to/",
+  "https://antra.hoshi.cfd/",
+  "https://spotisaver.net/",
+  "https://riplet.cc/",
+  "https://vdwn.cloud/",
+  "https://mp3juices.cc/",
+  "https://www.squidtv.net/",
+  "https://tim-streams.com/",
+  "https://strmfree.pk/",
+  "https://onhockey.tv/",
+]);
+
 const SOURCE_TABS = [
   { id: "movies", label: "Movies & TV", groups: [
     ["Free movie & TV streaming", "movies"],
@@ -343,9 +366,10 @@ const SOURCE_TABS = [
 
 function SourceCard({ item, onEmbed, embedded }) {
   const [name, url, note] = item;
+  const directOnly = DIRECT_ONLY.has(url);
   const letter = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 1).toUpperCase() || "?";
   return (
-    <div class={"source-card" + (embedded === url ? " active" : "")}>
+    <div class={"source-card" + (embedded === url ? " active" : "") + (directOnly ? " direct-only" : "")}>
       <span class="source-mark" aria-hidden="true">{letter}</span>
       <div class="source-info">
         <b>{name}</b>
@@ -353,11 +377,24 @@ function SourceCard({ item, onEmbed, embedded }) {
         <code>{url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</code>
       </div>
       <div class="source-actions">
-        <button type="button" class="primary" onClick={() => openProxied(url)}>
-          Open
-        </button>
-        <button type="button" onClick={() => onEmbed(url)} title="Open inside this page">Here</button>
-        <button type="button" onClick={() => external(url)} title="Open directly without the relay">Direct</button>
+        {directOnly ? (
+          <>
+            <button type="button" class="primary" onClick={() => external(url)}>
+              Open direct
+            </button>
+            <button type="button" onClick={() => openProxied(url)} title="Try routing through the relay anyway">
+              Try relay
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" class="primary" onClick={() => openProxied(url)}>
+              Open
+            </button>
+            <button type="button" onClick={() => onEmbed(url)} title="Open inside this page">Here</button>
+            <button type="button" onClick={() => external(url)} title="Open directly without the relay">Direct</button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -460,7 +497,7 @@ function PirateMedia({ initialTab = "movies" }) {
         ))}
       </div>
       <p class="source-lead">
-        Tap <b>Open</b> to stream in a new cloaked tab, <b>Here</b> to embed it in this page, or <b>Direct</b> if a site blocks the relay. Use an ad blocker.
+        Tap <b>Open</b> to stream in a new cloaked tab, <b>Here</b> to embed it in this page, or <b>Direct</b> if a site blocks the relay. Sites marked <b>Open direct</b> reject relay servers with a bot check; open them directly. Use an ad blocker.
       </p>
       <SourceDirectory key={active.id} groups={active.groups} />
     </div>

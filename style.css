@@ -3824,3 +3824,5 @@ body { min-height:100%; background:#05070b; }
   .source-grid { grid-template-columns: 1fr; }
   .source-actions { justify-content: flex-start; }
 }
+
+.source-card.direct-only { border-style: dashed; }
