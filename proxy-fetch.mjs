@@ -139,11 +139,26 @@ function blockedHost(host) {
 // Camouflaged path-style prefix: looks like a static JS asset directory so
 // blocking filters do not key on words like "proxy" in relayed URLs.
 export const CLOAK_PREFIX = "/study/notes/";
+// Several neutral schoolwork-looking path prefixes are accepted so generated
+// links do not all share one repeated URL shape across every mirror.
+export const CLOAK_PREFIXES = [
+  "/study/notes/",
+  "/revision/notes/",
+  "/course/notes/",
+  "/library/notes/",
+  "/class/notes/",
+  "/notes/study/",
+];
+export function cloakPrefixFor(pathname) {
+  const p = String(pathname || "");
+  for (const prefix of CLOAK_PREFIXES) if (p.startsWith(prefix)) return prefix;
+  return "";
+}
 const LEGACY_CLOAK_PREFIX = "/assets/app.js/g/";
 
 export function isRelayPath(pathname) {
   const p = String(pathname || "");
-  return p === "/assets/app.js" || p.startsWith(CLOAK_PREFIX) || p.startsWith(LEGACY_CLOAK_PREFIX) || RELAY_PATH.test(p);
+  return p === "/assets/app.js" || !!cloakPrefixFor(p) || p.startsWith(LEGACY_CLOAK_PREFIX) || RELAY_PATH.test(p);
 }
 
 function normalizeTarget(raw) {
@@ -182,8 +197,9 @@ export function targetFromRequest(requestUrl) {
   }
   if (!raw) {
     let path = url.pathname,
-      rest = path.startsWith(CLOAK_PREFIX)
-        ? "g/" + path.slice(CLOAK_PREFIX.length)
+      cloakPrefix = cloakPrefixFor(path),
+      rest = cloakPrefix
+        ? "g/" + path.slice(cloakPrefix.length)
         : path.startsWith(LEGACY_CLOAK_PREFIX)
           ? "g/" + path.slice(LEGACY_CLOAK_PREFIX.length)
           : "";

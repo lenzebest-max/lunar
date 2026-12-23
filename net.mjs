@@ -27,6 +27,15 @@ export const CLEAN_APP_HOSTS = [
   "geography-atlas-online.pages.dev",
   "homework-help-notes.pages.dev",
   "study-notes-daily.pages.dev",
+  "study-atlas-notes.pages.dev",
+  "geography-study-guide.pages.dev",
+  "class-revision-hub.pages.dev",
+  "map-work-help.pages.dev",
+  "world-atlas-learning.pages.dev",
+  "homework-notes-hub.pages.dev",
+  "exam-revision-notes.pages.dev",
+  "daily-study-guides.pages.dev",
+  "school-notes-portal.pages.dev",
   "study-notes-portal.wisp-server-workers.workers.dev",
   "study-guides-pages.wisp-server-workers.workers.dev",
   "geography-revision-hub.wisp-server-workers.workers.dev",
@@ -556,8 +565,10 @@ export const PUBLIC_RELAYS = [
    never takes down games, tabs or generated links. */
 const MIRROR_LABELS = [
   "Atlas", "Revision", "Guides", "World", "Class", "Library",
-  "History", "Social", "Online", "Homework", "Daily", "Portal", "Pages",
-  "Hub", "Skills", "Resources", "Desk", "Notes", "Study", "Study 2", "Social 2", "History 2",
+  "History", "Social", "Online", "Homework", "Daily",
+  "Atlas 2", "Guides 2", "Revision 2", "Maps", "World 2", "Homework 2",
+  "Exam", "Daily 2", "School", "Portal", "Pages",
+  "Hub", "Skills", "Resources", "Desk", "Notes", "Study", "Study 2", "Social 2", "History 2", "Cloud",
 ];
 CLEAN_APP_HOSTS.forEach((host, index) => {
   const relay = {
@@ -1010,15 +1021,26 @@ export function rootStudyLinkVariants(originValue, target, limit = 64) {
     max = Math.max(1, Math.min(256, Number(limit) || 64)),
     out = [],
     seen = new Set();
+  const pathPrefixes = [
+    "/study/notes/",
+    "/revision/notes/",
+    "/course/notes/",
+    "/library/notes/",
+    "/class/notes/",
+    "/notes/study/",
+  ];
   for (let tag = 0; out.length < max && tag < 32; tag++) {
     let q = tag ? "?v=" + tag : "",
       a = tag ? "&v=" + tag : "",
-      forms = [
-        `${origin}/study/notes/${originToken}${encodedTail}${q}`,
-        `${origin}/study/notes/${originToken}${plainTail}${q}`,
-        `${origin}/assets/app.js?b64=${b64}${a}`,
-        `${origin}/assets/app.js?hex=${hx}${a}`,
-      ];
+      forms = [];
+    for (const prefix of pathPrefixes) {
+      forms.push(`${origin}${prefix}${originToken}${encodedTail}${q}`);
+      forms.push(`${origin}${prefix}${originToken}${plainTail}${q}`);
+    }
+    forms.push(
+      `${origin}/assets/app.js?b64=${b64}${a}`,
+      `${origin}/assets/app.js?hex=${hx}${a}`,
+    );
     for (let url of forms) {
       if (seen.has(url)) continue;
       seen.add(url);

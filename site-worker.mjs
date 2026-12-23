@@ -1,4 +1,5 @@
 import relayWorker from "./worker/index.mjs";
+import { isRelayPath } from "./proxy-fetch.mjs";
 
 // Serves the static LUNAR site on the clean study domain only. Older or
 // game-flavoured subdomains redirect to the clean root. API routes, streamed
@@ -23,7 +24,7 @@ export default {
       url.pathname === "/__lunar/health" ||
       url.pathname === "/assets/app.js" ||
       url.pathname.startsWith("/assets/app.js/") ||
-      url.pathname.startsWith("/study/notes/") ||
+      isRelayPath(url.pathname) ||
       url.pathname === "/assets/offline" ||
       url.pathname.startsWith("/assets/offline/") ||
       url.pathname.startsWith("/api/proxy")

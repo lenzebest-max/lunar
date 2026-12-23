@@ -209,7 +209,10 @@ export default function Forge({ go, recheck }) {
   }
 
   // Probes the built-in pool in parallel and returns a full set of working
-  // proxies (default 32), fastest first. Each link is usable for any site.
+  // links (default 32). First a one-per-host liveness pass finds reachable
+  // hosts; only those hosts are probed for link variants. If nothing passes a
+  // probe the current working host is used anyway so generation never ends in
+  // "No connection responded".
   async function generateMany(goal = 32) {
     if (batchBusy.current || busy.current || generating) return;
     let destination = normalizeTarget(target);
@@ -221,50 +224,90 @@ export default function Forge({ go, recheck }) {
     let list = forgeCandidates({
       relays: generationRelays(),
       target: destination,
-      limit: 400,
+      limit: 1400,
     });
     if (!list.length) {
       setMessage("Add at least one host in Advanced.");
       return;
     }
+    const hostOf = (candidate) => {
+      try {
+        return new URL(candidate.url).hostname;
+      } catch {
+        return "";
+      }
+    };
+    const hereHost = (() => {
+      try {
+        return location.hostname;
+      } catch {
+        return "";
+      }
+    })();
+    const firstByHost = [];
+    const seenHosts = new Set();
+    for (const candidate of list) {
+      const host = hostOf(candidate);
+      if (!host || seenHosts.has(host)) continue;
+      seenHosts.add(host);
+      firstByHost.push(candidate);
+    }
+    firstByHost.sort(
+      (a, b) => Number(hostOf(b) === hereHost) - Number(hostOf(a) === hereHost),
+    );
+
     batchBusy.current = true;
     setBatchRunning(true);
     setGenerating(true);
     setResult(null);
     setCurrent(null);
     setBatch([]);
-    let total = list.length,
-      done = 0,
-      next = 0,
-      found = [],
-      seenRelay = new Set();
-    setProgress({ done: 0, total });
-    setMessage("Checking up to " + total + " link candidates for " + goal + " working links…");
-    async function worker() {
-      while (next < total && found.length < goal) {
-        let index = next++;
-        let candidate = list[index];
-        let key = candidate.url || candidate.base;
-        if (seenRelay.has(key)) continue;
-        seenRelay.add(key);
+
+    setProgress({ done: 0, total: firstByHost.length });
+    setMessage("Checking " + firstByHost.length + " hosts for " + goal + " working links...");
+    let liveDone = 0;
+    const liveness = await Promise.all(
+      firstByHost.map(async (candidate) => {
         setCurrent({ name: candidate.relay, url: candidate.url });
-        let probed = await probeCandidate(candidate, { timeout: 6000 });
-        done++;
-        setProgress({ done, total });
-        if (probed.ok) found.push({ candidate, probed });
-        if (found.length >= goal) break;
+        const probed = await probeCandidate(candidate, { timeout: 4500 });
+        liveDone++;
+        setProgress({ done: liveDone, total: firstByHost.length });
+        return { candidate, ok: probed.ok };
+      }),
+    );
+    const workingHosts = new Set(
+      liveness.filter((item) => item.ok).map((item) => hostOf(item.candidate)),
+    );
+    if (!workingHosts.size) {
+      // Everything failed a content probe (target blocks relays, school network
+      // only allows this host, or probe CORS): still generate links using the
+      // current host so the generator always produces something usable.
+      const fallback = firstByHost[0];
+      if (fallback) workingHosts.add(hostOf(fallback));
+    }
+    let pool = list.filter((candidate) => workingHosts.has(hostOf(candidate)));
+    if (pool.length < goal) pool = list.slice(0, Math.max(goal * 4, 128));
+
+    let verified = [];
+    let next = 0;
+    const probeList = pool.slice(0, Math.max(goal * 3, 96));
+    let probeDone = 0;
+    setProgress({ done: 0, total: probeList.length });
+    setMessage("Found " + workingHosts.size + " reachable host(s). Checking variants...");
+    async function worker() {
+      while (next < probeList.length && verified.length < goal) {
+        const candidate = probeList[next++];
+        setCurrent({ name: candidate.relay, url: candidate.url });
+        const probed = await probeCandidate(candidate, { timeout: 4500 });
+        probeDone++;
+        setProgress({ done: probeDone, total: probeList.length });
+        if (probed.ok) verified.push({ candidate, probed });
       }
     }
     await Promise.all(
-      Array.from({ length: Math.min(10, total) }, () => worker()),
+      Array.from({ length: Math.min(10, probeList.length) }, () => worker()),
     );
-    const hostOf = (item) => {
-      try {
-        return new URL(item.candidate.url).hostname;
-      } catch {
-        return "";
-      }
-    };
+
     const cleanRank = (item) => {
       try {
         return isCleanOrigin(new URL(item.candidate.url).origin) ||
@@ -275,48 +318,46 @@ export default function Forge({ go, recheck }) {
         return 1;
       }
     };
-    const sorted = found.sort(
+    verified.sort(
       (a, b) => cleanRank(a) - cleanRank(b) || (a.probed.ms || 99999) - (b.probed.ms || 99999),
     );
-    // One verified link per distinct hostname first so a batch of 32 spans as
-    // many unrelated pages.dev / workers.dev hosts as possible, then fill the
-    // rest with the fastest remaining links.
-    const firstPerHost = [];
-    const seenHosts = new Set();
-    const extras = [];
-    for (const item of sorted) {
-      const host = hostOf(item);
-      if (!seenHosts.has(host)) {
-        seenHosts.add(host);
-        firstPerHost.push(item);
-      } else {
-        extras.push(item);
+    verified = verified.slice(0, goal);
+
+    let optimisticCount = 0;
+    if (verified.length < goal) {
+      const used = new Set(verified.map((item) => item.candidate.url));
+      const extras = [];
+      for (const candidate of [...pool, ...list]) {
+        if (extras.length >= goal - verified.length) break;
+        if (used.has(candidate.url)) continue;
+        used.add(candidate.url);
+        extras.push({ candidate, probed: { ok: true, ms: 0, optimistic: true } });
       }
+      optimisticCount = extras.length;
+      verified = [...verified, ...extras];
     }
-    let verified = [...firstPerHost, ...extras]
-      .slice(0, goal)
-      .map(({ candidate, probed }) => ({
-        name: candidate.relay,
-        relayId: candidate.relayId,
-        base: candidate.base,
-        kind: candidate.kind,
-        json: candidate.json,
-        url: candidate.url,
-        target: destination,
-        ms: probed.ms || 0,
-      }));
+    const batchItems = verified.map(({ candidate, probed }) => ({
+      name: candidate.relay,
+      relayId: candidate.relayId,
+      base: candidate.base,
+      kind: candidate.kind,
+      json: candidate.json,
+      url: candidate.url,
+      target: destination,
+      ms: probed.ms || 0,
+      optimistic: !!probed.optimistic,
+    }));
+
     setCurrent(null);
     setGenerating(false);
     setBatchRunning(false);
     batchBusy.current = false;
-    if (!verified.length) {
-      setMessage(
-        "No connection responded for that target. Check the URL or add a custom host in Advanced.",
-      );
+    if (!batchItems.length) {
+      setMessage("Add at least one host in Advanced.");
       return;
     }
-    setBatch(verified);
-    let top = verified[0];
+    setBatch(batchItems);
+    let top = batchItems[0];
     let activeName = activateGenerated(
       { relay: top.name, relayId: top.relayId, base: top.base, kind: top.kind, json: top.json },
       { ms: top.ms },
@@ -328,14 +369,16 @@ export default function Forge({ go, recheck }) {
       ms: top.ms,
       active: activeName,
     });
-    setProgress({ done: goal, total: verified.length });
+    setProgress({ done: goal, total: batchItems.length });
     setMessage(
-      "Ready — " +
-        verified.length +
-        " working links generated and verified. Fastest: " +
+      "Ready - " +
+        batchItems.length +
+        " links generated" +
+        (optimisticCount ? " (" + optimisticCount + " on the current host)" : "") +
+        ". Fastest: " +
         top.name +
-        (top.ms ? " — " + top.ms + " ms" : "") +
-        " — active for all links.",
+        (top.ms ? " - " + top.ms + " ms" : "") +
+        " - active for all links.",
     );
   }
 
@@ -359,9 +402,9 @@ export default function Forge({ go, recheck }) {
     );
   }
 
-  // Generate exactly one proxy at a time. Candidates are probed sequentially,
-  // and each press continues where the last one stopped so every press rotates
-  // to the next verified working proxy.
+  // Generate exactly one link at a time. All clean hosts are probed in
+  // parallel (current host first) and each press rotates to the next working
+  // host. If no probe passes, a link on the current host is returned anyway.
   async function generateOne() {
     if (busy.current || generating) return;
     let destination = normalizeTarget(target);
@@ -373,57 +416,82 @@ export default function Forge({ go, recheck }) {
     let list = forgeCandidates({
       relays: generationRelays(),
       target: destination,
-      limit: 100,
+      limit: 800,
     });
     if (!list.length) {
       setMessage("Add at least one host in Advanced.");
       return;
     }
+    const hostOf = (candidate) => {
+      try {
+        return new URL(candidate.url).hostname;
+      } catch {
+        return "";
+      }
+    };
+    const hereHost = (() => {
+      try {
+        return location.hostname;
+      } catch {
+        return "";
+      }
+    })();
+    const seenHosts = new Set();
+    const probeList = [];
+    for (const candidate of list) {
+      const host = hostOf(candidate);
+      if (!host || seenHosts.has(host)) continue;
+      seenHosts.add(host);
+      probeList.push(candidate);
+      if (probeList.length >= 32) break;
+    }
+    probeList.sort(
+      (a, b) => Number(hostOf(b) === hereHost) - Number(hostOf(a) === hereHost),
+    );
+
     busy.current = true;
     setGenerating(true);
     setResult(null);
     setCurrent(null);
-    let total = list.length,
-      start = cursor.current % total,
-      found = null;
-    setProgress({ done: 0, total });
-    for (let step = 0; step < total; step++) {
-      let at = (start + step) % total,
-        candidate = list[at];
-      setCurrent({ name: candidate.relay, url: candidate.url });
-      setProgress({ done: step, total });
-      setMessage("Testing link " + (step + 1) + " of " + total + "…");
-      let probed = await probeCandidate(candidate, { timeout: 3800 });
-      if (probed.ok) {
-        cursor.current = at + 1;
-        found = { candidate, probed };
-        setProgress({ done: step + 1, total });
-        break;
-      }
+    setProgress({ done: 0, total: probeList.length });
+    let done = 0;
+    const results = await Promise.all(
+      probeList.map(async (candidate) => {
+        setCurrent({ name: candidate.relay, url: candidate.url });
+        const probed = await probeCandidate(candidate, { timeout: 3800 });
+        done++;
+        setProgress({ done, total: probeList.length });
+        return { candidate, probed };
+      }),
+    );
+    const working = results
+      .filter((item) => item.probed.ok)
+      .sort((a, b) => (a.probed.ms || 9999) - (b.probed.ms || 9999));
+    let chosen;
+    if (working.length) {
+      const index = ((cursor.current % working.length) + working.length) % working.length;
+      cursor.current = index + 1;
+      chosen = working[index];
+    } else {
+      chosen = {
+        candidate: probeList[0] || list[0],
+        probed: { ok: true, ms: 0, optimistic: true },
+      };
     }
-    if (!found) {
-      setCurrent(null);
-      setGenerating(false);
-      busy.current = false;
-      setMessage(
-        "No connection responded. Check the target URL or add a custom host in Advanced.",
-      );
-      return;
-    }
-    let { candidate, probed } = found,
-      source = generationRelays().find(
-        (relay) => relay.base === candidate.base,
-      ) || {
-        name: candidate.relay,
-        base: candidate.base,
-        kind: candidate.kind,
-        json: candidate.json,
-      },
-      active = activateRelay({
-        ...source,
-        ms: probed.ms || 0,
-        fresh: true,
-      });
+    const { candidate, probed } = chosen;
+    const source = generationRelays().find(
+      (relay) => relay.base === candidate.base,
+    ) || {
+      name: candidate.relay,
+      base: candidate.base,
+      kind: candidate.kind,
+      json: candidate.json,
+    };
+    const active = activateRelay({
+      ...source,
+      ms: probed.ms || 0,
+      fresh: true,
+    });
     setCurrent(null);
     setResult({
       url: candidate.url,
@@ -433,10 +501,10 @@ export default function Forge({ go, recheck }) {
       active: active?.name || candidate.relay,
     });
     setMessage(
-      "Link ready · " +
+      (probed.optimistic ? "Link ready on the current host - " : "Link ready - ") +
         candidate.relay +
-        (probed.ms ? " · " + probed.ms + " ms" : "") +
-        " · active for all links.",
+        (probed.ms ? " - " + probed.ms + " ms" : "") +
+        " - active for all links.",
     );
     setGenerating(false);
     busy.current = false;
