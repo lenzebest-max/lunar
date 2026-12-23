@@ -5,3 +5,5 @@ dist
 shots
 .vercel
 kitdist-pages
+
+dist-pages/
