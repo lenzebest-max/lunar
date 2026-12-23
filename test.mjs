@@ -171,7 +171,7 @@ try {
       await input.press("Enter");
       await p.waitForFunction(
         (old) => {
-          const root = document.querySelector("#root")?.shadowRoot || document;
+          const root = window.__lunarShadow || document.querySelector("#root")?.shadowRoot || document;
           const frame = root.querySelector(".browser-frame");
           const src = frame?.getAttribute("src") || frame?.getAttribute("srcdoc") || "";
           return src && src !== old;
@@ -183,7 +183,7 @@ try {
           ? "https://" + q
           : base + encodeURIComponent(q),
         opened = await p.evaluate(() => {
-          const root = document.querySelector("#root")?.shadowRoot || document;
+          const root = window.__lunarShadow || document.querySelector("#root")?.shadowRoot || document;
           const frame = root.querySelector(".browser-frame");
           return frame?.getAttribute("src") || frame?.getAttribute("srcdoc") || "";
         });
@@ -343,7 +343,7 @@ try {
   await nav("Favorites");
   await p.getByText("Basket Random").filter({ visible: true }).first().waitFor();
   await p.getByText("Basket Random").filter({ visible: true }).first().click();
-  await p.getByRole("button", { name: /Activities$/ }).click();
+  await p.getByRole("button", { name: /Games$/ }).first().click();
   await nav("Games");
   const tabsBeforeGame = p.context().pages().length;
   const secondPopupPromise = p.context().waitForEvent("page");
@@ -353,7 +353,17 @@ try {
     .first()
     .click();
   const secondPopup = await secondPopupPromise;
-  await secondPopup.waitForURL(/geography-notes\.top/, { timeout: 25000 });
+  await secondPopup.waitForFunction(
+    () => {
+      const frame = document.querySelector("iframe");
+      return !!frame && !!frame.getAttribute("sandbox");
+    },
+    null,
+    { timeout: 25000 },
+  );
+  assert.equal(new URL(secondPopup.url()).protocol, "about:", "new-tab games stay in an about:blank shell");
+  const secondSandbox = await secondPopup.locator("body > iframe").getAttribute("sandbox");
+  assert(!/allow-same-origin/.test(secondSandbox || ""), "game frame is opaque-origin sandboxed");
   await secondPopup.close();
   assert.equal(p.context().pages().length, tabsBeforeGame);
   await nav("Apps");
@@ -370,7 +380,7 @@ try {
     .waitFor();
   if (!process.env.LIVE) {
     await p.locator(".forge-advanced summary").click();
-    const field = p.getByLabel("Study host bases");
+    const field = p.getByLabel("Host bases");
     await field.fill(
       "https://one.example.test/?url={url}\nhttps://two.example.test/?url={url}\n" +
         (await field.inputValue()),
@@ -381,13 +391,13 @@ try {
   await p.getByRole("button", { name: "Generate", exact: true }).click();
   await p.locator(".link-result").waitFor({ timeout: 25000 });
   let link1 = await p.getByLabel("Generated link").inputValue();
-  const bases = await p.getByLabel("Study host bases").inputValue();
+  const bases = await p.getByLabel("Host bases").inputValue();
   assert(bases.includes(new URL(link1).origin), "uses a configured relay");
   assert.notEqual(new URL(link1).hostname, "example.com");
   await p.getByRole("button", { name: "Generate", exact: true }).click();
   await p.waitForFunction(
     (old) => {
-      const root = document.querySelector("#root")?.shadowRoot || document;
+      const root = window.__lunarShadow || document.querySelector("#root")?.shadowRoot || document;
       let input = root.querySelector('input[aria-label="Generated link"]');
       return input && input.value && input.value !== old;
     },
@@ -399,14 +409,14 @@ try {
   assert.equal(await p.locator(".link-url-bar").count(), 1);
   await p.getByRole("button", { name: /Generate 32 working links/ }).click();
   await p.locator(".link-batch").waitFor({ timeout: 60000 });
-  assert((await p.locator(".link-batch .link-url-bar").count()) >= 32, "at least 32 verified study links are generated");
+  assert((await p.locator(".link-batch .link-url-bar").count()) >= 32, "at least 32 verified links are generated");
   assert.match(
     await p.getByRole("button", { name: /Download links \.txt/ }).getAttribute("title"),
     /plain text/i,
   );
   await p.locator(".forge-advanced summary").click();
   assert.match(
-    await p.getByLabel("Study host bases").inputValue(),
+    await p.getByLabel("Host bases").inputValue(),
     /https:\/\/geography-notes\.top\/assets\/app\.js/,
   );
   await click("Open browser");

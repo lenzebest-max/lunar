@@ -8,11 +8,13 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const host = url.hostname.toLowerCase();
-    const isCleanRoot =
-      host === "geography-notes.top" ||
-      host === "www.geography-notes.top" ||
-      host === "study-notes-portal.wisp-server-workers.workers.dev";
-    if (!isCleanRoot) {
+    // Legacy game-flavoured subdomains under geography-notes.top redirect to
+    // the clean root. Every other hostname (pages.dev and workers.dev mirrors)
+    // serves the full app and same-origin relay directly.
+    const legacySubdomain =
+      host.endsWith(".geography-notes.top") &&
+      host !== "www.geography-notes.top";
+    if (legacySubdomain) {
       const target = new URL(url.pathname + url.search, "https://geography-notes.top");
       return Response.redirect(target.href, 302);
     }

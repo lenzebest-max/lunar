@@ -371,12 +371,12 @@ const URL_ATTRS =
 const RUNTIME_SHIM =
   "var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==='string')i=r(i);else if(i&&i.url)i=new Request(r(i.url),i)}catch(e){}return f.call(this,i,o)};" +
   "var xp=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{arguments[1]=r(u)}catch(e){}return xp.apply(this,arguments)};" +
-  "var wo=window.open;function lunarTab(u){try{var x=new URL(r(u),location.href).href;var w=wo.call(window,'about:blank','_blank');if(w&&w.document){try{w.document.title='LUNAR';w.document.documentElement.style.height='100%';w.document.body.style.cssText='margin:0;height:100%;background:#0b0c10;overflow:hidden';var f=w.document.createElement('iframe');f.src=x;f.setAttribute('allow','fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone');f.setAttribute('referrerpolicy','no-referrer');f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff';w.document.body.appendChild(f);try{w.opener=null}catch(e){};return w}catch(e){}return w}}catch(e){return wo.call(window,u)}}" +
+  "var wo=window.open;function lunarTab(u){try{var x=new URL(r(u),document.baseURI).href;var w=wo.call(window,'about:blank','_blank');if(w&&w.document){try{w.document.title='Geography Notes | Study Notes';w.document.documentElement.style.height='100%';w.document.body.style.cssText='margin:0;height:100%;background:#f4f6f2;overflow:hidden';var f=w.document.createElement('iframe');f.src=x;f.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation');f.setAttribute('allow','fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone');f.setAttribute('referrerpolicy','no-referrer');f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff';w.document.body.appendChild(f);try{w.opener=null}catch(e){};return w}catch(e){}return w}}catch(e){return wo.call(window,u)}}" +
   "window.open=function(u){return lunarTab(u)};" +
   "document.addEventListener('click',function(e){try{var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;if((a.getAttribute('target')||'').toLowerCase()!=='_blank')return;var u=a.href||a.getAttribute('href');if(!u)return;e.preventDefault();e.stopPropagation();lunarTab(u)}catch(x){}},true);" +
   "if(navigator.sendBeacon){var sb=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=function(u,d){try{u=r(u)}catch(e){}return sb(u,d)}};" +
   "if(window.EventSource){var ES=window.EventSource;window.EventSource=function(u,c){return new ES(r(u),c)};window.EventSource.prototype=ES.prototype}" +
-  "if(window.Worker){var WK=window.Worker;window.Worker=function(u,o){return new WK(r(u),o)};window.Worker.prototype=WK.prototype}" +
+  "if(window.Worker){var WK=window.Worker;window.Worker=function(u,o){try{var abs=new URL(r(u),document.baseURI).href;if(!/^https?:/.test(abs))return new WK(r(u),o);var op=false;try{op=location.origin==='null'}catch(e){op=true}if(!op)return new WK(abs,o);var x=new XMLHttpRequest();x.open('GET',abs,false);x.send();var src=x.responseText||'';src=src.replace(/(importScripts\\s*\\(\\s*)(['\"])([^'\"]+)\\2/g,function(m,a,q,p){try{return a+q+new URL(p,abs).href+q}catch(e){return m}});var b=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));return new WK(b,o)}catch(e){try{return new WK(r(u),o)}catch(x){return new WK(u,o)}}};window.Worker.prototype=WK.prototype}" +
   "if(window.history&&history.pushState){var ps=history.pushState,rs=history.replaceState;history.pushState=function(s,t,u){try{if(u!=null)u=r(u)}catch(e){}return ps.call(history,s,t,u)};history.replaceState=function(s,t,u){try{if(u!=null)u=r(u)}catch(e){}return rs.call(history,s,t,u)}};" +
   "try{var la=Location.prototype.assign,lr=Location.prototype.replace;Location.prototype.assign=function(u){return la.call(this,r(u))};Location.prototype.replace=function(u){return lr.call(this,r(u))}}catch(e){}" +
   "var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){try{if(/^(src|href|action|poster|formaction|background|data-src|data-href|manifest)$/i.test(n)&&typeof v==='string')arguments[1]=r(v);else if(/^(srcset|imagesrcset)$/i.test(n)&&typeof v==='string')arguments[1]=v.split(',').map(function(p){var b=p.trim().split(/\\s+/),q=r(b.shift());return [q].concat(b).join(' ')}).join(', ')}catch(e){}return sa.apply(this,arguments)};" +
@@ -500,8 +500,21 @@ function clientHelper(relay) {
   );
 }
 
+// Runs before any page script in every relayed document. Inside an opaque
+// origin sandbox, localStorage/sessionStorage/document.cookie throw a
+// SecurityError; games and web apps call them at boot, so provide in-memory
+// fallbacks only when the native access throws.
+const SANDBOX_ENV_SHIM =
+  "<script data-lunar-env>(function(){try{" +
+  "function ms(){var d=Object.create(null);return{getItem:function(k){k=String(k);return k in d?d[k]:null},setItem:function(k,v){d[String(k)]=String(v)},removeItem:function(k){delete d[String(k)]},clear:function(){d=Object.create(null)},key:function(i){var ks=Object.keys(d);return i>=0&&i<ks.length?ks[i]:null},get length(){return Object.keys(d).length}}}" +
+  "var blocked=false;try{window.localStorage.getItem('__env_t');}catch(e){blocked=true}" +
+  "if(blocked){try{var ls=ms(),ss=ms();Object.defineProperty(window,'localStorage',{configurable:true,get:function(){return ls}});Object.defineProperty(window,'sessionStorage',{configurable:true,get:function(){return ss}});}catch(e){}}" +
+  "try{document.cookie;}catch(e){try{var ck='';Object.defineProperty(document,'cookie',{configurable:true,get:function(){return ck},set:function(v){var p=String(v).split(';')[0];if(p)ck=p;}});}catch(x){}}" +
+  "}catch(e){}})();</scr" + "ipt>";
+
 function shimScript(base, helper, extra = "") {
   return (
+    SANDBOX_ENV_SHIM +
     "<script data-lunar-relay>(function(){try{var B=" +
     safeJson(base) +
     ";" +
@@ -798,7 +811,10 @@ function shouldCloakDocument(request, options) {
 // network-level content scanners only see decoy study text instead of the
 // actual proxied/game document. Relative URLs still resolve against the same
 // cloaked path after document.write replaces the document.
-function cloakDocumentHtml(html) {
+const FRAME_SANDBOX =
+  "allow-scripts allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation";
+
+function cloakDocumentHtml(html, mode = "frame") {
   html = String(html).replace(
     /<title\b[^>]*>[\s\S]*?<\/title>/gi,
     "<title>Geography Notes | Study Notes</title>",
@@ -810,10 +826,40 @@ function cloakDocumentHtml(html) {
   for (let i = 0; i < xored.length; i += 8192)
     binary += String.fromCharCode(...xored.subarray(i, i + 8192));
   const payload = btoa(binary);
-  if (arguments[1] === "write") {
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Geography Notes | Study Notes</title><style>body{margin:0;background:#f4f6f2;color:#173024;font:16px/1.6 system-ui,sans-serif}.loading{padding:36px;max-width:720px;margin:48px auto}</style></head><body><main class="loading"><h1>Study notes</h1><p>Loading revision notes…</p></main><script>setTimeout(function(){try{var s=${JSON.stringify(payload)};var b=atob(s);var a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i)^((i*73+41)&255);var h=new TextDecoder().decode(a);document.open();document.write(h);document.close();}catch(e){document.body.textContent="Study notes unavailable right now."}},0);</script></body></html>`;
+  const decode =
+    "var s=" + JSON.stringify(payload) + ";var b=atob(s);var a=new Uint8Array(b.length);" +
+    "for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i)^((i*73+41)&255);";
+  if (mode === "write") {
+    return (
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      "<title>Geography Notes | Study Notes</title>" +
+      "<style>body{margin:0;background:#f4f6f2;color:#173024;font:16px/1.6 system-ui,sans-serif}.loading{padding:36px;max-width:720px;margin:48px auto}</style></head>" +
+      '<body><main class="loading"><h1>Study notes</h1><p>Loading revision notes...</p></main>' +
+      "<script>setTimeout(function(){try{" + decode +
+      "var h=new TextDecoder().decode(a);document.open();document.write(h);document.close();}catch(e){document.body.textContent='Study notes unavailable right now.'}},0);</" + "script></body></html>"
+    );
   }
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Geography Notes | Study Notes</title><style>html,body{margin:0;height:100%;background:#f4f6f2;color:#173024;font:16px/1.6 system-ui,sans-serif}.loading{padding:36px;max-width:720px;margin:48px auto}#study-frame{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:2}</style></head><body><main class="loading"><h1>Study notes</h1><p>Loading revision notes…</p></main><iframe id="study-frame" title="Geography Notes" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone" allowfullscreen referrerpolicy="no-referrer"></iframe><script>setTimeout(function(){try{var s=${JSON.stringify(payload)};var b=atob(s);var a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i)^((i*73+41)&255);var h=new TextDecoder().decode(a);var f=document.getElementById("study-frame");if(f)f.srcdoc=h;}catch(e){document.body.textContent="Study notes unavailable right now."}},0);</script></body></html>`;
+  // Top-level relay URL: neutral decoy shell, real page lives in a blob: frame
+  // with an opaque-origin sandbox. Content scripts from a page filter are not
+  // injected into opaque blob frames (no match_origin_as_fallback) and cannot
+  // read the frame document from the parent.
+  return (
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<title>Geography Notes | Study Notes</title>" +
+    '<meta name="description" content="Free geography revision notes, quizzes, case studies and map skills for students and teachers.">' +
+    "<style>html,body{margin:0;height:100%;background:#f4f6f2;color:#173024;font:16px/1.6 system-ui,sans-serif}.loading{padding:36px;max-width:720px;margin:48px auto}#study-frame{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:2}</style></head>" +
+    '<body><main class="loading"><h1>Study notes</h1><p>Loading revision notes...</p></main>' +
+    '<iframe id="study-frame" title="Geography Notes" sandbox="' + FRAME_SANDBOX +
+    '" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone" allowfullscreen referrerpolicy="no-referrer"></iframe>' +
+    "<script>setTimeout(function(){try{" + decode +
+    "var h=new TextDecoder().decode(a);" +
+    "var origin='';try{origin=new URL(location.href).origin}catch(e){}" +
+    "var base='<base href=\"'+origin+'/\">';" +
+    "if(/<head\\b[^>]*>/i.test(h))h=h.replace(/<head\\b[^>]*>/i,function(m){return m+base});else h=base+h;" +
+    "var u=URL.createObjectURL(new Blob([h],{type:'text/html'}));" +
+    "var f=document.getElementById('study-frame');if(f)f.src=u;" +
+    "}catch(e){document.body.textContent='Study notes unavailable right now.'}},0);</" + "script></body></html>"
+  );
 }
 
 export async function handleProxy(request, options = {}) {

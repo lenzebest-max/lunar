@@ -1,6 +1,7 @@
 import { h, Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { I, external } from "./main";
+import { open as openProxied, proxiedPage } from "./net.mjs";
 
 const ARCHIVE = "https://archive.org";
 
@@ -159,6 +160,310 @@ function MediaCard({ item, active, onPlay }) {
         {item.creator ? (Array.isArray(item.creator) ? item.creator[0] : item.creator) : "Internet Archive"}
       </small>
     </button>
+  );
+}
+
+
+/* Curated free-streaming / music-ripping index (from the FMHY directory,
+   verified live). Every "Open" button routes through our relay in a new
+   about:blank tab; pages run in an opaque sandboxed frame. "Direct" is a
+   no-proxy fallback for when a site blocks datacenter IPs or the user is not
+   on a filtered network. */
+const SOURCE_GROUPS = {
+  movies: [
+    ["7Movies", "https://7movies.mn/", "4K movies & TV, dual audio, external subs, ad toggle"],
+    ["Catflix", "https://catflix.mov/", "4K movies & series, external subtitles, ad toggle"],
+    ["Atlantic", "https://atlantic.st/", "4K movies & TV, dual audio, ad toggle"],
+    ["SweetFox", "https://sweetfox.st/", "4K movies & TV, dual audio, ad toggle"],
+    ["CineLite", "https://cinelite.st/", "4K streaming with ad toggle"],
+    ["ArrowTV", "https://arrowtv.net/", "4K movies, TV and live channels"],
+    ["Cinejoy", "https://cinejoy.pk/", "4K movie & TV streaming"],
+    ["Chillflix", "https://chillflix.lol/", "4K multi-server movie & TV streaming"],
+    ["Flixer", "https://flixer.gd/", "1080p movies & TV with ad toggle"],
+    ["Ghostflix", "https://ghostflix.st/", "4K movies & series with external subs"],
+    ["Watched", "https://watched.cx/", "4K movies, TV, live TV and sports"],
+    ["1Waves", "https://1waves.gd/", "8-source movie, TV & anime aggregator"],
+    ["Primeshows", "https://www.primeshows.org/", "9-source movie & TV aggregator"],
+    ["HydraHD", "https://hydrahd.app/", "13-source movie & TV streamer"],
+    ["HDToday", "https://hdtoday.com.tr/", "38-source movies & series"],
+    ["WatchSeries", "https://watchseries.bar/", "TV series & movies, 8 sources"],
+    ["WatchOrbit", "https://watchorbit.me/", "Streaming guide with 51 sources"],
+    ["PrimeWire", "https://www.primewire.mov/", "Long-running movie & TV link index"],
+    ["LookMovie", "https://lookmovie2.to/", "Movies & TV episodes, external subs"],
+    ["MovieBox", "https://movieboxonline.net/", "HD movies, TV & shorts"],
+    ["FshareTV", "https://fsharetv.co/", "1080p movie & TV streams"],
+    ["MyFlixer", "https://myflixerz.page/", "HD movies and series streaming"],
+    ["Movies2Watch", "https://movies2watch.tv/", "Movies & TV shows online"],
+  ],
+  moviesSearch: [
+    ["Streaming CSE", "https://cse.google.com/cse?cx=006516753008110874046:cfdhwy9o57g", "Google multi-site search across streaming sites"],
+    ["Streaming CSE 2", "https://cse.google.com/cse?cx=006516753008110874046:o0mf6t-ugea", "Second multi-site movie & TV search"],
+    ["Streaming CSE 3", "https://cse.google.com/cse?cx=98916addbaef8b4b6", "Third movie & TV search index"],
+    ["Streaming CSE 4", "https://cse.google.com/cse?cx=0199ade0b25835f2e", "Fourth streaming search index"],
+  ],
+  anime: [
+    ["Aniyan", "https://aniyan.to/", "Sub & dub anime with auto-next"],
+    ["AnimeSuge", "https://animesuge.cz/", "Sub & dub anime streaming"],
+    ["Re:ANIME", "https://reanime.cz/", "Sub & dub anime with auto-next"],
+    ["Miruro", "https://miruro.to/", "HD sub & dub anime, soft subs"],
+    ["Gotaku", "https://gotaku.to/", "Sub & dub anime with auto-next"],
+    ["Ani.pm", "https://anipm.pk/", "Sub & dub anime streaming"],
+    ["AnimeX", "https://animex.one/", "Sub & dub anime with auto-next"],
+    ["AniLight", "https://anilight.live/", "Anime streaming with auto-next"],
+    ["NekoWatch", "https://nekowatch.xyz/", "Anime & manga discovery"],
+    ["AniStream", "https://anistream.one/", "Sub & dub anime with auto-next"],
+    ["JustAnime", "https://justanime.to/", "HD sub & dub anime"],
+    ["KickAssAnime", "https://kaa.lt/", "Sub & dub anime streaming"],
+    ["Anime Nexus", "https://anime.nexus/", "Sub & dub anime with auto-next"],
+    ["Kuroko", "https://kuroko.cc/", "Sub & dub anime with auto-next"],
+    ["MeguAnimes", "https://meguanime.com/", "Free HD sub & dub anime"],
+    ["AniZone", "https://anizone.to/", "Subbed anime streaming"],
+    ["Lunar Anime", "https://lunarx.to/", "Sub & dub anime streaming"],
+    ["AniChan", "https://anichan.to/", "Subbed & dubbed HD anime"],
+    ["Shonen", "https://shonen.to/", "Free HD anime streaming"],
+    ["9anime", "https://9animstv.to/", "Sub & dub anime streaming"],
+    ["PirateXPlay", "https://piratexplay.cc/", "Anime, cartoons, movies & TV"],
+  ],
+  animeSearch: [
+    ["Anime Streaming CSE", "https://cse.google.com/cse?cx=006516753008110874046:vzcl7wcfhei", "Multi-site anime streaming search"],
+    ["EverythingMoe", "https://everythingmoe.com/", "Anime site index"],
+    ["The Index", "https://theindex.moe/library/anime", "Community anime site index"],
+  ],
+  live: [
+    ["NTV", "https://ntv.st/", "Live TV & sports aggregator"],
+    ["DaddyLive", "https://thedaddy.li/", "Live sports & TV channels"],
+    ["Famelack", "https://famelack.com/", "Free live TV, radio & webcams"],
+    ["IPTV Web", "https://iptv-web.app/", "Browser live TV player"],
+    ["TVNow", "https://tvnow.st/", "Live television organizer"],
+    ["FreeTV Garden", "https://freetvgarden.com/", "200+ countries of live TV"],
+    ["TV Explorer", "https://tvexplorer.live/", "10,000+ free live TV channels"],
+    ["Global Free TV", "https://www.globalfreetv.com/", "4,000+ live TV channels"],
+    ["VipTV", "https://vipotv.com/", "Free live TV platform index"],
+    ["SquidTV", "https://www.squidtv.net/", "Worldwide free live TV channels"],
+    ["TVAtlas", "https://tvatlas.app/", "13,000+ channels in 200+ countries"],
+    ["Matchora", "https://matchora.st/channels", "Live sports & TV channels"],
+    ["FawaNews", "http://www.fawanews.sc/", "Live football streams"],
+    ["Live24", "https://livelive24.com/", "Live TV & sports channels"],
+    ["TV.Jest", "https://tv.jest.one/", "Live news channels"],
+  ],
+  sports: [
+    ["TimStreams", "https://tim-streams.com/", "Live sports events"],
+    ["StreamCorner", "https://strmcrnr.st/", "24/7 sports & TV channels"],
+    ["StreamFree", "https://strmfree.pk/", "NBA, NFL, UFC & soccer streams"],
+    ["PPV.ST", "https://ppv.st/", "Live PPV events"],
+    ["AuraSports", "https://aurasports.live/", "Live sports streams"],
+    ["sports4u", "https://sports4u.st/", "Free live sports streams"],
+    ["StreamSports99", "https://streamsports99.is/", "Live sports streams"],
+    ["WatchSports", "https://watchsports.su/", "Free live sports streaming"],
+    ["Strumyk", "https://strumyk.pk/", "Free sports streams"],
+    ["Reedstreams", "https://reedstreams.pk/", "Clean ad-free sports links"],
+    ["RoxieStreams", "https://roxiestreams.su/", "Live sports, F1, UFC, NFL & TV"],
+    ["Futbol-X", "https://www.futbol-x.xyz/", "Free football PPV streams"],
+    ["LiveTV.sx", "https://livetv.sx/enx/", "Live sport streams & scores"],
+    ["Full90", "https://full90.org/", "Football live streams"],
+    ["TotalSportek", "https://totalsport-ek.st/", "Live sports streams & schedule"],
+    ["FreeStreams-live1", "https://freestreams-live1k.pk/", "Football & sports streams"],
+    ["SportOnTV", "https://sportontv.stream/", "Live sports TV channels"],
+    ["FalconStreams", "https://falconstreams.st/", "NFL, UFC, soccer & F1 streams"],
+    ["CricHD", "https://crichd.es/", "Live cricket streaming"],
+    ["TheTVApp", "https://thetvapp.plus/", "Live sports, TV shows & news"],
+    ["VIPLeague", "https://vipleague.li/", "Free sports streaming & schedule"],
+    ["OnHockey", "https://onhockey.tv/", "Live hockey streams"],
+    ["Pitsport", "https://pitsport.st/", "Motorsports live streams"],
+    ["FreeF1", "https://www.freef1.online/", "F1 live streams, ad-free"],
+  ],
+  musicStream: [
+    ["Monochrome", "https://monochrome.st/", "Browser music streaming, lossless"],
+    ["SoundCloud", "https://soundcloud.com/", "User-uploaded tracks, mixes & remixes"],
+    ["YouTube Music", "https://music.youtube.com/", "Full streaming catalogue"],
+    ["pointify", "https://pointify.qzz.io/", "Browser music streaming"],
+    ["ytify", "https://ytify.pp.ua/", "YouTube Music web client"],
+    ["SoundCloak", "https://sc.maid.zone/", "Ad-free SoundCloud client"],
+    ["am-hook", "https://music.ak1ra.de5.net/", "Apple Music browser client (ALAC/Atmos)"],
+    ["Audiomack", "https://audiomack.com/", "Free hip-hop, Afrobeats & more"],
+    ["Audius", "https://audius.co/", "User-made music streaming"],
+    ["Bandcamp", "https://bandcamp.com/discover/free-music", "Free & name-your-price releases"],
+    ["JioSaavn", "https://www.jiosaavn.com/", "Large streaming catalogue"],
+    ["Hayasaka", "https://hayasaka.8man.in/", "JioSaavn web client"],
+    ["Mixupload", "https://mixupload.com/", "DJ mixes & electronic music"],
+    ["Newgrounds Audio", "https://www.newgrounds.com/audio", "User-made electronic music"],
+  ],
+  musicDownload: [
+    ["Lucida", "https://lucida.to/", "Lossless ripper: Amazon Music, SoundCloud, Qobuz"],
+    ["DoubleDouble", "https://doubledouble.top/", "Amazon Music & SoundCloud lossless ripper"],
+    ["cyan-dl", "https://cyan-dl.pages.dev/", "Amazon Music FLAC, Atmos & 360RA"],
+    ["Antra Web", "https://antra.hoshi.cfd/", "Multi-site FLAC, AAC & MP3 ripper"],
+    ["anything.rip", "https://anything.rip/", "Multi-site 320kbps MP3 ripper"],
+    ["CYBROX", "https://cybrox.pro/", "Multi-site 320kbps MP3 downloader"],
+    ["AMP3", "https://amp3.cc/", "Ad-free YouTube to MP3 (320kbps)"],
+    ["AudioFetcher", "https://audiofetcher.com/", "Multi-site MP3 & Opus downloader"],
+    ["Spotisaver", "https://spotisaver.net/", "Spotify playlists to 320kbps MP3"],
+    ["Riplet", "https://riplet.cc/", "YouTube to 320kbps MP3"],
+    ["cobalt", "https://cobalt.tools/", "Open-source SoundCloud & media downloader"],
+    ["squid.wtf", "https://squid.wtf/", "Lossless music tools & ripper"],
+    ["vdwn.cloud", "https://vdwn.cloud/", "Multi-site 320kbps MP3 downloader"],
+    ["loudl", "https://loudl.top/", "Tidal, Bandcamp & SoundCloud downloader"],
+    ["Rhythmax TIDAL", "https://tidal.odskyler.com/", "Tidal FLAC downloader"],
+    ["Rhythmax JioSaavn", "https://saavn.odskyler.com/", "JioSaavn 320kbps AAC downloader"],
+    ["Jumo-DL", "https://jumo-dl.pages.dev/", "Qobuz FLAC & MP3 downloader"],
+    ["YTiz", "https://ytiz.xyz/", "SoundCloud, Bandcamp & YouTube ripper"],
+    ["Tubidy", "https://mp3juices.cc/", "Free MP3 search & download"],
+    ["YTMP3", "https://ytmp3.cc/", "YouTube to MP3 converter"],
+    ["HipHopa", "https://hiphopa.net/", "Hip-hop albums & mixtapes (MP3)"],
+    ["HQ Hip Hop", "https://94hiphop.com/", "Hip-hop & R&B album downloads"],
+    ["MP3DB", "https://mp3db.pro/", "Daily music release downloads"],
+  ],
+  musicSearch: [
+    ["Audio Download CSE", "https://cse.google.com/cse?cx=006516753008110874046:ibmyuhh72io", "Multi-site music download search"],
+    ["Audio Download CSE 2", "https://cse.google.com/cse?cx=006516753008110874046:ohobg3wvr_w", "Second music download search"],
+    ["Audio Download CSE 3", "https://cse.google.com/cse?cx=32d85b41e2feacd3f", "Third music download search"],
+    ["Music Download Guide", "https://rentry.co/wheredownloadmusic", "Guide & index for music downloads"],
+  ],
+};
+
+const SOURCE_TABS = [
+  { id: "movies", label: "Movies & TV", groups: [
+    ["Free movie & TV streaming", "movies"],
+    ["Search every streaming site", "moviesSearch"],
+  ]},
+  { id: "music", label: "Music", groups: [
+    ["Free music streaming", "musicStream"],
+    ["Music rippers & downloaders (MP3 / FLAC)", "musicDownload"],
+    ["Search music downloads", "musicSearch"],
+  ]},
+  { id: "live", label: "Live TV & Sports", groups: [
+    ["Live TV", "live"],
+    ["Live sports", "sports"],
+  ]},
+  { id: "anime", label: "Anime", groups: [
+    ["Anime streaming", "anime"],
+    ["Anime indexes & search", "animeSearch"],
+  ]},
+];
+
+function SourceCard({ item, onEmbed, embedded }) {
+  const [name, url, note] = item;
+  const letter = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 1).toUpperCase() || "?";
+  return (
+    <div class={"source-card" + (embedded === url ? " active" : "")}>
+      <span class="source-mark" aria-hidden="true">{letter}</span>
+      <div class="source-info">
+        <b>{name}</b>
+        <small>{note}</small>
+        <code>{url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</code>
+      </div>
+      <div class="source-actions">
+        <button type="button" class="primary" onClick={() => openProxied(url)}>
+          Open
+        </button>
+        <button type="button" onClick={() => onEmbed(url)} title="Open inside this page">Here</button>
+        <button type="button" onClick={() => external(url)} title="Open directly without the relay">Direct</button>
+      </div>
+    </div>
+  );
+}
+
+function SourceDirectory({ groups }) {
+  const [query, setQuery] = useState("");
+  const [openSrc, setOpenSrc] = useState("");
+  const [frame, setFrame] = useState(null);
+  const [frameNote, setFrameNote] = useState("");
+  const [loading, setLoading] = useState("");
+  const term = query.trim().toLowerCase();
+  async function embed(url) {
+    setOpenSrc(url);
+    setFrameNote("");
+    setLoading(url);
+    try {
+      const page = await proxiedPage(url);
+      if (page.mode === "srcdoc") setFrame({ url, html: page.html || "" });
+      else setFrame({ url, src: page.url || url });
+      if (page.failed) setFrameNote("Trying another mirror...");
+    } catch (error) {
+      setFrameNote("Could not load here — use Open instead.");
+    } finally {
+      setLoading("");
+    }
+  }
+  return (
+    <div class="source-directory">
+      <div class="source-toolbar">
+        <input
+          type="search"
+          aria-label="Filter media sources"
+          placeholder="Filter sites (e.g. movies, hip-hop, live sports, FLAC)"
+          value={query}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+        />
+        <small>{Object.values(SOURCE_GROUPS).reduce((n, list) => n + list.length, 0)} verified sources</small>
+      </div>
+      {frame && (
+        <div class="source-frame-wrap">
+          <div class="row wrap media-player-head">
+            <b>{openSrc.replace(/^https?:\/\//, "").replace(/\/$/, "")}</b>
+            {loading === openSrc && <small>Loading...</small>}
+            {frameNote && <small>{frameNote}</small>}
+            <button type="button" onClick={() => openProxied(openSrc)}>Open in new tab</button>
+            <button type="button" onClick={() => external(openSrc)}>Direct</button>
+            <button type="button" onClick={() => { setFrame(null); setOpenSrc(""); }}>Close</button>
+          </div>
+          <iframe
+            class="source-frame"
+            title="Media"
+            key={openSrc + (frame.src || "doc")}
+            src={frame.src || undefined}
+            srcdoc={frame.html || undefined}
+            sandbox="allow-scripts allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation"
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-read; clipboard-write"
+            allowFullScreen
+            referrerpolicy="no-referrer"
+          />
+        </div>
+      )}
+      {groups.map(([title, key]) => {
+        const list = (SOURCE_GROUPS[key] || []).filter((item) =>
+          !term || (item[0] + " " + item[1] + " " + item[2]).toLowerCase().includes(term),
+        );
+        if (!list.length) return null;
+        return (
+          <section class="source-section" key={key}>
+            <h3>{title} <span class="badge">{list.length}</span></h3>
+            <div class="source-grid">
+              {list.map((item) => (
+                <SourceCard key={item[1]} item={item} onEmbed={embed} embedded={frame ? openSrc : ""} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function PirateMedia({ initialTab = "movies" }) {
+  const [tab, setTab] = useState(initialTab);
+  const active = SOURCE_TABS.find((item) => item.id === tab) || SOURCE_TABS[0];
+  return (
+    <div class="media-page pirate-media">
+      <div class="tab-bar" role="tablist" aria-label="Streaming sources">
+        {SOURCE_TABS.map((item) => (
+          <button
+            key={item.id}
+            role="tab"
+            type="button"
+            aria-selected={tab === item.id}
+            class={"tab-btn" + (tab === item.id ? " active" : "")}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <p class="source-lead">
+        Tap <b>Open</b> to stream in a new cloaked tab, <b>Here</b> to embed it in this page, or <b>Direct</b> if a site blocks the relay. Use an ad blocker.
+      </p>
+      <SourceDirectory key={active.id} groups={active.groups} />
+    </div>
   );
 }
 
@@ -509,28 +814,51 @@ export function FreeMusic() {
 }
 
 export default function MediaHub({ initialTab = "movies" }) {
-  const [tab, setTab] = useState(initialTab);
+  const [tab, setTab] = useState(initialTab === "music" ? "music" : "movies");
+  const [legal, setLegal] = useState(false);
   return (
     <>
-      <div class="tab-bar" role="tablist" aria-label="Movies and music">
+      <div class="media-top-switch row wrap">
         <button
-          role="tab"
-          aria-selected={tab === "movies"}
-          class={"tab-btn" + (tab === "movies" ? " active" : "")}
-          onClick={() => setTab("movies")}
+          type="button"
+          class={"tab-btn" + (!legal ? " active" : "")}
+          onClick={() => setLegal(false)}
         >
-          Movies & TV
+          Streaming &amp; Downloads
         </button>
         <button
-          role="tab"
-          aria-selected={tab === "music"}
-          class={"tab-btn" + (tab === "music" ? " active" : "")}
-          onClick={() => setTab("music")}
+          type="button"
+          class={"tab-btn" + (legal ? " active" : "")}
+          onClick={() => setLegal(true)}
         >
-          Music & Radio
+          Public Domain Archive
         </button>
       </div>
-      {tab === "movies" ? <Movies /> : <FreeMusic />}
+      {!legal ? (
+        <PirateMedia initialTab={tab} />
+      ) : (
+        <>
+          <div class="tab-bar" role="tablist" aria-label="Archive movies and music">
+            <button
+              role="tab"
+              aria-selected={tab === "movies"}
+              class={"tab-btn" + (tab === "movies" ? " active" : "")}
+              onClick={() => setTab("movies")}
+            >
+              Archive Movies &amp; TV
+            </button>
+            <button
+              role="tab"
+              aria-selected={tab === "music"}
+              class={"tab-btn" + (tab === "music" ? " active" : "")}
+              onClick={() => setTab("music")}
+            >
+              Archive Music &amp; Radio
+            </button>
+          </div>
+          {tab === "movies" ? <Movies /> : <FreeMusic />}
+        </>
+      )}
     </>
   );
 }

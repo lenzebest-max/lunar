@@ -164,7 +164,7 @@ export default function BrowserView({ start = "", go: navigate }) {
             aria-label="Address"
             value={address}
             onInput={(event) => setAddress(event.target.value)}
-            placeholder="Search or enter a URL"
+            placeholder="Type a website or search"
             autocomplete="off"
             spellcheck={false}
           />
@@ -174,7 +174,7 @@ export default function BrowserView({ start = "", go: navigate }) {
         </button>
         <button
           type="button"
-          title="Open this page in a new proxied tab"
+          title="Open in new tab"
           aria-label="Open in new tab"
           disabled={!display}
           onClick={() => display && open(display)}
@@ -201,7 +201,7 @@ export default function BrowserView({ start = "", go: navigate }) {
       {providersOpen && (
         <>
           <div class="provider-scrim" onClick={() => setProvidersOpen(false)} />
-          <aside class="provider-drawer" role="dialog" aria-label="Study connections">
+          <aside class="provider-drawer" role="dialog" aria-label="Browser connections">
             <div class="provider-drawer-head">
               <div>
                 <b>Connection</b>
@@ -227,7 +227,7 @@ export default function BrowserView({ start = "", go: navigate }) {
                   {relay?.id === item.id && <em>Active</em>}
                 </button>
               ))}
-              {!relays.length && <p>No connections yet. Open Study Links to generate working ones.</p>}
+              {!relays.length && <p>No connections yet. Open Link Forge to generate working ones.</p>}
             </div>
             <div class="provider-drawer-foot">
               <button
@@ -237,7 +237,7 @@ export default function BrowserView({ start = "", go: navigate }) {
                   navigate?.("Proxy");
                 }}
               >
-                Open Study Links
+                Open Link Forge
               </button>
               <small>{relay ? "All pages, games and links use this connection." : ""}</small>
             </div>
@@ -260,14 +260,11 @@ export default function BrowserView({ start = "", go: navigate }) {
         <iframe
           key={nonce}
           ref={frame}
-          title="Proxied page"
+          title="Page"
           class="browser-frame"
           src={doc ? undefined : src}
           srcdoc={doc || undefined}
-          sandbox={
-            "allow-scripts allow-forms allow-pointer-lock allow-popups allow-downloads allow-modals" +
-            (!doc ? " allow-same-origin" : "")
-          }
+          sandbox="allow-scripts allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-presentation"
           onLoad={() => setBusy(false)}
           onError={() => {
             setBusy(false);

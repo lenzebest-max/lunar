@@ -1,65 +1,53 @@
-// Launches a game's playable build directly — either as inline game HTML
-// (srcdoc) inside LUNAR / an about:blank tab, or in a direct tab — through the
+﻿// Launches a game's playable build directly â€” either as inline game HTML
+// (srcdoc) inside LUNAR / an about:blank tab, or in a direct tab â€” through the
 // relay pool, never showing the game-host website.
 import config from "./mirror.config.json";
-import { PUBLIC_RELAYS, isStealthRelay, stealthBuild } from "./net.mjs";
+import {
+  CLEAN_APP_ORIGINS,
+  OPAQUE_FRAME_SANDBOX,
+  PUBLIC_RELAYS,
+  isCleanOrigin,
+  isStealthRelay,
+  stealthBuild,
+} from "./net.mjs";
 
 const CONFIG_RELAY = String(config.relay || "").replace(/\/+$/, "");
 
+// The app and relay are served from the same host on every clean mirror, so
+// the page's own origin is always the first API base. Static-only hosts such
+// as the GitHub mirror fall back to the clean mirrors below.
 const SITE_ORIGIN =
   typeof location !== "undefined" &&
-  /(^|\.)geography-notes\.top$/i.test(location.hostname) &&
-  !/^(relay|api)\./i.test(location.hostname)
+  /^https?:$/.test(location.protocol) &&
+  !/github\.io$|githubusercontent\.com$/i.test(location.hostname)
     ? location.origin
     : "";
 export const API_BASES = [
   SITE_ORIGIN,
+  ...CLEAN_APP_ORIGINS,
   "https://geography-notes.top",
-  "https://study-notes-portal.wisp-server-workers.workers.dev",
   CONFIG_RELAY,
 ].filter((value, index, list) => value && list.indexOf(value) === index);
 
-const GAME_RELAY_ORDER = [
-  "root-notes",
-  "alt-notes",
-  "front-lab4x",
-  "front-pad6k",
-  "front-guide2m",
-  "front-hub9x",
-  "front-revision7k",
-  "front-study7k",
-  "front-notes3x",
-  "front-geo8m",
-  "front-class5x",
-  "front-notes",
-  "front-study",
-  "front-geo",
-  "front-hub8k",
-  "front-desk4x",
-  "front-lib7m",
-  "front-hub5k",
-  "front-desk9x",
-  "front-notes3m",
-  "front-class8x",
-  "front-lab6x",
-  "front-pad2k",
-  "front-guide9m",
-  "front-class4x",
-  "front-revision2k",
-  "front-hub7m",
-  "front-desk3k",
-  "front-lib4x",
-  "front-hub2m",
-  "front-desk6k",
-  "front-notes5x",
-  "front-class2m",
-  "front-lab9k",
-  "relay-geo",
-  "relay-geo-hex",
-  "api-geo",
-  "lunar-worker-b64",
-  "lunar-worker-hex",
-];
+export function relayOriginOf(relay) {
+  try {
+    return new URL(String(relay.base).replace(/\{[^}]+\}/g, "x")).origin;
+  } catch {
+    return "";
+  }
+}
+function isGameHostRelay(relay) {
+  if (!relay || relay.kind !== "rewrite" || !isStealthRelay(relay)) return false;
+  const origin = relayOriginOf(relay);
+  if (!origin) return false;
+  if (isCleanOrigin(origin)) return true;
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return host === "geography-notes.top" || host === "www.geography-notes.top";
+  } catch {
+    return false;
+  }
+}
 
 export const EAGLER_GAME_ID = "minecraft-26-3";
 
@@ -72,24 +60,18 @@ function b64url(text) {
 
 export function gameRelays() {
   const relays = [];
-  for (const id of GAME_RELAY_ORDER) {
-    const relay = PUBLIC_RELAYS.find((r) => r.id === id);
-    if (
-      relay &&
-      relay.kind === "rewrite" &&
-      isStealthRelay(relay) &&
-      !relays.some((r) => r.base === relay.base)
-    )
-      relays.push(relay);
-  }
-  for (const relay of PUBLIC_RELAYS) {
-    if (
-      relay.kind === "rewrite" &&
-      isStealthRelay(relay) &&
-      !relays.some((r) => r.base === relay.base)
-    )
-      relays.push(relay);
-  }
+  const add = (relay) => {
+    if (isGameHostRelay(relay) && !relays.some((r) => r.base === relay.base)) relays.push(relay);
+  };
+  const all = PUBLIC_RELAYS.filter(isGameHostRelay);
+  let here = "";
+  try {
+    here = typeof location !== "undefined" ? location.origin : "";
+  } catch {}
+  // Current host first (it just loaded the app), then every other clean mirror
+  // in a stable order. Games therefore fail over across unrelated hostnames.
+  for (const relay of all) if (relayOriginOf(relay) === here) add(relay);
+  for (const relay of all) add(relay);
   return relays;
 }
 
@@ -274,24 +256,27 @@ export async function resolveWorkingGameHtml(game, entry) {
   const primary = pathRelayEntry(resolved.url, resolved.target) || resolved.url;
   if (primary && !entries.includes(primary)) entries.unshift(primary);
   if (entries.length > 1) {
-    // Keep the clean root domain first; rotate the other study subdomains as
-    // fallbacks if the root is ever blocked.
-    const root = entries.filter((entry) => {
+    // Keep the currently-loaded mirror first, then the rest of the clean
+    // pages.dev / workers.dev mirrors as fallbacks.
+    let here = "";
+    try {
+      here = typeof location !== "undefined" ? location.origin : "";
+    } catch {}
+    const sameHost = entries.filter((entry) => {
       try {
-        const host = new URL(entry).hostname;
-        return host === "geography-notes.top" || host.includes("study-notes-portal");
+        return new URL(entry).origin === here;
       } catch {
         return false;
       }
     });
-    const rest = entries.filter((entry) => !root.includes(entry));
-    let start = Math.floor(Math.random() * rest.length);
+    const rest = entries.filter((entry) => !sameHost.includes(entry));
+    let start = 0;
     try {
       const current = Number(localStorage.getItem("lunar.game.front.rotate") || 0) || 0;
       if (rest.length) localStorage.setItem("lunar.game.front.rotate", String((current + 1) % rest.length));
       start = rest.length ? ((current % rest.length) + rest.length) % rest.length : 0;
     } catch {}
-    entries.splice(0, entries.length, ...root, ...rest.slice(start), ...rest.slice(0, start));
+    entries.splice(0, entries.length, ...sameHost, ...rest.slice(start), ...rest.slice(0, start));
   }
   const pathUrl = entries[0] || primary;
   return {
@@ -329,11 +314,11 @@ function mountBlankGameTab(tab, game, url, html) {
   doc.body.textContent = "";
   const frame = doc.createElement("iframe");
   frame.title = title;
+  // Always an opaque-origin sandbox (never allow-same-origin): the game runs
+  // in a distinct origin inside this blank shell, so page-level filter
+  // extensions cannot read its DOM, discover its canvas or hook its input.
+  frame.setAttribute("sandbox", OPAQUE_FRAME_SANDBOX);
   if (html) {
-    frame.setAttribute(
-      "sandbox",
-      "allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation",
-    );
     frame.srcdoc = html;
   } else {
     frame.src = url;
@@ -363,7 +348,7 @@ export async function launchGameDirect(game, entry, options = {}) {
       tab.document.title = "Geography Notes | Study Notes";
       tab.document.body.style.cssText =
         "margin:0;height:100vh;display:grid;place-items:center;background:#f4f6f2;color:#173024;font:15px system-ui,sans-serif";
-      tab.document.body.textContent = "Loading study notes…";
+      tab.document.body.textContent = "Loading...";
     } catch {}
   }
 
@@ -377,25 +362,19 @@ export async function launchGameDirect(game, entry, options = {}) {
   const { url: chosen, target, html } = resolved;
 
   if (tab && !tab.closed) {
-    if (mode === "blank") {
-      try {
-        mountBlankGameTab(tab, game, chosen, html);
-      } catch {
-        try {
-          tab.location.replace(chosen);
-        } catch {}
-      }
-    } else {
+    // Both "blank" and "tab" open a neutral about:blank shell whose only
+    // content is a sandboxed opaque-origin iframe. A relayed game document is
+    // never placed in the top-level tab where the filter extension sees it.
+    try {
+      mountBlankGameTab(tab, game, chosen, html);
+    } catch {
       try {
         tab.location.replace(chosen);
-      } catch {
-        try {
-          tab.location.href = chosen;
-        } catch {}
-      }
+      } catch {}
     }
   } else {
     window.location.href = chosen;
   }
   return { url: chosen, target, mode, inline: !!html };
 }
+

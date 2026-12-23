@@ -4,4 +4,4 @@ dist
 *.log
 shots
 .vercel
-kit
+kitdist-pages

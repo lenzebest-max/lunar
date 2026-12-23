@@ -8,7 +8,7 @@ const REGISTRY = String(config.relay || "").replace(/\/+$/, "");
 const LOCAL_KEY = "lunar.servers.local.v1";
 const KINDS = [
   ["all", "All"],
-  ["relay", "Study links"],
+  ["relay", "Links"],
   ["mirror", "Mirrors"],
   ["room", "Rooms"],
   ["game", "Game servers"],
@@ -244,7 +244,7 @@ export default function Servers({ go, p }) {
   return (
     <>
       <p>
-        Community shared resources: study links, site mirrors, game servers and chat rooms. Entries in the
+        Community shared resources: links, site mirrors, game servers and chat rooms. Entries in the
         public directory are visible to every visitor; local entries stay on this device.
       </p>
       <div class="row wrap">
@@ -286,7 +286,7 @@ export default function Servers({ go, p }) {
                   {server.official && <span class="badge">Official</span>}{" "}
                   {server.local && <span class="badge">This device</span>}{" "}
                   {server.community && <span class="badge">Community</span>}{" "}
-                  <span class="badge">{server.kind === "relay" ? "study link" : server.kind}</span>
+                  <span class="badge">{server.kind === "relay" ? "link" : server.kind}</span>
                 </div>
                 <small>{server.region || "Global"}</small>
               </div>
@@ -331,7 +331,7 @@ export default function Servers({ go, p }) {
           <label>
             Kind
             <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.currentTarget.value })}>
-              <option value="relay">Study link</option>
+              <option value="relay">Link</option>
               <option value="mirror">Mirror</option>
               <option value="room">Public room</option>
               <option value="game">Game server</option>
@@ -377,7 +377,7 @@ export default function Servers({ go, p }) {
           <button class="primary" disabled={submitting}>{submitting ? "Publishing…" : "Publish to directory"}</button>
           <small>
             Public entries must be reachable on the public internet. Never post private addresses, tokens or personal
-            information. Study link entries can use <code>{"{url}"}</code>, <code>{"{b64}"}</code> or <code>{"{hex}"}</code>{" "}
+            information. Link entries can use <code>{"{url}"}</code>, <code>{"{b64}"}</code> or <code>{"{hex}"}</code>{" "}
             placeholders.
           </small>
         </div>

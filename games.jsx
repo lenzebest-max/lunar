@@ -125,7 +125,7 @@ export default function Games({ page, p, update, hidden }) {
       embedFallbacks[(index + 1 + embedFallbacks.length) % embedFallbacks.length];
     if (!next || next === embedUrl) return false;
     setEmbedUrl(next);
-    setLaunchMsg("Switching study source…");
+    setLaunchMsg("Switching source…");
     return true;
   }
   // If the chosen front is blocked/offline on this network, automatically
@@ -178,7 +178,7 @@ export default function Games({ page, p, update, hidden }) {
         const htmlLen = (doc.body?.innerHTML || "").length;
         if (!hasMedia && text.length < 20 && htmlLen < 900) {
           setEmbedHtml("");
-          setLaunchMsg("Switched study source.");
+          setLaunchMsg("Switched source.");
         }
       } catch {}
     }, 7000);
@@ -250,7 +250,7 @@ export default function Games({ page, p, update, hidden }) {
 
   async function startEmbedded(game, entry) {
     if (!game?.url) return;
-    setLaunchMsg("Loading study activity…");
+    setLaunchMsg("Loading game…");
     setEmbedLoading(true);
     setEmbedHtml("");
     setEmbedUrl("");
@@ -269,11 +269,11 @@ export default function Games({ page, p, update, hidden }) {
       setEmbedHtml(result.html || "");
       setLaunchMsg(
         result.html
-          ? "Study activity loaded."
-          : "Study activity loaded.",
+          ? "Game loaded."
+          : "Game loaded.",
       );
     } catch (error) {
-      setLaunchMsg("Could not load this activity.");
+      setLaunchMsg("Could not load this game.");
     } finally {
       setEmbedLoading(false);
     }
@@ -362,7 +362,7 @@ export default function Games({ page, p, update, hidden }) {
           {x.name}
         </b>
         <small>
-          {x.genre} · Study activity
+          {x.genre} · Game
         </small>
       </button>
     );
@@ -390,7 +390,7 @@ export default function Games({ page, p, update, hidden }) {
         <h3>
           {g.name} · {g.genre}
         </h3>
-        {!play && g.desc && <p>Study break activity.</p>}
+        {!play && g.desc && <p>Play this game.</p>}
         <div ref={box} class="lunar-player">
           <div class="row wrap">
             <button
@@ -414,11 +414,11 @@ export default function Games({ page, p, update, hidden }) {
                   P(play + 1);
                   return;
                 }
-                setLaunchMsg("Opening study activity…");
+                setLaunchMsg("Opening game…");
                 try {
                   const result = await launchGameDirect(g, directInfo, { mode: "blank" });
                   setLaunchMsg(
-                    "Study activity opened.",
+                    "Game opened.",
                   );
                 } catch (error) {
                   setLaunchMsg("Could not launch " + g.name + ": " + (error?.message || error));
@@ -431,11 +431,11 @@ export default function Games({ page, p, update, hidden }) {
               <button
                 onClick={async () => {
                   stat({ count: (s.count || 0) + 1, time: Date.now() });
-                  setLaunchMsg("Opening study activity in a new tab…");
+                  setLaunchMsg("Opening game in a new tab…");
                   try {
                     const result = await launchGameDirect(g, directInfo, { mode: "tab" });
                     setLaunchMsg(
-                      "Study activity opened.",
+                      "Game opened.",
                     );
                   } catch (error) {
                     setLaunchMsg("Could not launch " + g.name + ": " + (error?.message || error));
@@ -492,11 +492,11 @@ export default function Games({ page, p, update, hidden }) {
               QR
             </button>
           </div>
-          {qr?.id === id && <img alt="Study QR code" src={qr.image} />}
+          {qr?.id === id && <img alt="QR code" src={qr.image} />}
           {(g.url ? embedUrl || embedHtml : !!play) && (
             <div class="embedded-game" key={g.url ? embedUrl + ":" + embedHtml.length : play}>
               <div class="embedded-game-bar">
-                <span class="badge">Study resource</span>
+                <span class="badge">Game</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -534,13 +534,13 @@ export default function Games({ page, p, update, hidden }) {
                 )}
               </div>
               <iframe
-                title="Study notes"
+                title="Game"
                 class={g.url ? "web-play embedded-frame" : "play-frame"}
                 src={g.url ? (embedHtml ? undefined : embedUrl) : g.src || "./play/" + id + ".html"}
                 srcdoc={g.url && embedHtml ? embedHtml : undefined}
                 sandbox={
                   g.url
-                    ? "allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation"
+                    ? "allow-scripts allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation"
                     : undefined
                 }
                 referrerpolicy="no-referrer"
@@ -548,12 +548,12 @@ export default function Games({ page, p, update, hidden }) {
                 allowFullScreen
                 onError={() => {
                   if (!switchEmbedFallback())
-                    setLaunchMsg("Could not load this activity. Try another tab.");
+                    setLaunchMsg("Could not load this game. Try another tab.");
                 }}
               />
             </div>
           )}
-          {embedLoading && <p class="skeleton">Loading study activity…</p>}
+          {embedLoading && <p class="skeleton">Loading game…</p>}
           {launchMsg && (
             <p role="status" class="game-launch-status">
               {launchMsg}
@@ -562,7 +562,7 @@ export default function Games({ page, p, update, hidden }) {
         </div>
         <p>
           {g.url
-            ? "Opens this study activity in its own tab"
+            ? "Opens this game in its own tab"
             : g.src
               ? "Built in · works offline"
               : "Simon Tatham & contributors"}{" "}

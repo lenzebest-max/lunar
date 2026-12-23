@@ -199,7 +199,7 @@ export function Dashboard({ p, update, nav, compact = false }) {
       </div>
       {!compact && (
         <div class="widget">
-          <b>About Study Notes</b>
+          <b>About LUNAR</b>
           <span>
             {p.desktop ? "Desktop" : "Website"} · {p.scene}
           </span>

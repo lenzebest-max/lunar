@@ -74,7 +74,7 @@ export default function GeForceNow() {
     } catch {}
     setTimeout(() => {
       setMsg(
-        "If no client window opened, the native app is not installed or protocol handlers are blocked here. Use Launch in Study Notes below, or download a launcher shortcut.",
+        "If no client window opened, the native app is not installed or protocol handlers are blocked here. Use Launch in LUNAR below, or download a launcher shortcut.",
       );
     }, 1800);
   }
@@ -82,7 +82,7 @@ export default function GeForceNow() {
   return (
     <div class="gfn-native">
       <div class="row wrap">
-        <button class="primary" onClick={() => { external(webUrl); setMsg("Opening GeForce NOW in a study player tab."); }}>
+        <button class="primary" onClick={() => { external(webUrl); setMsg("Opening GeForce NOW in a new tab."); }}>
           Launch in LUNAR
         </button>
         <button onClick={launchNative}>Launch native app</button>

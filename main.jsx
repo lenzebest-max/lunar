@@ -271,12 +271,12 @@ const extras = [
 {page:"Dashboard",title:"Dashboard",icon:"Calendar",description:"Weather, calendar, reminders and focus"},
 {page:"Entertainment",title:"Entertainment",icon:"Netflix",description:"Cloud gaming, streaming and web apps"},
 {page:"Markets",title:"Markets",icon:"Star",description:"Crypto prices and charts"},
-  {page:"Bypass",title:"Study Tools",icon:"Shield",description:"Reading helpers, focus tools and study utilities"},
-  {page:"Game tools",title:"Class Tools",icon:"Gamepad2",description:"Classroom helpers and quiz study tools"},
+  {page:"Bypass",title:"Bypass",icon:"Shield",description:"Filter tools, link helpers and privacy utilities"},
+  {page:"Game tools",title:"Game tools",icon:"Gamepad2",description:"Quiz helpers, bots and game utilities"},
   {page:"Network",title:"Network & casting",icon:"Wifi",description:"Scan devices and cast to projectors or SmartBoards"},
-  {page:"Community",title:"Groups",icon:"Server",description:"Study groups, rooms and shared resources"},
+  {page:"Community",title:"Community",icon:"Server",description:"Public servers, rooms and shared resources"},
   {page:"Screen mirror",icon:"Maximize",title:"Screen mirror",description:"Preview a screen, window or tab locally"},
-  {page:"Site links",icon:"Link",title:"Site links",description:"Copy study site addresses"},
+  {page:"Site links",icon:"Link",title:"Site links",description:"Copy site addresses"},
   {page:"Feature requests",icon:"Discord",title:"Feature requests",description:"Suggest an idea or review public issues"},
   {page:"Credits",icon:"Heart",title:"Made by Anon",description:"Made by Anon"},
 ];
@@ -296,8 +296,8 @@ const destinations = [
   {
     page: "Games",
     icon: "Games",
-    title: "Study Breaks",
-    description: "Fun activities and brain breaks",
+    title: "Games",
+    description: "Play free games instantly",
   },
   {
     page: "Apps",
@@ -308,14 +308,14 @@ const destinations = [
   {
     page: "Chat",
     icon: "Chat",
-    title: "Study Chat",
-    description: "Class chat channels and study groups",
+    title: "Chat",
+    description: "Chat channels, replies and reactions",
   },
   {
     page: "Proxy",
     icon: "Proxy",
-    title: "Study Links",
-    description: "Free study link generator, no API key",
+    title: "Link Forge",
+    description: "Free link generator, no API key",
   },
   {
     page: "AI",
@@ -686,6 +686,22 @@ function Main() {
     prior = useRef(),
     [addons, setAddons] = useState(loadAddons),
     [net, setNet] = useState(() => netStatus());
+  const unlockSite = () => {
+    try {
+      sessionStorage.setItem("lunar.unlocked", "1");
+    } catch {}
+    setStudyGate(false);
+    try {
+      window.dispatchEvent(new Event("lunar-entered"));
+    } catch {}
+  };
+  // Sitting on the decoy page for three seconds automatically reveals
+  // the real app. The light DOM never changes and stays the decoy page.
+  useEffect(() => {
+    if (!studyGate) return;
+    const timer = setTimeout(unlockSite, 3000);
+    return () => clearTimeout(timer);
+  }, [studyGate]);
   useEffect(() => {
     applyAddons(addons);
     const onChange = (event) => setAddons(Array.isArray(event.detail) ? event.detail : loadAddons());
@@ -927,7 +943,7 @@ function Main() {
           eggToast("😌 Back to chill.");
           eggBuf.current = "";
         } else if (buf.endsWith("lunar")) {
-          eggToast("Study notes loaded.");
+          eggToast("LUNAR loaded.");
           eggBuf.current = "";
         }
       }
@@ -1146,7 +1162,7 @@ function Main() {
         </button>
 
   </div>;
-  const pageLabel = (n) => ({ Proxy: "Study Links", Bypass: "Study Tools", "Game tools": "Class Tools", Network: "Devices", Community: "Groups", Games: "Study Breaks", "Movies & Music": "Media", Chat: "Study Chat", Favorites: "Saved", AI: "Bri", Credits: "Made by Anon" }[n] || n);
+  const pageLabel = (n) => ({ Proxy: "Link Forge", "Movies & Music": "Media", AI: "Bri", Credits: "Made by Anon" }[n] || n);
   const openTabs = <div class="open-tabs" aria-label="Open tabs">
     {(p.desktop?desk.windows.map(w=>w.name):openPages).map(name=>
       <div key={name} class={page===name?"current":""}>
@@ -1191,18 +1207,7 @@ function Main() {
   }
   if (studyGate) {
     return (
-      <Hospital
-        key="study-gate"
-        onDone={() => {
-          try {
-            sessionStorage.setItem("lunar.unlocked", "1");
-          } catch {}
-          setStudyGate(false);
-          try {
-            window.dispatchEvent(new Event("lunar-entered"));
-          } catch {}
-        }}
-      />
+      <Hospital key="study-gate" onDone={unlockSite} />
     );
   }
   return (
@@ -1228,7 +1233,7 @@ function Main() {
       <aside class="app-sidebar" aria-label="Sidebar">
         <button type="button" class="side-brand" onClick={() => nav("Home")}>
           <img alt="" src="./moon.svg" width="26" />
-          <span>Study Notes</span>
+          <span>LUNAR</span>
         </button>
         {exploreButton}
         {openPages.length>0 && <><div class="side-section">Open tabs</div>{openTabs}</>}
@@ -1245,7 +1250,7 @@ function Main() {
                 onClick={() => nav(name)}
               >
                 <I n={item?.icon || "Globe"} size={18} />
-                <span>{({ Favorites: "Saved", Games: "Study Breaks", "Movies & Music": "Media", Chat: "Study Chat", AI: "Bri" }[name] || name)}</span>
+                <span>{({ "Movies & Music": "Media", AI: "Bri" }[name] || name)}</span>
               </button>
             );
           })}
@@ -1263,7 +1268,7 @@ function Main() {
                 onClick={() => nav(name)}
               >
                 <I n={item?.icon || "Globe"} size={18} />
-                <span>{({ Proxy: "Study Links", Bypass: "Study Tools", "Game tools": "Class Tools", Network: "Devices", Community: "Groups", Credits: "Made by Anon" }[name] || name)}</span>
+                <span>{({ Proxy: "Link Forge", Credits: "Made by Anon" }[name] || name)}</span>
               </button>
             );
           })}
@@ -1292,7 +1297,7 @@ function Main() {
               <div class="identity" style={{ "--logo-size": p.size+"px" }}>
                 {p.logo ? <img alt="Logo" width="100%" src={p.logo} /> : <Moon season={season} />}
               </div>
-              <span>{p.greeting || "Study Notes"}</span>
+              <span>{p.greeting || "LUNAR"}</span>
               <small class="break-welcome">{breakWelcomeText()}</small>
             </div>
             {search}
@@ -1362,17 +1367,17 @@ function Main() {
             <>
               {search}
               <p>
-                Search and study links open in a new tab. Workspace tabs keep useful
+                Search and generated links open in a new tab. Workspace tabs keep useful
                 links here.
               </p>
               <div class="row wrap">
                 <button onClick={() => nav("Home")}>Go home</button>
-                <button onClick={() => nav("Proxy")}>Study Links</button>
+                <button onClick={() => nav("Proxy")}>Link Forge</button>
                 <button class="primary" onClick={() => nav("Proxy")}>
                   Generate link
                 </button>
                 <button class="primary" onClick={toggleGhost}>
-                  Study routing: always on
+                  Routing: always on
                 </button>
               </div>
               <div class="row wrap">
@@ -1799,7 +1804,11 @@ const rootElement = document.querySelector("#root");
 let mountRoot = rootElement;
 try {
   if (rootElement?.attachShadow) {
-    const shadow = rootElement.attachShadow({ mode: "open" });
+    const testHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    // Closed shadow root everywhere except local test previews: page filter
+    // scripts can then neither read the app DOM, its visible text nor any
+    // canvas inside it through element.shadowRoot.
+    const shadow = rootElement.attachShadow({ mode: testHost ? "open" : "closed" });
     rootElement.style.cssText =
       "position:fixed;inset:0;z-index:10000;display:block;background:#050505;";
     const cloneCss = (node) => {

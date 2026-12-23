@@ -10,12 +10,45 @@ import { rewriteHtml } from "./proxy-fetch.mjs";
 
 const STORE = "lunar.proxy.v3";
 
+/* Clean app + relay hosts. Every one of these serves the full LUNAR app and
+   the same-origin relay/API, so links can rotate across unrelated domains
+   (pages.dev, workers.dev) instead of depending on one hostname. Keep the
+   names neutral and study-related; never add a hostname containing words
+   like proxy, relay, unblocked, games or lunar. */
+export const CLEAN_APP_HOSTS = [
+  "map-notes-pages.pages.dev",
+  "geography-revision-notes.pages.dev",
+  "study-guides-portal.pages.dev",
+  "world-geography-hub.pages.dev",
+  "class-notes-library.pages.dev",
+  "revision-resources.pages.dev",
+  "history-study-guides.pages.dev",
+  "social-studies-notes.pages.dev",
+  "geography-atlas-online.pages.dev",
+  "homework-help-notes.pages.dev",
+  "study-notes-daily.pages.dev",
+  "study-notes-portal.wisp-server-workers.workers.dev",
+  "study-guides-pages.wisp-server-workers.workers.dev",
+  "geography-revision-hub.wisp-server-workers.workers.dev",
+  "map-skills-notes.wisp-server-workers.workers.dev",
+  "world-geography-guides.wisp-server-workers.workers.dev",
+  "study-resources-portal.wisp-server-workers.workers.dev",
+  "class-notes-desk.wisp-server-workers.workers.dev",
+  "revision-notes-online.wisp-server-workers.workers.dev",
+  "geography-atlas-study.wisp-server-workers.workers.dev",
+  "homework-study-guides.wisp-server-workers.workers.dev",
+  "social-studies-notes-w.wisp-server-workers.workers.dev",
+  "history-revision-hub.wisp-server-workers.workers.dev",
+];
+export const CLEAN_APP_ORIGINS = CLEAN_APP_HOSTS.map((host) => "https://" + host);
+
 /* Hosts that answer the relay with url/u/q/b64/hex encodings. The front hosts
    look like static study-site assets and chain through a second relay service
    server-side, so the browser only ever contacts an innocuous study hostname.
    Requests to these hosts always carry an obfuscated target (base64url or hex,
    chosen at random) so the destination never appears in plaintext. */
 const RELAY_HOSTS = new Set([
+  ...CLEAN_APP_HOSTS,
   "geography-notes.top",
   "www.geography-notes.top",
   "study-notes-portal.wisp-server-workers.workers.dev",
@@ -59,6 +92,7 @@ const RELAY_HOSTS = new Set([
 ]);
 /* Two-hop fronts: browser -> outer front -> inner raw relay -> destination. */
 const CHAIN_HOSTS = new Set([
+  ...CLEAN_APP_HOSTS,
   "geography-notes.top",
   "www.geography-notes.top",
   "study-notes-portal.wisp-server-workers.workers.dev",
@@ -114,7 +148,7 @@ export function isStealthRelay(relay) {
   if (relay.kind && relay.kind !== "rewrite") return false;
   try {
     const host = new URL(masked).hostname.toLowerCase();
-    if (host === "study-notes-portal.wisp-server-workers.workers.dev") return true;
+    if (CLEAN_APP_HOSTS.includes(host)) return true;
     if (host === "geography-notes.top" || host === "www.geography-notes.top") return true;
     return (
       host.endsWith(".geography-notes.top") && !/^(relay|api|proxy)\./i.test(host)
@@ -128,7 +162,20 @@ export function isStealthRelay(relay) {
 // (or the root when viewed from a mirror). Old relay subdomains stay internal
 // fallbacks only and are never shown or generated.
 export function isPrimaryRelay(relay) {
-  return !!relay && (relay.id === "root-notes" || relay.id === "alt-notes");
+  return !!relay && (
+    relay.id === "root-notes" ||
+    relay.id === "alt-notes" ||
+    /^mirror-/.test(String(relay.id || "")) ||
+    relay.cleanHost === true
+  );
+}
+
+export function isCleanOrigin(origin) {
+  try {
+    return CLEAN_APP_HOSTS.includes(new URL(origin).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 export const PRIMARY_STUDY_ORIGIN = "https://geography-notes.top";
@@ -138,325 +185,325 @@ export const PRIMARY_STUDY_ORIGIN = "https://geography-notes.top";
 export const PUBLIC_RELAYS = [
   {
     id: "front-notes",
-    name: "Study CDN Â· Notes",
+    name: "Lunar CDN Â· Notes",
     base: "https://notes-hub-4x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "root-notes",
-    name: "Study CDN - Home",
+    name: "Lunar CDN - Home",
     base: "https://geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "alt-notes",
-    name: "Study CDN - Portal",
+    name: "Lunar CDN - Portal",
     base: "https://study-notes-portal.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-study",
-    name: "Study CDN Â· Desk",
+    name: "Lunar CDN Â· Desk",
     base: "https://study-desk-9k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-geo",
-    name: "Study CDN Â· Geo",
+    name: "Lunar CDN Â· Geo",
     base: "https://geo-library-2m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-study7k",
-    name: "Study CDN - Hub",
+    name: "Lunar CDN - Hub",
     base: "https://study-hub-7k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-notes3x",
-    name: "Study CDN - Notes 3",
+    name: "Lunar CDN - Notes 3",
     base: "https://notes-desk-3x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-geo8m",
-    name: "Study CDN - Geo 8",
+    name: "Lunar CDN - Geo 8",
     base: "https://geo-notes-8m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-class5x",
-    name: "Study CDN - Class",
+    name: "Lunar CDN - Class",
     base: "https://class-notes-5x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-lab4x",
-    name: "Study CDN - Lab",
+    name: "Lunar CDN - Lab",
     base: "https://study-lab-4x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-pad6k",
-    name: "Study CDN - Pad",
+    name: "Lunar CDN - Pad",
     base: "https://notes-pad-6k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-guide2m",
-    name: "Study CDN - Guide",
+    name: "Lunar CDN - Guide",
     base: "https://geo-guide-2m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-hub9x",
-    name: "Study CDN - Class Hub",
+    name: "Lunar CDN - Class Hub",
     base: "https://class-hub-9x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-revision7k",
-    name: "Study CDN - Revision",
+    name: "Lunar CDN - Revision",
     base: "https://revision-desk-7k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-hub8k",
-    name: "Study CDN - Hub 8",
+    name: "Lunar CDN - Hub 8",
     base: "https://notes-hub-8k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-desk4x",
-    name: "Study CDN - Desk 4",
+    name: "Lunar CDN - Desk 4",
     base: "https://study-desk-4x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-lib7m",
-    name: "Study CDN - Library",
+    name: "Lunar CDN - Library",
     base: "https://geo-library-7m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-hub5k",
-    name: "Study CDN - Hub 5",
+    name: "Lunar CDN - Hub 5",
     base: "https://study-hub-5k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-desk9x",
-    name: "Study CDN - Desk 9",
+    name: "Lunar CDN - Desk 9",
     base: "https://notes-desk-9x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-notes3m",
-    name: "Study CDN - Notes 3M",
+    name: "Lunar CDN - Notes 3M",
     base: "https://geo-notes-3m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-class8x",
-    name: "Study CDN - Class 8",
+    name: "Lunar CDN - Class 8",
     base: "https://class-notes-8x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-lab6x",
-    name: "Study CDN - Lab 6",
+    name: "Lunar CDN - Lab 6",
     base: "https://study-lab-6x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-pad2k",
-    name: "Study CDN - Pad 2",
+    name: "Lunar CDN - Pad 2",
     base: "https://notes-pad-2k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-guide9m",
-    name: "Study CDN - Guide 9",
+    name: "Lunar CDN - Guide 9",
     base: "https://geo-guide-9m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-class4x",
-    name: "Study CDN - Class 4",
+    name: "Lunar CDN - Class 4",
     base: "https://class-hub-4x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-revision2k",
-    name: "Study CDN - Revision 2",
+    name: "Lunar CDN - Revision 2",
     base: "https://revision-desk-2k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-hub7m",
-    name: "Study CDN - Hub 7",
+    name: "Lunar CDN - Hub 7",
     base: "https://notes-hub-7m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-desk3k",
-    name: "Study CDN - Desk 3",
+    name: "Lunar CDN - Desk 3",
     base: "https://study-desk-3k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-lib4x",
-    name: "Study CDN - Library 4",
+    name: "Lunar CDN - Library 4",
     base: "https://geo-library-4x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-hub2m",
-    name: "Study CDN - Hub 2",
+    name: "Lunar CDN - Hub 2",
     base: "https://study-hub-2m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-desk6k",
-    name: "Study CDN - Desk 6",
+    name: "Lunar CDN - Desk 6",
     base: "https://notes-desk-6k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-notes5x",
-    name: "Study CDN - Notes 5",
+    name: "Lunar CDN - Notes 5",
     base: "https://geo-notes-5x.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-class2m",
-    name: "Study CDN - Class 2",
+    name: "Lunar CDN - Class 2",
     base: "https://class-notes-2m.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-lab9k",
-    name: "Study CDN - Lab 9",
+    name: "Lunar CDN - Lab 9",
     base: "https://study-lab-9k.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "front-study7k-hex",
-    name: "Study CDN - Hub Hex",
+    name: "Lunar CDN - Hub Hex",
     base: "https://study-hub-7k.geography-notes.top/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "front-notes3x-hex",
-    name: "Study CDN - Notes 3 Hex",
+    name: "Lunar CDN - Notes 3 Hex",
     base: "https://notes-desk-3x.geography-notes.top/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "front-geo8m-hex",
-    name: "Study CDN - Geo 8 Hex",
+    name: "Lunar CDN - Geo 8 Hex",
     base: "https://geo-notes-8m.geography-notes.top/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "front-class5x-hex",
-    name: "Study CDN - Class Hex",
+    name: "Lunar CDN - Class Hex",
     base: "https://class-notes-5x.geography-notes.top/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "front-notes-hex",
-    name: "Study CDN - Notes Hex",
+    name: "Lunar CDN - Notes Hex",
     base: "https://notes-hub-4x.geography-notes.top/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "front-study-hex",
-    name: "Study CDN - Desk Hex",
+    name: "Lunar CDN - Desk Hex",
     base: "https://study-desk-9k.geography-notes.top/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "relay-geo",
-    name: "Study CDN - Backup",
+    name: "Lunar CDN - Backup",
     base: "https://relay.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "relay-geo-hex",
-    name: "Study CDN - Backup Hex",
+    name: "Lunar CDN - Backup Hex",
     base: "https://relay.geography-notes.top/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "api-geo",
-    name: "Study CDN - Backup 2",
+    name: "Lunar CDN - Backup 2",
     base: "https://api.geography-notes.top/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-b64",
-    name: "Study CDN - Cloud Â· Shield",
+    name: "Lunar CDN - Cloud Â· Shield",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-hex",
-    name: "Study CDN - Cloud Â· Hex",
+    name: "Lunar CDN - Cloud Â· Hex",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "suxlkhwjwyiv-b64",
-    name: "Study CDN - Cloud 2 Â· Shield",
+    name: "Lunar CDN - Cloud 2 Â· Shield",
     base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "suxlkhwjwyiv-hex",
-    name: "Study CDN - Cloud 2 Â· Hex",
+    name: "Lunar CDN - Cloud 2 Â· Hex",
     base: "https://suxlkhwjwyiv.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "rkdwsnnavuop-b64",
-    name: "Study CDN - Cloud 3 Â· Shield",
+    name: "Lunar CDN - Cloud 3 Â· Shield",
     base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "rkdwsnnavuop-hex",
-    name: "Study CDN - Cloud 3 Â· Hex",
+    name: "Lunar CDN - Cloud 3 Â· Hex",
     base: "https://rkdwsnnavuop.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker",
-    name: "Study CDN - Cloud",
+    name: "Lunar CDN - Cloud",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?url={url}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-u",
-    name: "Study CDN - Cloud Â· Short",
+    name: "Lunar CDN - Cloud Â· Short",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?u={url}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-q",
-    name: "Study CDN - Cloud Â· Query",
+    name: "Lunar CDN - Cloud Â· Query",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?q={url}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-b64",
-    name: "Study CDN - Cloud Â· Base64",
+    name: "Lunar CDN - Cloud Â· Base64",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?b64={b64}",
     kind: "rewrite",
   },
   {
     id: "lunar-worker-hex",
-    name: "Study CDN - Cloud Â· Hex",
+    name: "Lunar CDN - Cloud Â· Hex",
     base: "https://lunar-relay.wisp-server-workers.workers.dev/assets/app.js?hex={hex}",
     kind: "rewrite",
   },
@@ -503,6 +550,25 @@ export const PUBLIC_RELAYS = [
     kind: "translate",
   },
 ];
+
+/* Clean mirror hosts: each is a complete copy of the site + same-origin relay
+   on its own hostname. They are preferred by default so one blocked hostname
+   never takes down games, tabs or generated links. */
+const MIRROR_LABELS = [
+  "Atlas", "Revision", "Guides", "World", "Class", "Library",
+  "History", "Social", "Online", "Homework", "Daily", "Portal", "Pages",
+  "Hub", "Skills", "Resources", "Desk", "Notes", "Study", "Study 2", "Social 2", "History 2",
+];
+CLEAN_APP_HOSTS.forEach((host, index) => {
+  const relay = {
+    id: "mirror-" + host.split(".")[0],
+    name: "Lunar CDN - " + (MIRROR_LABELS[index] || "Mirror " + (index + 1)),
+    base: "https://" + host + "/assets/app.js?b64={b64}",
+    kind: "rewrite",
+    cleanHost: true,
+  };
+  if (!PUBLIC_RELAYS.some((item) => item.base === relay.base)) PUBLIC_RELAYS.push(relay);
+});
 
 const DEAD_LEGACY_HOSTS = [
   "api.codetabs.com",
@@ -682,7 +748,7 @@ function activate(relay) {
 export function selfRelay() {
   return {
     id: "self",
-    name: "Study Notes Â· Local",
+    name: "LUNAR - Local",
     base: location.origin + "/assets/app.js?url={url}",
     kind: "rewrite",
     self: true,
@@ -693,7 +759,7 @@ function metaRelay() {
   if (typeof document === "undefined") return null;
   let meta = document.querySelector('meta[name="lunar-relay"]');
   if (!meta || !meta.content) return null;
-  return relayFromBase(meta.content, "Study Notes Â· Local");
+  return relayFromBase(meta.content, "LUNAR - Local");
 }
 
 export function defaultRelays() {
@@ -952,11 +1018,6 @@ export function rootStudyLinkVariants(originValue, target, limit = 64) {
         `${origin}/study/notes/${originToken}${plainTail}${q}`,
         `${origin}/assets/app.js?b64=${b64}${a}`,
         `${origin}/assets/app.js?hex=${hx}${a}`,
-        `${origin}/assets/app.js?base64=${b64}${a}`,
-        `${origin}/assets/app.js?b64url=${b64}${a}`,
-        `${origin}/assets/app.js?url=${encoded}${a}`,
-        `${origin}/assets/app.js?u=${encoded}${a}`,
-        `${origin}/assets/app.js?q=${encoded}${a}`,
       ];
     for (let url of forms) {
       if (seen.has(url)) continue;
@@ -969,58 +1030,80 @@ export function rootStudyLinkVariants(originValue, target, limit = 64) {
 }
 
 export function forgeCandidates({ relays, target, limit = 2000 }) {
-  let out = [],
-    seen = new Set(),
-    max = Math.max(1, Math.min(10000, Number(limit) || 2000));
-  for (let relay of relays || []) {
+  const max = Math.max(1, Math.min(10000, Number(limit) || 2000));
+  const seen = new Set();
+  const groups = [];
+  const push = (group, item) => {
+    if (!item.url || seen.has(item.url)) return;
+    seen.add(item.url);
+    group.push({ index: 0, target, ...item });
+  };
+  const relabel = (list, relay) => {
+    const origin = (() => {
+      try {
+        return new URL(String(relay.base).replace(/\{[^}]+\}/g, "x")).origin;
+      } catch {
+        return "";
+      }
+    })();
+    if (!origin) return false;
+    const group = [];
+    for (const url of rootStudyLinkVariants(origin, target, 64)) {
+      push(group, {
+        relay: relay.name || "Lunar CDN - Home",
+        relayId: relay.id,
+        base: relay.base,
+        kind: "rewrite",
+        variant: "clean link",
+        url,
+      });
+    }
+    if (group.length) groups.push(group);
+    return true;
+  };
+  for (const relay of relays || []) {
     if (!relay || !relay.base) continue;
     if (isPrimaryRelay(relay) && isStealthRelay(relay)) {
-      for (let url of rootStudyLinkVariants(PRIMARY_STUDY_ORIGIN, target, 128)) {
-        if (!url || seen.has(url)) continue;
-        seen.add(url);
-        out.push({
-          index: out.length + 1,
-          relay: relay.name || "Study Notes · Home",
-          relayId: relay.id,
-          base: relay.base,
-          kind: "rewrite",
-          variant: "study link",
-          target,
-          url,
-        });
-        if (out.length >= max) return out;
-      }
+      relabel([], relay);
       continue;
     }
-    for (let template of candidateTemplates(relay)) {
-      let shaped = { ...relay, base: template };
-      for (let variant of variantsFor(template)) {
+    const group = [];
+    for (const template of candidateTemplates(relay)) {
+      const shaped = { ...relay, base: template };
+      for (const variant of variantsFor(template)) {
         let url = buildVariant(shaped, target, variant);
         try {
           const host = new URL(String(template).replace(/\{[^}]+\}/g, "x")).hostname;
-          if (
-            (relay.kind === "rewrite" || !relay.kind) &&
-            (host.endsWith("geography-notes.top") || host.includes("study-notes-portal")) &&
-            /\/assets\/app\.js(?:\?|$)/.test(String(template))
-          )
+          if (isCleanOrigin("https://" + host) && relay.kind === "rewrite")
             url = cloakedRelayUrl(relay, target) || url;
         } catch {}
-        if (!url || seen.has(url)) continue;
-        seen.add(url);
-        out.push({
-          index: out.length + 1,
+        push(group, {
           relay: relay.name,
           relayId: relay.id,
           base: template,
           kind: relay.kind || "rewrite",
           json: relay.json,
           variant,
-          target,
           url,
         });
-        if (out.length >= max) return out;
       }
     }
+    if (group.length) groups.push(group);
+  }
+  // Round-robin across hosts so the first verified links span as many
+  // different hostnames as possible instead of exhausting one host first.
+  const out = [];
+  for (let depth = 0; out.length < max; depth++) {
+    let advanced = false;
+    for (const group of groups) {
+      if (depth >= group.length) continue;
+      const item = group[depth];
+      item.index = out.length + 1;
+      out.push(item);
+      advanced = true;
+      if (out.length >= max) break;
+    }
+    if (!advanced) break;
   }
   return out;
 }
@@ -1062,13 +1145,21 @@ export async function probeCandidate(candidate, options = {}) {
     }
     let text = await response.text(),
       wants = Array.isArray(expect) ? expect : expect ? [expect] : [],
-      matched = wants.some((want) => text.includes(want));
-    if (looksBlocked(text) && !matched)
+      matched = wants.some((want) => text.includes(want)),
+      // Cloaked relay documents decode their real page at runtime, so the
+      // expected words live inside the encoded payload. The neutral wrapper
+      // is only emitted after the upstream fetch succeeded.
+      cloaked =
+        /<title>\s*Geography Notes \| Study Notes\s*<\/title>/i.test(text) &&
+        /atob\s*\(/.test(text) &&
+        text.length > 400;
+    if (looksBlocked(text) && !matched && !cloaked)
       return { ok: false, status: response.status, ms, bytes: text.length, blocked: true };
     let ok = wants.length
-      ? matched
-      : text.length > 200 && !/^\s*<!doctype html[^>]*>\s*<title>\s*(error|403|404)/i.test(text);
-    return { ok, status: response.status, ms, bytes: text.length };
+      ? matched || cloaked
+      : cloaked ||
+        (text.length > 200 && !/^\s*<!doctype html[^>]*>\s*<title>\s*(error|403|404)/i.test(text));
+    return { ok, status: response.status, ms, bytes: text.length, cloaked };
   } catch (error) {
     return {
       ok: false,
@@ -1239,10 +1330,17 @@ export async function initNet() {
   // Old saved subdomain choices are migrated automatically.
   let savedActive = savedRelays.find((relay) => relay.id === saved.active),
     rootRelay = savedRelays.find((relay) => relay.id === "root-notes" && isStealthRelay(relay)),
-    portalRelay = savedRelays.find((relay) => relay.id === "alt-notes" && isStealthRelay(relay));
-  if (!savedActive || !isPrimaryRelay(savedActive)) chosen = rootRelay || portalRelay || chosen;
+    portalRelay = savedRelays.find((relay) => relay.id === "alt-notes" && isStealthRelay(relay)),
+    hereRelay = savedRelays.find(
+      (relay) =>
+        isStealthRelay(relay) &&
+        isPrimaryRelay(relay) &&
+        typeof location !== "undefined" &&
+        relayHost(relay) === location.hostname.toLowerCase(),
+    );
+  if (!savedActive || !isPrimaryRelay(savedActive)) chosen = hereRelay || rootRelay || portalRelay || chosen;
   if (chosen && !isStealthRelay(chosen) && cleanBest) chosen = cleanBest;
-  if (!chosen) chosen = rootRelay || portalRelay || cleanBest || best;
+  if (!chosen) chosen = hereRelay || rootRelay || portalRelay || cleanBest || best;
   if (chosen) active = chosen;
   // A self-hosted deployment announces its relay with a meta tag. This avoids
   // a boot-time network request (and avoids probing public relays on load).
@@ -1255,6 +1353,12 @@ export async function initNet() {
       PUBLIC_RELAYS.map((relay) => normalizeRelay(relay)).filter(Boolean),
     );
     active =
+      savedRelays.find(
+        (relay) =>
+          isStealthRelay(relay) &&
+          typeof location !== "undefined" &&
+          relayHost(relay) === location.hostname.toLowerCase(),
+      ) ||
       savedRelays.find((relay) => relay.id === "root-notes" && isStealthRelay(relay)) ||
       savedRelays.find((relay) => relay.id === "alt-notes" && isStealthRelay(relay)) ||
       savedRelays.find((relay) => isStealthRelay(relay)) ||
@@ -1392,15 +1496,18 @@ export function recordProbe(relay, result) {
    embeds the proxied destination in a full-viewport frame, so the address bar
    and tab URL stay "about:blank" and only the current relay origin is ever
    contacted. */
+export const OPAQUE_FRAME_SANDBOX =
+  "allow-scripts allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation";
+
 export function proxiedTabDocument(destination) {
   let safe = String(destination).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   return (
     '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="referrer" content="no-referrer">' +
-    "<title>LUNAR</title>" +
-    "<style>html,body{margin:0;height:100%;background:#0b0c10;overflow:hidden}" +
+    "<title>Geography Notes | Study Notes</title>" +
+    "<style>html,body{margin:0;height:100%;background:#f4f6f2;overflow:hidden}" +
     "iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff}</style></head><body>" +
-    '<iframe src="' + safe + '" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone" referrerpolicy="no-referrer"></iframe>' +
+    '<iframe sandbox="' + OPAQUE_FRAME_SANDBOX + '" src="' + safe + '" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone" referrerpolicy="no-referrer"></iframe>' +
     "</body></html>"
   );
 }
@@ -1409,10 +1516,9 @@ export function proxiedTabDocument(destination) {
 // workers working while the destination host never appears on the wire.
 function cloakedRelayUrl(relay, target) {
   try {
-    const host = relayHost(relay);
-    if (!isStealthRelay(relay) || !(host.endsWith("geography-notes.top") || host.includes("study-notes-portal")))
-      return "";
+    if (!relay || !isStealthRelay(relay) || (relay.kind && relay.kind !== "rewrite")) return "";
     const base = new URL(String(relay.base).replace(/\{[^}]+\}/g, "x"));
+    if (!/^https?:$/.test(base.protocol)) return "";
     const u = new URL(target);
     let tail = (u.pathname || "/")
       .split("/")
@@ -1466,16 +1572,25 @@ function proxyTabCandidates(target) {
   for (const relay of ranked) collect(relay);
   for (const relay of PUBLIC_RELAYS) collect(relay);
   if (origins.length) {
-    // Prefer the clean root study domain (already allowed); rotate the other
-    // study subdomains as failover candidates when the root is blocked.
-    const primaryOrigins = [
-      "https://geography-notes.top",
-      "https://study-notes-portal.wisp-server-workers.workers.dev",
+    // Every new tab starts on a different clean hostname (pages.dev / workers.dev
+    // mirrors, then the root domain). If the chosen host is blocked on this
+    // network the page's liveness check immediately rotates to the next one.
+    let here = "";
+    try {
+      here = typeof location !== "undefined" ? location.origin : "";
+    } catch {}
+    const mirror = origins.filter((item) => isCleanOrigin(item.origin));
+    const others = origins.filter((item) => !isCleanOrigin(item.origin));
+    const start = mirror.length ? nextTabRotation(mirror.length) : 0;
+    const hereFirst = mirror.filter((item) => item.origin === here);
+    const rest = mirror.filter((item) => item.origin !== here);
+    const restStart = rest.length ? (start % rest.length) : 0;
+    const ordered = [
+      ...hereFirst,
+      ...rest.slice(restStart),
+      ...rest.slice(0, restStart),
+      ...others,
     ];
-    const root = origins.filter((item) => primaryOrigins.includes(item.origin));
-    const rest = origins.filter((item) => !primaryOrigins.includes(item.origin));
-    const start = rest.length ? nextTabRotation(rest.length) : 0;
-    const ordered = [...root, ...rest.slice(start), ...rest.slice(0, start)];
     for (const item of ordered) add(cloakedRelayUrl(item.relay, target));
   }
   // Keep a stealth query fallback in case path-style is temporarily blocked.
@@ -1506,6 +1621,9 @@ export function openProxiedTab(url) {
       let index = 0;
       let switching = false;
       frame.src = urls[0];
+      // Opaque-origin sandbox: the game/page runs in its own origin, so
+      // page-level content scripts cannot read its DOM or canvases.
+      frame.setAttribute("sandbox", OPAQUE_FRAME_SANDBOX);
       frame.setAttribute(
         "allow",
         "fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; camera; microphone",

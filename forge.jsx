@@ -9,6 +9,7 @@ import {
   farmRelays,
   forgeCandidates,
   isPrimaryRelay,
+  isCleanOrigin,
   onChange as onNetChange,
   parseBases,
   probeCandidate,
@@ -194,7 +195,7 @@ export default function Forge({ go, recheck }) {
       limit: 400,
     });
     if (!list.length) {
-      setMessage("Add at least one study host in Advanced.");
+      setMessage("Add at least one host in Advanced.");
       return;
     }
     batchBusy.current = true;
@@ -228,16 +229,42 @@ export default function Forge({ go, recheck }) {
     await Promise.all(
       Array.from({ length: Math.min(6, total) }, () => worker()),
     );
-    let verified = found
-      .sort((a, b) => {
-        const clean = (item) =>
-          /^https:\/\/(?:geography-notes\.top|study-notes-portal\.wisp-server-workers\.workers\.dev)\//.test(
-            item.candidate.url,
-          )
-            ? 0
-            : 1;
-        return clean(a) - clean(b) || (a.probed.ms || 99999) - (b.probed.ms || 99999);
-      })
+    const hostOf = (item) => {
+      try {
+        return new URL(item.candidate.url).hostname;
+      } catch {
+        return "";
+      }
+    };
+    const cleanRank = (item) => {
+      try {
+        return isCleanOrigin(new URL(item.candidate.url).origin) ||
+          /^https:\/\/(?:geography-notes\.top|study-notes-portal\.wisp-server-workers\.workers\.dev)\//.test(item.candidate.url)
+          ? 0
+          : 1;
+      } catch {
+        return 1;
+      }
+    };
+    const sorted = found.sort(
+      (a, b) => cleanRank(a) - cleanRank(b) || (a.probed.ms || 99999) - (b.probed.ms || 99999),
+    );
+    // One verified link per distinct hostname first so a batch of 32 spans as
+    // many unrelated pages.dev / workers.dev hosts as possible, then fill the
+    // rest with the fastest remaining links.
+    const firstPerHost = [];
+    const seenHosts = new Set();
+    const extras = [];
+    for (const item of sorted) {
+      const host = hostOf(item);
+      if (!seenHosts.has(host)) {
+        seenHosts.add(host);
+        firstPerHost.push(item);
+      } else {
+        extras.push(item);
+      }
+    }
+    let verified = [...firstPerHost, ...extras]
       .slice(0, goal)
       .map(({ candidate, probed }) => ({
         name: candidate.relay,
@@ -279,7 +306,7 @@ export default function Forge({ go, recheck }) {
         " working links generated and verified. Fastest: " +
         top.name +
         (top.ms ? " — " + top.ms + " ms" : "") +
-        " — active for all study links.",
+        " — active for all links.",
     );
   }
 
@@ -299,7 +326,7 @@ export default function Forge({ go, recheck }) {
       "Link ready — " +
         item.name +
         (item.ms ? " — " + item.ms + " ms" : "") +
-        " — active for all study links.",
+        " — active for all links.",
     );
   }
 
@@ -319,7 +346,7 @@ export default function Forge({ go, recheck }) {
       limit: 100,
     });
     if (!list.length) {
-      setMessage("Add at least one study host in Advanced.");
+      setMessage("Add at least one host in Advanced.");
       return;
     }
     busy.current = true;
@@ -379,7 +406,7 @@ export default function Forge({ go, recheck }) {
       "Link ready · " +
         candidate.relay +
         (probed.ms ? " · " + probed.ms + " ms" : "") +
-        " · active for all study links.",
+        " · active for all links.",
     );
     setGenerating(false);
     busy.current = false;
@@ -400,7 +427,7 @@ export default function Forge({ go, recheck }) {
       return;
     }
     let lines = batch.map((item) => item.url);
-    download(lines.join("\n") + "\n", "study-working-links.txt");
+    download(lines.join("\n") + "\n", "lunar-working-links.txt");
     setMessage(
       "Downloaded lunar-working-links.txt with " +
         lines.length +
@@ -418,7 +445,7 @@ export default function Forge({ go, recheck }) {
       token: random,
     });
     if (!generated.length) {
-      setMessage("Enter a wildcard host such as study.example.com.");
+      setMessage("Enter a wildcard host such as host.example.com.");
       return;
     }
     let lines = bases
@@ -430,7 +457,7 @@ export default function Forge({ go, recheck }) {
     setMessage(
       "Added " +
         generated.length +
-        " study hosts. Point wildcard DNS at the host before generating.",
+        " hosts. Point wildcard DNS at the host before generating.",
     );
   }
 
@@ -492,7 +519,7 @@ export default function Forge({ go, recheck }) {
         null,
         2,
       ),
-      "study-hosts.json",
+      "lunar-hosts.json",
     );
     setMessage("Exported " + relays.length + " saved hosts.");
   }
@@ -500,10 +527,10 @@ export default function Forge({ go, recheck }) {
   return (
     <div class="forge forge-simple">
       <div class="summary">
-        {net.relays.filter(isStealthRelay).length} study hosts ready / {net.active?.name || "Study CDN"} /
-        Study links always on
+        {net.relays.filter(isStealthRelay).length} hosts ready / {net.active?.name || "Lunar CDN"} /
+        Links always on
       </div>
-      <div class="row wrap forge-badges" aria-label="Study link features">
+      <div class="row wrap forge-badges" aria-label="Link features">
         <span class="badge strong">100% free</span>
         <span class="badge">No API key</span>
         <span class="badge">No signup</span>
@@ -512,7 +539,7 @@ export default function Forge({ go, recheck }) {
 
       <div class="link-generator">
         <label class="link-target">
-          Website or game URL to open through the study link
+          Website or game URL to open through the link
           <input
             aria-label="Target URL"
             value={target}
@@ -610,7 +637,7 @@ export default function Forge({ go, recheck }) {
             This link opens <b>{result.target}</b> through {result.name} — it is
             not a home page. To open a different site or game, change the
             URL field above and press Generate again. Every link, game and page
-            now routes through this study link.
+            now routes through this link.
           </small>
           <div class="row wrap">
             <button
@@ -695,21 +722,21 @@ export default function Forge({ go, recheck }) {
       </p>
 
       <details class="forge-advanced">
-        <summary>Advanced · custom study hosts &amp; host setup</summary>
+        <summary>Advanced - custom hosts &amp; host setup</summary>
         <div class="forge-grid">
           <label class="forge-wide">
-            Study host bases · one per line
+            Mirror host bases · one per line
             <textarea
-              aria-label="Study host bases"
+              aria-label="Mirror host bases"
               rows="6"
               value={bases}
               onInput={(event) => setBases(event.target.value)}
               spellcheck={false}
               placeholder={
-                "https://study.example.com/assets/app.js?url={url}\nhttps://r01.study.example.com/{raw}"
+                "https://host.example.com/assets/app.js?url={url}\nhttps://r01.host.example.com/{raw}"
               }
             />
-            <small>{relayCount} unique study hosts</small>
+            <small>{relayCount} unique hosts</small>
           </label>
         </div>
         <div class="row wrap">
@@ -717,7 +744,7 @@ export default function Forge({ go, recheck }) {
             type="button"
             onClick={() => {
               setBases(defaultBaseLines().join("\n"));
-              setMessage("Restored the built-in study host list.");
+              setMessage("Restored the built-in host list.");
             }}
           >
             Built-in list
@@ -732,7 +759,7 @@ export default function Forge({ go, recheck }) {
           >
             Clear
           </button>
-          <button type="button" onClick={() => copy(bases, "study hosts")}>
+          <button type="button" onClick={() => copy(bases, "hosts")}>
             Copy hosts
           </button>
           <button type="button" onClick={exportPool}>
@@ -742,7 +769,7 @@ export default function Forge({ go, recheck }) {
 
         <h3>Extra hosts</h3>
         <p class="forge-note">
-          A Cloudflare Worker deployed on <code>*.study.example.com</code> can
+          A Cloudflare Worker deployed on <code>*.host.example.com</code> can
           answer every subdomain. Generate hosts here, add the wildcard DNS
           record and Worker route, then press Generate above.
         </p>
@@ -753,7 +780,7 @@ export default function Forge({ go, recheck }) {
               aria-label="Wildcard host"
               value={farm}
               onInput={(event) => setFarm(event.target.value)}
-              placeholder="study.example.com"
+              placeholder="host.example.com"
             />
           </label>
           <label>
@@ -827,7 +854,7 @@ export default function Forge({ go, recheck }) {
         <p class="forge-note">
           Generates a deployable study launcher, SVG wrapper, iframe shell and
           mirror loader. Upload them to a static host or S3 bucket you own;
-          the worker serves the Study Notes app from the first reachable
+          the worker serves the LUNAR app from the first reachable
           mirror base below. Download the files (or run
           <code>npm run kit</code>) and list the resulting links here. Only
           point these at infrastructure you control.
