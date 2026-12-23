@@ -188,22 +188,62 @@ export class BrowserKahootBot {
 
     const wsToken = concatTokens(session.headerToken, solveChallenge(session.challenge));
     const wsBase = this.apiBase.replace(/^http/i, "ws");
-    const url = `${wsBase}/api/kahoot/ws?pin=${encodeURIComponent(this.pin)}&token=${encodeURIComponent(wsToken)}`;
+    const candidates = [
+      // 1) Our Worker WebSocket proxy (same-origin, survives most networks)
+      `${wsBase}/api/kahoot/ws?pin=${encodeURIComponent(this.pin)}&token=${encodeURIComponent(wsToken)}`,
+      // 2) Direct Kahoot socket fallback if the Worker proxy is blocked/down
+      `wss://kahoot.it/cometd/${encodeURIComponent(this.pin)}/${encodeURIComponent(wsToken)}`,
+    ];
+    let lastSocketError = null;
+    for (const url of candidates) {
+      try {
+        await this.connectSocket(url, 11000);
+        return;
+      } catch (error) {
+        lastSocketError = error;
+        try {
+          this.ws?.close();
+        } catch {}
+        this.ws = null;
+        this.clientId = "";
+        this.messageId = 0;
+        this.joined = false;
+        this.loginSent = false;
+        this.connectedOnce = false;
+        this.readySent = false;
+        this.closed = false;
+        this.failPending = null;
+        this.joinPending = null;
+      }
+    }
+    throw lastSocketError || new Error("Could not connect to the Kahoot lobby socket.");
+  }
 
-    await new Promise((resolve, reject) => {
+  connectSocket(url, timeoutMs = 11000) {
+    return new Promise((resolve, reject) => {
       let settled = false;
+      let timer = null;
       const ws = new WebSocket(url);
       this.ws = ws;
+      const clear = () => {
+        if (timer) clearTimeout(timer);
+        timer = null;
+      };
       const fail = (error) => {
         if (settled) return;
         settled = true;
+        clear();
         this.failPending = null;
         this.joinPending = null;
+        try {
+          ws.close();
+        } catch {}
         reject(error instanceof Error ? error : new Error(String(error)));
       };
       const onJoin = () => {
         if (!settled) {
           settled = true;
+          clear();
           this.failPending = null;
           this.joinPending = null;
           resolve();
@@ -225,10 +265,17 @@ export class BrowserKahootBot {
       ws.addEventListener("error", () => {
         if (!settled) fail(new Error("Socket connection failed."));
       });
-      ws.addEventListener("close", () => {
+      ws.addEventListener("close", (event) => {
         this.closed = true;
-        if (!settled) fail(new Error("Socket closed before joining."));
-        else if (this.joined && !this.stopped) this.emit("Disconnected from the lobby.", "warn");
+        if (!settled) {
+          fail(
+            new Error(
+              "Socket closed before joining" +
+                (event?.code ? " (" + event.code + ")" : "") +
+                ".",
+            ),
+          );
+        } else if (this.joined && !this.stopped) this.emit("Disconnected from the lobby.", "warn");
       });
       ws.addEventListener("message", async (event) => {
         let messages;
@@ -246,7 +293,9 @@ export class BrowserKahootBot {
           }
         }
       });
-      this.later(() => fail(new Error("Timed out waiting for the Kahoot handshake.")), 15000);
+      timer = setTimeout(() => {
+        if (!settled) fail(new Error("Timed out waiting for the Kahoot handshake."));
+      }, timeoutMs);
     });
   }
 

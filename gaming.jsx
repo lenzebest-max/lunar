@@ -246,6 +246,112 @@ function BlooketPanel() {
   );
 }
 
+function QuizletPanel() {
+  const source = useScript("./scripts/quizlet-bot.js");
+  return (
+    <>
+      <div class="tool-grid">
+        <div class="widget">
+          <b>Quizlet Match auto-solver</b>
+          <p>
+            Paste the script into the DevTools console on a Quizlet Match or Micromatch page. A small LUNAR
+            panel appears bottom-right with Start / Stop controls and adjustable click delay.
+          </p>
+          <div class="row wrap">
+            <CopyButton text={source} label="Copy console script" />
+            <button disabled={!source} onClick={() => download(source, "quizlet-bot.js")}>
+              Download .js
+            </button>
+            <button class="primary" onClick={() => external("https://quizlet.com/")}>
+              Open Quizlet
+            </button>
+          </div>
+          <h3>How to run</h3>
+          <ol class="checklist">
+            <li>Open a Quizlet set and start <b>Match</b> (or Micromatch).</li>
+            <li>Press <kbd>F12</kbd> and open the Console (on managed Chromebooks try <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>).</li>
+            <li>Paste the script and press Enter. A panel appears bottom-right.</li>
+            <li>Press <b>Start auto-solve</b>. It reads the loaded set terms when present and clicks every matching pair; otherwise it brute-forces the visible tiles while remembering mismatches.</li>
+          </ol>
+        </div>
+        <div class="widget">
+          <b>What it does</b>
+          <ul class="checklist">
+            <li><b>Term-aware solving</b> — uses <code>Quizlet.matchModeData.terms</code> when Quizlet exposes it, clicking term → definition in order.</li>
+            <li><b>Fallback brute-force</b> — if the set data is hidden, it clicks pairs, remembers which pairs failed and narrows down matches automatically.</li>
+            <li><b>Adjustable delay</b> — 30 ms to 800 ms between clicks so it doesn&apos;t look impossibly fast.</li>
+            <li><b>Stop / restart any time</b> — the panel can be toggled with the button or re-running the script.</li>
+          </ul>
+        </div>
+      </div>
+      <details class="code-details">
+        <summary>View quizlet-bot.js ({source ? source.split("\n").length : 0} lines)</summary>
+        <pre class="code-box">{source || "Loading..."}</pre>
+      </details>
+    </>
+  );
+}
+
+function GimkitPanel() {
+  const source = useScript("./scripts/gimkit-cheat.js");
+  return (
+    <>
+      <div class="tool-grid">
+        <div class="widget">
+          <b>Gimkit auto-answer &amp; game tools</b>
+          <p>
+            Paste the bundle into the DevTools console on the Gimkit join page <b>before</b> joining a game, or save
+            it as a bookmarklet. A floating GimkitCheat panel appears with auto-answer and mode tools.
+          </p>
+          <div class="row wrap">
+            <CopyButton text={source} label="Copy console script" />
+            <button disabled={!source} onClick={() => download(source, "gimkit-cheat.js")}>
+              Download .js
+            </button>
+            <button
+              disabled={!source}
+              onClick={() =>
+                download(
+                  "javascript:" + encodeURIComponent(source),
+                  "gimkit-bookmarklet.txt",
+                )
+              }
+            >
+              Download bookmarklet
+            </button>
+            <button class="primary" onClick={() => external("https://www.gimkit.com/join")}>
+              Open Gimkit join
+            </button>
+          </div>
+          <h3>How to run</h3>
+          <ol class="checklist">
+            <li>Open the Gimkit join page — <b>do not join the game yet</b>.</li>
+            <li>Press <kbd>F12</kbd> → Console, paste the bundle and press Enter (or click the bookmarklet).</li>
+            <li>Join the game normally. A GimkitCheat panel appears; press <kbd>\</kbd> to hide/show it.</li>
+            <li>Enable <b>Auto Answer</b> (and other tools available for your game mode).</li>
+          </ol>
+        </div>
+        <div class="widget">
+          <b>Included tools</b>
+          <ul class="checklist">
+            <li><b>Auto Answer</b> — answers questions automatically in supported game modes.</li>
+            <li><b>Freecam / Player Highlighter / Instant Use / Movement</b> — extra tools exposed by the bundle per game mode.</li>
+            <li><b>Mode-aware panel</b> — options appear automatically once the game starts.</li>
+          </ul>
+          <small>
+            Gimkit bundle: GimkitCheat by TheLazySquid (community open-source project). Gimkit updates often — if a
+            feature stops working, grab the latest bundle file over it.
+          </small>
+        </div>
+      </div>
+      <details class="code-details">
+        <summary>View gimkit-cheat.js ({source ? source.split("\n").length : 0} lines)</summary>
+        <pre class="code-box">{source || "Loading..."}</pre>
+      </details>
+    </>
+  );
+}
+
 export default function GameTools() {
   const [tab, setTab] = useState("kahoot");
   return (
@@ -267,8 +373,27 @@ export default function GameTools() {
         >
           Blooket gold & auto answers
         </button>
+        <button
+          role="tab"
+          aria-selected={tab === "quizlet"}
+          class={"tab-btn" + (tab === "quizlet" ? " active" : "")}
+          onClick={() => setTab("quizlet")}
+        >
+          Quizlet Match bot
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === "gimkit"}
+          class={"tab-btn" + (tab === "gimkit" ? " active" : "")}
+          onClick={() => setTab("gimkit")}
+        >
+          Gimkit bots
+        </button>
       </div>
-      {tab === "kahoot" ? <KahootPanel /> : <BlooketPanel />}
+      {tab === "kahoot" && <KahootPanel />}
+      {tab === "blooket" && <BlooketPanel />}
+      {tab === "quizlet" && <QuizletPanel />}
+      {tab === "gimkit" && <GimkitPanel />}
     </>
   );
 }

@@ -265,13 +265,17 @@ function CatalogView({ kind }) {
   );
 }
 
+// Ordered fastest-first (measured live): fastest provider answers in ~0.3s.
+// If a server is blocked/slow the player auto-switches to the next one.
 const WATCH_SERVERS = [
-  { id: "vidprime", label: "Server 1", movie: (id) => `https://vidsrc.pm/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.pm/embed/tv/${id}/${s}/${e}` },
-  { id: "vidlink", label: "Server 2", movie: (id) => `https://vidlink.pro/movie/${id}`, tv: (id, s, e) => `https://vidlink.pro/tv/${id}/${s}/${e}` },
+  { id: "vidlink", label: "Server 1", movie: (id) => `https://vidlink.pro/movie/${id}`, tv: (id, s, e) => `https://vidlink.pro/tv/${id}/${s}/${e}` },
+  { id: "vidsrc-sh", label: "Server 2", movie: (id) => `https://vidsrc.sh/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.sh/embed/tv/${id}/${s}/${e}` },
   { id: "vidsrc-to", label: "Server 3", movie: (id) => `https://vidsrc.to/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.to/embed/tv/${id}/${s}/${e}` },
   { id: "2embed", label: "Server 4", movie: (id) => `https://www.2embed.cc/embed/${id}`, tv: (id, s, e) => `https://www.2embed.cc/embedtv/${id}&s=${s}&e=${e}` },
-  { id: "vidsrc-cc", label: "Server 5", movie: (id) => `https://vidsrc.cc/v2/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.cc/v2/embed/tv/${id}/${s}/${e}` },
-  { id: "vidsrc-sh", label: "Server 6", movie: (id) => `https://vidsrc.sh/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.sh/embed/tv/${id}/${s}/${e}` },
+  { id: "autoembed", label: "Server 5", movie: (id) => `https://autoembed.co/movie/tmdb/${id}`, tv: (id, s, e) => `https://autoembed.co/tv/tmdb/${id}-${s}-${e}` },
+  { id: "smashystream", label: "Server 6", movie: (id) => `https://player.smashystream.com/playere.php?tmdb=${id}`, tv: (id, s, e) => `https://player.smashystream.com/playere.php?tmdb=${id}&season=${s}&episode=${e}` },
+  { id: "vidfast", label: "Server 7", movie: (id) => `https://vidfast.pro/movie/${id}?autoPlay=true`, tv: (id, s, e) => `https://vidfast.pro/tv/${id}/${s}/${e}?autoPlay=true` },
+  { id: "vidprime", label: "Server 8", movie: (id) => `https://vidsrc.pm/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.pm/embed/tv/${id}/${s}/${e}` },
 ];
 
 function WatchView({ item, onBack }) {
@@ -284,6 +288,10 @@ function WatchView({ item, onBack }) {
   const [error, setError] = useState("");
   const [server, setServer] = useState(0);
   const [episodeLimit, setEpisodeLimit] = useState(100);
+  const [serverNote, setServerNote] = useState("");
+  const [frameNonce, setFrameNonce] = useState(0);
+  const autoSwitched = useRef(false);
+  const loadStart = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -342,6 +350,26 @@ function WatchView({ item, onBack }) {
       cancelled = true;
     };
   }, [item.type, item.id, details, season]);
+
+  // Auto-failover: if the current server takes too long to load, switch to
+  // the next server automatically. Fast servers usually fire onLoad in <1s.
+  useEffect(() => {
+    if (!embedUrl) return;
+    autoSwitched.current = false;
+    loadStart.current = typeof performance !== "undefined" ? performance.now() : Date.now();
+    setServerNote("Connecting...");
+    const timer = setTimeout(() => {
+      if (autoSwitched.current) return;
+      if (server < WATCH_SERVERS.length - 1) {
+        autoSwitched.current = true;
+        setServerNote("Server slow — trying next server...");
+        setServer((value) => Math.min(WATCH_SERVERS.length - 1, value + 1));
+      } else {
+        setServerNote("Still loading — try another server if it does not start.");
+      }
+    }, 6500);
+    return () => clearTimeout(timer);
+  }, [embedUrl, server]);
 
   const d = details || item;
   const year = d.year || "";
@@ -414,7 +442,11 @@ function WatchView({ item, onBack }) {
               key={srv.id}
               type="button"
               class={"mv-pill" + (server === index ? " active" : "")}
-              onClick={() => setServer(index)}
+              onClick={() => {
+                autoSwitched.current = false;
+                setServer(index);
+                setFrameNonce((n) => n + 1);
+              }}
             >
               {srv.label}
             </button>
@@ -424,14 +456,18 @@ function WatchView({ item, onBack }) {
         <div class="mv-player-box">
           {embedUrl ? (
             <iframe
-              key={embedUrl}
+              key={embedUrl + ":" + frameNonce}
               class="mv-video"
               title="Geography Notes"
               src={embedUrl}
-              sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation allowfullscreen"
+              loading="eager"
               allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
               referrerpolicy="origin"
               allowFullScreen
+              onLoad={() => {
+                autoSwitched.current = true;
+                setServerNote("");
+              }}
             />
           ) : (
             !loading && tv && loadingEpisode ? (
@@ -443,7 +479,7 @@ function WatchView({ item, onBack }) {
         </div>
         <div class="mv-player-info">
           <span>{d.title}{tv && episode ? ` · S${episode.season_number}E${episode.episode_number}` : ""}</span>
-          <span>{activeServer.label}</span>
+          <span>{activeServer.label}{serverNote ? " · " + serverNote : ""}</span>
         </div>
       </div>
 

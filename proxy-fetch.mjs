@@ -35,7 +35,7 @@ const TARGET_PARAMS = [
 ];
 const ENCODED_PARAMS = ["b64", "base64", "b64url", "hex"];
 const RELAY_PATH = /^\/(?:__lunar\/|api\/)?(?:proxy|raw|fetch|cors)(?:\/(.*))?$/;
-const BLOCKED_STATUS = new Set([403, 407, 429, 451, 503]);
+const BLOCKED_STATUS = new Set([403, 407, 429, 451, 503, 520, 521, 522, 523, 524, 525, 527]);
 const BLOCKED_HTML =
   /<title>\s*(?:just a moment|attention required|access denied|error 403|403 forbidden|429 too many|503 service|ddos-guard|checking your browser)|cf-chl|cf-browser-verification|challenge-platform|verify you are human|enable javascript and cookies to continue|checking your browser before accessing|g-recaptcha|h-captcha|cf-turnstile/i;
 const CHROME_UA =

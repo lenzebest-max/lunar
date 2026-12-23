@@ -321,13 +321,22 @@ export default function Games({ page, p, update, hidden }) {
       if (myId !== prepareId.current) return;
       if (cached.shellUrl) {
         setPrepared((old) => (old ? { ...old, shellUrl: cached.shellUrl } : old));
+        setPrep({
+          status: "ready",
+          offlineReady: true,
+          done: cached.total || 1,
+          total: cached.total || 1,
+          cached: cached.cached || 0,
+        });
+      } else {
+        setPrep({
+          status: "ready",
+          offlineReady: false,
+          done: cached.total || 1,
+          total: cached.total || 1,
+          cached: cached.cached || 0,
+        });
       }
-      setPrep({
-        status: "ready",
-        done: cached.total || 1,
-        total: cached.total || 1,
-        cached: cached.cached || 0,
-      });
     } catch (error) {
       if (myId === prepareId.current) {
         setPrep({ status: "error", error: String(error?.message || error), done: 0, total: 0, cached: 0 });
@@ -462,7 +471,9 @@ export default function Games({ page, p, update, hidden }) {
                       (prep.total ? Math.min(100, Math.round((prep.done / prep.total) * 100)) : 0) +
                       "% (" + prep.done + "/" + prep.total + " files)"}
                   {prep.status === "ready" &&
-                    "Ready offline — " + prep.cached + " files cached. Press Open activity tab, then turn Wi-Fi off immediately."}
+                    (prep.offlineReady === false
+                      ? "Ready (online only) — offline cache unavailable here; reload once to enable offline play."
+                      : "Ready offline — " + prep.cached + " files cached. Press Open activity tab, then turn Wi-Fi off immediately.")}
                   {prep.status === "error" && "Preparation failed: " + (prep.error || "unknown error") + ". Tap Retry."}
                   {prep.status === "idle" && "Preparing activity..."}
                 </div>
