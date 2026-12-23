@@ -1,4 +1,4 @@
-import { healthResponse, handleProxy, isRelayPath } from "../proxy-fetch.mjs";
+import { healthResponse, handleProxy, isRelayPath, handleLessonCreate } from "../proxy-fetch.mjs";
 import { handleMediaApi } from "../media-api.mjs";
 
 // Deploy with `npx wrangler deploy`. A Worker can serve one hostname or a
@@ -1244,6 +1244,8 @@ export default {
       return handleEagler(request);
     if (url.pathname === "/api/media" || url.pathname.startsWith("/api/media/"))
       return handleMediaApi(request, env, url);
+    if (url.pathname === "/api/lesson")
+      return handleLessonCreate(request, env, url);
     if (url.pathname === "/api/servers" || url.pathname === "/api/servers/")
       return handleServers(request, env);
     if (url.pathname === "/api/ai" || url.pathname.startsWith("/api/ai/"))
@@ -1266,6 +1268,7 @@ export default {
         // and hook their DOM/canvas, so allowSameOrigin stays off.
         allowSameOrigin: false,
         cloakDocuments: true,
+        env,
       });
     if (url.pathname === "/" || url.pathname === "/index.html") {
       return new Response(

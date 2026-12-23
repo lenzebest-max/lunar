@@ -178,6 +178,40 @@ export function pathRelayEntry(relayOrOrigin, target) {
   }
 }
 
+const lessonPathCache = new Map();
+
+function relayOriginFor(relay) {
+  try {
+    return new URL(String(relay.base).replace(/\{[^}]+\}/g, "x")).origin;
+  } catch {
+    return "";
+  }
+}
+
+// Ask the Worker for a clean, non-encoded study path mapping (lesson-xxxx/…)
+// for this game build. These URLs contain no base64 origin tokens, so page
+// scanners see an ordinary study-resource URL instead of proxy-looking gibberish.
+async function mintLessonPath(target) {
+  const hit = lessonPathCache.get(target);
+  if (hit && hit.expires > Date.now()) return hit.path;
+  for (const base of API_BASES) {
+    try {
+      const response = await fetchWithTimeout(
+        base + "/api/lesson?url=" + encodeURIComponent(target),
+        { cache: "no-store" },
+        7000,
+      );
+      if (!response.ok) continue;
+      const data = await response.json().catch(() => null);
+      if (data?.path && /^\/study\/notes\/lesson-[a-z0-9]+\//.test(data.path)) {
+        lessonPathCache.set(target, { path: data.path, expires: Date.now() + 30 * 60 * 1000 });
+        return data.path;
+      }
+    } catch {}
+  }
+  return "";
+}
+
 export async function resolveWorkingGameUrl(game, entry) {
   if (game?.id === EAGLER_GAME_ID) {
     const url = await resolveEaglerUrl();
@@ -185,17 +219,26 @@ export async function resolveWorkingGameUrl(game, entry) {
   }
   const target = await resolveGameTarget(entry, game?.url);
   const candidates = [];
+  // Preferred: clean lesson-<id>/index.html paths (no base64 anywhere).
+  const lessonPath = await mintLessonPath(target);
+  if (lessonPath) {
+    for (const relay of gameRelays()) {
+      const origin = relayOriginFor(relay);
+      const url = origin ? origin + lessonPath : "";
+      if (url && !candidates.includes(url)) candidates.push(url);
+    }
+  }
+  // Fallback: old cloaked path entries (keep the upstream directory).
+  for (const relay of gameRelays().slice(0, 8)) {
+    const pathUrl = pathRelayEntry(relay, target);
+    if (pathUrl && !candidates.includes(pathUrl)) candidates.push(pathUrl);
+  }
+  // Last fallback: query-encoded relay URLs.
   for (const relay of gameRelays()) {
     try {
       const url = stealthBuild(relay, target);
       if (url && !candidates.includes(url)) candidates.push(url);
     } catch {}
-  }
-  // Path-style entries keep the upstream directory in the frame URL, which
-  // engines that resolve assets from location.href (Construct, etc.) need.
-  for (const relay of gameRelays().slice(0, 8)) {
-    const pathUrl = pathRelayEntry(relay, target);
-    if (pathUrl && !candidates.includes(pathUrl)) candidates.push(pathUrl);
   }
   if (!candidates.length) candidates.push(target);
 
@@ -243,9 +286,18 @@ export async function resolveWorkingGameHtml(game, entry) {
     return { html: "", url, target: game.url, origin: new URL(url).origin, srcOnly: true };
   }
   const resolved = await resolveWorkingGameUrl(game, entry);
-  // Build a full set of cloaked path URLs on every front, then start on a
-  // rotating host so one blocked/offline front never blocks the game library.
+  // Build clean lesson-<id> URLs on every mirror first, followed by the old
+  // cloaked path URLs as fallbacks. Relative asset URLs resolve naturally
+  // under the lesson path, so the whole game looks like a normal study page.
+  const lessonPath = await mintLessonPath(resolved.target);
   const entries = [];
+  if (lessonPath) {
+    for (const relay of gameRelays()) {
+      const origin = relayOriginFor(relay);
+      const candidate = origin ? origin + lessonPath : "";
+      if (candidate && !entries.includes(candidate)) entries.push(candidate);
+    }
+  }
   for (const relay of gameRelays()) {
     try {
       if (!isStealthRelay(relay)) continue;
@@ -253,7 +305,11 @@ export async function resolveWorkingGameHtml(game, entry) {
       if (candidate && !entries.includes(candidate)) entries.push(candidate);
     } catch {}
   }
-  const primary = pathRelayEntry(resolved.url, resolved.target) || resolved.url;
+  const primary =
+    (lessonPath && resolved.url && resolved.url.endsWith(lessonPath) ? resolved.url : "") ||
+    (entries.length ? entries[0] : "") ||
+    pathRelayEntry(resolved.url, resolved.target) ||
+    resolved.url;
   if (primary && !entries.includes(primary)) entries.unshift(primary);
   if (entries.length > 1) {
     // Keep the currently-loaded mirror first, then the rest of the clean

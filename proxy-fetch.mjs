@@ -247,6 +247,138 @@ export function targetFromRequest(requestUrl) {
   return target;
 }
 
+/* ---------- Clean "lesson" paths (no base64 in URLs) ---------- */
+// A game/frame URL like /study/notes/lesson-abc123def456/index.html maps
+// through KV to the real upstream directory, so every URL visible to a page
+// scanner looks like a plain study-resource path instead of encoded proxy gibberish.
+const LESSON_SLUG = /^(?:lesson|notes)-[a-z0-9]{6,20}$/;
+const lessonMemory = new Map();
+function lessonCacheGet(slug) {
+  const hit = lessonMemory.get(slug);
+  if (hit && hit.expires > Date.now()) return hit.value;
+  if (hit) lessonMemory.delete(slug);
+  return null;
+}
+function lessonCacheSet(slug, value) {
+  if (lessonMemory.size > 1000) lessonMemory.clear();
+  lessonMemory.set(slug, { value, expires: Date.now() + 5 * 60 * 1000 });
+  return value;
+}
+export function parseLessonPath(pathname) {
+  const prefix = cloakPrefixFor(pathname);
+  if (!prefix) return null;
+  const rest = String(pathname).slice(prefix.length);
+  const slash = rest.indexOf("/");
+  const slug = slash === -1 ? rest : rest.slice(0, slash);
+  if (!LESSON_SLUG.test(slug)) return null;
+  let tail = slash === -1 ? "" : rest.slice(slash + 1);
+  try {
+    tail = tail
+      .split("/")
+      .map((segment) => decodeURIComponent(segment))
+      .join("/");
+  } catch {}
+  return { prefix, slug, tail };
+}
+
+export async function resolveLessonTarget(pathname, search, env) {
+  const parsed = parseLessonPath(pathname);
+  if (!parsed) return null;
+  if (!env || !env.LUNAR_SERVERS) return null;
+  let lesson = lessonCacheGet(parsed.slug);
+  if (!lesson) {
+    lesson = await env.LUNAR_SERVERS.get("lesson:" + parsed.slug, "json");
+    if (!lesson) throw new RelayError("Study link expired. Open the game again.", 404);
+    lessonCacheSet(parsed.slug, lesson);
+  }
+  let target;
+  try {
+    if (lesson.mode === "dir") {
+      target = new URL(parsed.tail || "", lesson.base);
+      if (target.origin !== lesson.origin) throw new Error("origin mismatch");
+    } else {
+      target = new URL("/" + String(parsed.tail || "").replace(/^\/+/, ""), lesson.origin);
+    }
+    if (search) target = new URL(target.pathname + search, target.origin);
+  } catch {
+    throw new RelayError("Invalid study path.", 400);
+  }
+  if (!/^https?:$/.test(target.protocol)) throw new RelayError("Invalid destination.", 400);
+  if (blockedHost(target.hostname)) throw new RelayError("That destination is not allowed.", 400);
+  return {
+    target,
+    lesson: {
+      slug: lesson.slug || parsed.slug,
+      originSlug: lesson.originSlug || "",
+      mode: lesson.mode || "origin",
+      origin: lesson.origin,
+      basePath: lesson.basePath || "",
+      base: lesson.base || "",
+    },
+  };
+}
+
+export async function handleLessonCreate(request, env, url) {
+  const headers = {
+    "content-type": "application/json; charset=utf-8",
+    "access-control-allow-origin": "*",
+    "cache-control": "no-store",
+  };
+  const fail = (message, status) => new Response(JSON.stringify({ error: message }), { status, headers });
+  try {
+    let raw = url.searchParams.get("url") || "";
+    if (request.method === "POST") {
+      try {
+        const body = await request.json();
+        if (body && typeof body.url === "string") raw = body.url;
+      } catch {}
+    }
+    const target = normalizeTarget(raw);
+    if (!target) return fail("Send ?url=https://...", 400);
+    if (!/^https?:$/.test(target.protocol)) return fail("Only HTTP and HTTPS URLs are supported.", 400);
+    if (target.username || target.password) return fail("Credentials in URLs are not allowed.", 400);
+    if (blockedHost(target.hostname)) return fail("That destination is not allowed.", 400);
+    if (!env || !env.LUNAR_SERVERS) return fail("Lesson storage unavailable.", 503);
+    const id = crypto.randomUUID().replace(/-/g, "").slice(0, 14);
+    const slug = "lesson-" + id;
+    const originSlug = "notes-" + id;
+    const dirPath = target.pathname.endsWith("/")
+      ? target.pathname
+      : target.pathname.slice(0, target.pathname.lastIndexOf("/") + 1);
+    const fileName = target.pathname.slice(dirPath.length);
+    const base = new URL(dirPath, target.origin).href;
+    const lesson = {
+      slug,
+      originSlug,
+      mode: "dir",
+      origin: target.origin,
+      base,
+      basePath: dirPath,
+    };
+    const originMap = { slug: originSlug, mode: "origin", origin: target.origin };
+    await Promise.all([
+      env.LUNAR_SERVERS.put("lesson:" + slug, JSON.stringify(lesson), { expirationTtl: 90 * 24 * 3600 }),
+      env.LUNAR_SERVERS.put("lesson:" + originSlug, JSON.stringify(originMap), { expirationTtl: 90 * 24 * 3600 }),
+    ]);
+    lessonCacheSet(slug, lesson);
+    lessonCacheSet(originSlug, originMap);
+    const path =
+      "/study/notes/" + slug + "/" + fileName + (target.search || "");
+    return new Response(
+      JSON.stringify({
+        path,
+        slug,
+        originSlug,
+        origin: target.origin,
+        basePath: dirPath,
+      }),
+      { status: 200, headers },
+    );
+  } catch (error) {
+    return fail(String(error?.message || error).slice(0, 160), 500);
+  }
+}
+
 function decodeEntities(value) {
   return String(value)
     .replace(/&amp;/gi, "&")
@@ -436,14 +568,23 @@ function relayHelper(proxyPath, encoded = false) {
 // /api/proxy/https://host/path/file so engines that derive an asset directory
 // from their own script URL (Emscripten, Unity, Godot) keep resolving files
 // against the game's real directory.
-function relayPathHelper(proxyPath) {
+function relayPathHelper(proxyPath, lesson = null) {
+  const L = lesson
+    ? {
+        origin: lesson.origin,
+        mode: lesson.mode,
+        basePath: lesson.basePath || "",
+        slug: lesson.slug,
+        originSlug: lesson.originSlug || "",
+      }
+    : null;
   return (
     "var P=" +
     safeJson(String(proxyPath || "/assets/app.js").replace(/\/$/, "")) +
-    ";" +
+    ";var L=" + safeJson(L) + ";" +
     "function e64(s){try{return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')}catch(x){return ''}}" +
     "function cp(p){try{return String(p||'/').split('/').map(function(g){return g?'~'+e64(g):''}).join('/')}catch(x){return p||'/'}}" +
-    "function out(h){try{var x=new URL(h);var t=cp(x.pathname||'/');if(x.search)t+='%3F~'+e64(x.search.slice(1));if(x.hash)t+='%23~'+e64(x.hash.slice(1));return '/study/notes/'+e64(x.origin)+t}catch(e){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}}" +
+    "function out(h){try{var x=new URL(h);if(L&&x.origin===L.origin){if(L.mode==='dir'&&L.basePath&&x.pathname.indexOf(L.basePath)===0)return '/study/notes/'+L.slug+'/'+x.pathname.slice(L.basePath.length)+x.search;return '/study/notes/'+L.originSlug+'/'+x.pathname.replace(/^\\/+/,'')+x.search}var t=cp(x.pathname||'/');if(x.search)t+='%3F~'+e64(x.search.slice(1));if(x.hash)t+='%23~'+e64(x.hash.slice(1));return '/study/notes/'+e64(x.origin)+t}catch(e){return P+'/'+String(h).replace(/\\?/g,'%3F').replace(/#/g,'%23')}}" +
     "function r(u){try{if(u==null)return u;if(typeof u!=='string'&&!(u instanceof URL))return u;var s=String(u).trim();if(!s||/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i.test(s))return u;var C='/study/notes/';var y;try{y=new URL(s,location.href)}catch(e){y=new URL(s,B)}if(y.origin===location.origin&&(y.pathname.indexOf(C)===0||y.pathname.indexOf(P+'/')===0))return s;if(s.indexOf(C)===0||s.indexOf(P+'/')===0)return s;var x=new URL(s,B);if(x.origin===location.origin)x=new URL(y.pathname+y.search+y.hash,B);if(!/^https?:$/.test(x.protocol))return u;return out(x.href)}catch(e){return u}}"
   );
 }
@@ -468,6 +609,24 @@ function pathStyleProxier(proxyPath) {
     typeof proxyPath === "function" ? "/assets/app.js" : proxyPath || "/assets/app.js",
   ).replace(/\/$/, "");
   return (href) => cloakedPathFor(href, base);
+}
+
+function lessonHref(href, lesson, base = "/assets/app.js") {
+  try {
+    const u = new URL(href);
+    if (lesson && u.origin === lesson.origin) {
+      if (lesson.mode === "dir" && lesson.basePath && u.pathname.startsWith(lesson.basePath)) {
+        return "/study/notes/" + lesson.slug + "/" + u.pathname.slice(lesson.basePath.length) + u.search + u.hash;
+      }
+      if (lesson.originSlug) {
+        return "/study/notes/" + lesson.originSlug + "/" + u.pathname.replace(/^\/+/, "") + u.search + u.hash;
+      }
+    }
+  } catch {}
+  return cloakedPathFor(href, base);
+}
+function lessonProxier(lesson) {
+  return (href) => lessonHref(href, lesson, "/assets/app.js");
 }
 
 const POKI_GAME_STUB =
@@ -657,7 +816,7 @@ function shimScript(base, helper, extra = "") {
 // prefix the common root-relative literals in JavaScript responses too. The
 // rewrite is deliberately limited to asset/API prefixes to avoid touching
 // regex literals or unrelated strings.
-export function rewriteJavaScript(source, base) {
+export function rewriteJavaScript(source, base, lesson = null) {
   let origin;
   try {
     origin = new URL(base).origin;
@@ -665,7 +824,12 @@ export function rewriteJavaScript(source, base) {
     return source;
   }
   if (!/^https?:\/\//.test(origin)) return source;
-  const prefix = "/study/notes/" + encodeBase64Url(origin);
+  let prefix;
+  if (lesson && lesson.origin === origin && lesson.originSlug) {
+    prefix = "/study/notes/" + lesson.originSlug;
+  } else {
+    prefix = "/study/notes/" + encodeBase64Url(origin);
+  }
   const pattern = new RegExp(
     "([\"'\\x60])\\/((?:api|_next|assets|static|_astro|build|dist|images|img|fonts|css|js|media|videos|sounds|audio|data)\\/(?:[^\"'\\x60\\\\\\r\\n]*))",
     "g",
@@ -700,7 +864,9 @@ export function rewriteHtml(html, base, proxyPath = "/api/proxy", options = {}) 
       "",
     );
   let proxier = pathStyle
-    ? pathStyleProxier(proxyPath)
+    ? options.lesson
+      ? lessonProxier(options.lesson)
+      : pathStyleProxier(proxyPath)
     : proxierFor(proxyPath, encoded);
   // Tracker termination: advertising, analytics and filter telemetry tags are
   // removed before URLs are rewritten so they never reach the visitor.
@@ -788,6 +954,7 @@ export function rewriteHtml(html, base, proxyPath = "/api/proxy", options = {}) 
             base,
             relayPathHelper(
               typeof proxyPath === "function" ? "/assets/app.js" : String(proxyPath),
+              options.lesson || null,
             ),
           )
         : shimScript(
@@ -1026,12 +1193,20 @@ export async function handleProxy(request, options = {}) {
   if (request.method === "OPTIONS") return corsPreflight(request);
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(request.method))
     return textResponse("Method not allowed.", 405);
-  let target;
+  let target = null,
+    lesson = null;
   try {
-    target = targetFromRequest(request.url);
+    const resolvedLesson = await resolveLessonTarget(requestUrl.pathname, requestUrl.search, options.env);
+    if (resolvedLesson) {
+      target = resolvedLesson.target;
+      lesson = resolvedLesson.lesson;
+    } else {
+      target = targetFromRequest(request.url);
+    }
   } catch (error) {
     return textResponse(error.message, error.status || 400);
   }
+  const reqOptions = lesson ? { ...options, lesson } : options;
   let method = request.method,
     body = null;
   if (!["GET", "HEAD"].includes(method)) {
@@ -1088,7 +1263,7 @@ export async function handleProxy(request, options = {}) {
           "x-lunar-upstream-status": String(upstream.status),
         });
       const rewritten = rewriteHtml(html, current.href, path, {
-        ...options,
+        ...reqOptions,
         pathStyle: options.pathStyle !== false,
       });
       const fetchDest = String(request.headers.get("sec-fetch-dest") || "").toLowerCase();
@@ -1104,10 +1279,13 @@ export async function handleProxy(request, options = {}) {
     }
     if (method !== "HEAD" && /text\/css/i.test(type)) {
       let css = await readText(upstream);
-      return new Response(rewriteCss(css, current.href, pathStyleProxier(path)), {
-        status: upstream.status,
-        headers: headersOut,
-      });
+      return new Response(
+        rewriteCss(css, current.href, reqOptions.lesson ? lessonProxier(reqOptions.lesson) : pathStyleProxier(path)),
+        {
+          status: upstream.status,
+          headers: headersOut,
+        },
+      );
     }
     if (
       method !== "HEAD" &&
@@ -1116,7 +1294,7 @@ export async function handleProxy(request, options = {}) {
       Number(upstream.headers.get("content-length") || 0) <= MAX_TEXT
     ) {
       const source = await readText(upstream);
-      return new Response(rewriteJavaScript(source, current.href), {
+      return new Response(rewriteJavaScript(source, current.href, reqOptions.lesson || null), {
         status: upstream.status,
         headers: headersOut,
       });
