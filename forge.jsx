@@ -47,6 +47,17 @@ function saveSettings(value) {
   } catch {}
 }
 
+function normalizeTarget(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return "";
+  if (/^https?:\/\//i.test(value)) return safe(value) || "";
+  // Bare domain such as "wikipedia.org" or "poki.com/games"
+  if (/^[^\s/]+\.[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(value))
+    return safe("https://" + value) || "";
+  // Anything else (spaces, no domain) becomes a web search target.
+  return safe("https://duckduckgo.com/?q=" + encodeURIComponent(value)) || "";
+}
+
 function initialTarget(saved) {
   const value = String(saved.target || "").trim();
   // Older builds defaulted to the documentation placeholder; replace it with a
@@ -143,6 +154,20 @@ export default function Forge({ go, recheck }) {
       order = new Map(defaults.map((relay, index) => [relay.base, index])),
       parsed = parseBases(bases);
     if (!parsed.length) parsed = defaults;
+    const here = (() => {
+      try {
+        return new URL(String(location.origin)).origin;
+      } catch {
+        return "";
+      }
+    })();
+    const originOf = (relay) => {
+      try {
+        return new URL(String(relay.base).replace(/\{[^}]+\}/g, "x")).origin;
+      } catch {
+        return "";
+      }
+    };
     return parsed
       .map((relay) => byBase.get(relay.base) || relay)
       .filter(
@@ -156,6 +181,9 @@ export default function Forge({ go, recheck }) {
       )
       .sort(
         (a, b) =>
+          // The host that just loaded the app is the one guaranteed reachable
+          // right now, so always try it first.
+          Number(originOf(b) === here) - Number(originOf(a) === here) ||
           Number(!isPrimaryRelay(a)) - Number(!isPrimaryRelay(b)) ||
           (a.id === "root-notes" ? -1 : 0) - (b.id === "root-notes" ? -1 : 0) ||
           (a.kind === "rewrite" ? 0 : 1) - (b.kind === "rewrite" ? 0 : 1) ||
@@ -184,11 +212,12 @@ export default function Forge({ go, recheck }) {
   // proxies (default 32), fastest first. Each link is usable for any site.
   async function generateMany(goal = 32) {
     if (batchBusy.current || busy.current || generating) return;
-    let destination = safe(String(target).trim());
+    let destination = normalizeTarget(target);
     if (!destination) {
-      setMessage("Enter a valid HTTP or HTTPS website URL first.");
+      setMessage("Enter a website, domain or search term first.");
       return;
     }
+    if (destination !== String(target).trim()) setTarget(destination);
     let list = forgeCandidates({
       relays: generationRelays(),
       target: destination,
@@ -227,7 +256,7 @@ export default function Forge({ go, recheck }) {
       }
     }
     await Promise.all(
-      Array.from({ length: Math.min(6, total) }, () => worker()),
+      Array.from({ length: Math.min(10, total) }, () => worker()),
     );
     const hostOf = (item) => {
       try {
@@ -335,11 +364,12 @@ export default function Forge({ go, recheck }) {
   // to the next verified working proxy.
   async function generateOne() {
     if (busy.current || generating) return;
-    let destination = safe(String(target).trim());
+    let destination = normalizeTarget(target);
     if (!destination) {
-      setMessage("Enter a valid HTTP or HTTPS website URL first.");
+      setMessage("Enter a website, domain or search term first.");
       return;
     }
+    if (destination !== String(target).trim()) setTarget(destination);
     let list = forgeCandidates({
       relays: generationRelays(),
       target: destination,
@@ -363,7 +393,7 @@ export default function Forge({ go, recheck }) {
       setCurrent({ name: candidate.relay, url: candidate.url });
       setProgress({ done: step, total });
       setMessage("Testing link " + (step + 1) + " of " + total + "…");
-      let probed = await probeCandidate(candidate, { timeout: 6000 });
+      let probed = await probeCandidate(candidate, { timeout: 3800 });
       if (probed.ok) {
         cursor.current = at + 1;
         found = { candidate, probed };
@@ -544,7 +574,7 @@ export default function Forge({ go, recheck }) {
             aria-label="Target URL"
             value={target}
             onInput={(event) => setTarget(event.target.value)}
-            placeholder="https://www.wikipedia.org/ or a game URL"
+            placeholder="wikipedia.org, https://poki.com or any search"
             spellcheck={false}
           />
           <small class="forge-target-hint">
