@@ -1,11 +1,6 @@
 import { h, render } from "preact";
 import Browser from "./browser";
 import "./browser-home.css";
-import { initUnveil } from "./unveil.js";
-
-// Unveil only after the fake study landing page is dismissed so the first
-// screen never exposes LUNAR to content filters or a quick glance.
-window.addEventListener("lunar-entered", () => initUnveil(), { once: true });
 
 // Mounts the embedded browser into the website-mode Home start page. It stays
 // collapsed until opened with the small toggle under the search shortcuts or
@@ -17,7 +12,7 @@ function appRoot() {
 function goLinkForge() {
   const click = () => {
     const links = [...appRoot().querySelectorAll(".app-sidebar .side-link")];
-    const target = links.find((el) => /Study Links|Link Forge|forge/i.test(el.textContent || ""));
+    const target = links.find((el) => /Link Forge|forge/i.test(el.textContent || ""));
     if (target) target.click();
   };
   click();
