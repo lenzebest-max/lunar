@@ -20,7 +20,7 @@ const skipBuild = args.has("--skip-build");
 const require = createRequire(import.meta.url);
 
 const WORKER_HOSTS = CLEAN_APP_HOSTS.filter(
-  (host) => host.endsWith(".wisp-server-workers.workers.dev") && host !== "study-notes-portal.wisp-server-workers.workers.dev",
+  (host) => host.endsWith(".wisp-server-workers.workers.dev"),
 );
 const PAGES_HOSTS = CLEAN_APP_HOSTS.filter((host) => host.endsWith(".pages.dev"));
 const ACCOUNT_ID = "4f1e3af13c09068fd31f765a4693f128";
